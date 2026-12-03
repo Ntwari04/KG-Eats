@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Customer: welcome</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&amp;family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+button,a,input{transition:box-shadow .15s,transform .15s,filter .15s,border-color .15s,background-color .15s}
+button:not(:disabled):hover,a[href$=".dc.html"]:hover{filter:brightness(1.2);box-shadow:0 2px 8px rgba(0,0,0,.18);border-color:#0A4D2E!important}
+button:not(:disabled):active,a[href$=".dc.html"]:active{transform:scale(.98);filter:brightness(1.05)}
+nav a:hover{background:#EDEDED!important;box-shadow:none;filter:none}
+input:hover{border-color:#0A4D2E!important}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #0A4D2E;outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+button,input{font-family:Inter,system-ui,sans-serif}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;position:relative;background:#F5F5F5;font-family:Inter,system-ui,sans-serif;color:#111111;overflow:hidden">
+<div style="padding:72px 24px 0"><div style="font:700 40px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;">Kigali Eats</div><div style="font-size:16px;font-weight:400;color:#595959;line-height:1.4;margin-top:8px">Order from nearby restaurants. Delivered by independent couriers.</div></div><div style="padding:44px 24px 0"><label style="display:block;font-size:12px;font-weight:600;color:#595959">Phone number<input type="text" placeholder="+250 7XX XXX XXX" style="display:block;width:100%;box-sizing:border-box;height:48px;margin-top:4px;border:1.5px solid #CFCFCF;border-radius:12px;padding:0 14px;font-size:15px;background:#fff;color:#111111"></label><div style="height:12px"></div><a href="C02Code.dc.html" style="min-height:48px;padding:0 16px;border-radius:12px;border:0;background:#0A4D2E;color:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer;width:100%;display:flex;align-items:center;justify-content:center;box-sizing:border-box;text-decoration:none">Continue</a><div style="font-size:12px;font-weight:400;color:#595959;line-height:1.4;margin-top:12px">We will text you a code. By continuing you accept the terms and privacy policy.</div></div><div style="position:absolute;left:24px;right:24px;bottom:28px;display:flex;flex-direction:column;gap:2px"><a href="K01Signup.dc.html" style="min-height:44px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#0A4D2E;text-decoration:none">Deliver with us</a><a href="R01Orders.dc.html" style="min-height:44px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#0A4D2E;text-decoration:none">Add your restaurant</a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

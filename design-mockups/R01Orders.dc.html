@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Restaurant: orders</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&amp;family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+button,a,input{transition:box-shadow .15s,transform .15s,filter .15s,border-color .15s,background-color .15s}
+button:not(:disabled):hover,a[href$=".dc.html"]:hover{filter:brightness(1.2);box-shadow:0 2px 8px rgba(0,0,0,.18);border-color:#0A4D2E!important}
+button:not(:disabled):active,a[href$=".dc.html"]:active{transform:scale(.98);filter:brightness(1.05)}
+nav a:hover{background:#EDEDED!important;box-shadow:none;filter:none}
+input:hover{border-color:#0A4D2E!important}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #0A4D2E;outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+button,input{font-family:Inter,system-ui,sans-serif}
+</style>
+</helmet>
+<div style="width:880px;height:560px;box-sizing:border-box;position:relative;background:#F5F5F5;font-family:Inter,system-ui,sans-serif;color:#111111;overflow:hidden">
+<div style="display:flex;justify-content:space-between;align-items:stretch;padding:0 20px;height:64px;box-sizing:border-box;background:#fff;border-bottom:1px solid #E2E2E2"><div style="display:flex;align-items:center;gap:24px"><div><div style="font:700 18px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;">Restaurant name</div><div style="font-size:12px;font-weight:400;color:#595959;line-height:1.4;">Orders arrive here and on your phone</div></div><div style="display:flex;height:64px"><a href="R01Orders.dc.html" style="padding:0 14px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#0A4D2E;border-bottom:3px solid #0A4D2E;text-decoration:none">Orders</a><a href="R02Menu.dc.html" style="padding:0 14px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#595959;border-bottom:3px solid transparent;text-decoration:none">Menu</a><a href="R03Payouts.dc.html" style="padding:0 14px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#595959;border-bottom:3px solid transparent;text-decoration:none">Payouts</a></div></div><div style="display:flex;align-items:center;gap:10px"><span style="font-size:13px;font-weight:600">Accepting orders</span><span style="width:44px;height:26px;border-radius:13px;background:#0A4D2E;position:relative"><span style="position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:10px;background:#fff"></span></span></div></div><div style="display:flex;gap:14px;padding:14px 20px"><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:#111111;line-height:1.4;margin-bottom:8px">New (2)</div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;padding:12px;margin-bottom:10px"><div style="font-size:14px;font-weight:700;color:#111111;line-height:1.4;">Order #1043</div><div style="font-size:12px;font-weight:400;color:#595959;line-height:1.4;">1 item · 4,500 RWF food</div><div style="font-size:12px;font-weight:400;color:#595959;line-height:1.4;margin:4px 0">Paid by mobile money · you receive 3,825</div><div style="display:flex;gap:8px;margin-top:8px"><button type="button" style="min-height:48px;padding:0 16px;border-radius:12px;border:1.5px solid #C8C8C8;background:#fff;color:#111111;font:600 15px Inter,system-ui,sans-serif;cursor:pointer;flex:1;min-height:44px">Reject</button><button type="button" style="min-height:48px;padding:0 16px;border-radius:12px;border:0;background:#0A4D2E;color:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer;flex:1;min-height:44px">Accept</button></div></div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;padding:12px;margin-bottom:10px"><div style="font-size:14px;font-weight:700;color:#111111;line-height:1.4;">Order #1044</div><div style="font-size:12px;font-weight:400;color:#595959;line-height:1.4;">2 items · 7,000 RWF food</div><div style="font-size:12px;font-weight:400;color:#595959;line-height:1.4;margin:4px 0">Paid by mobile money · you receive 5,950</div><div style="display:flex;gap:8px;margin-top:8px"><button type="button" style="min-height:48px;padding:0 16px;border-radius:12px;border:1.5px solid #C8C8C8;background:#fff;color:#111111;font:600 15px Inter,system-ui,sans-serif;cursor:pointer;flex:1;min-height:44px">Reject</button><button type="button" style="min-height:48px;padding:0 16px;border-radius:12px;border:0;background:#0A4D2E;color:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer;flex:1;min-height:44px">Accept</button></div></div></div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:#111111;line-height:1.4;margin-bottom:8px">Preparing (1)</div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;padding:12px;margin-bottom:10px"><div style="font-size:14px;font-weight:700;color:#111111;line-height:1.4;">Order #1042</div><div style="font-size:12px;font-weight:400;color:#595959;line-height:1.4;">2 items · 10,000 RWF food</div><div style="font-size:12px;font-weight:400;color:#595959;line-height:1.4;margin:4px 0">Courier assigned · you receive 8,500</div><div style="display:flex;gap:8px;margin-top:8px"><a href="R01Orders.dc.html" style="min-height:48px;padding:0 16px;border-radius:12px;border:0;background:#0A4D2E;color:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer;flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;text-decoration:none">Mark ready</a></div></div></div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:#111111;line-height:1.4;margin-bottom:8px">Ready (1)</div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;padding:12px;margin-bottom:10px"><div style="font-size:14px;font-weight:700;color:#111111;line-height:1.4;">Order #1041</div><div style="font-size:12px;font-weight:400;color:#595959;line-height:1.4;">1 item · 6,000 RWF food</div><div style="font-size:12px;font-weight:400;color:#595959;line-height:1.4;margin:4px 0">Courier collecting</div></div></div></div><div style="position:absolute;left:20px;right:20px;bottom:14px"><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;padding:10px 12px"><div style="font-size:13px;font-weight:400;color:#111111;line-height:1.4;">Commission is shown on every order: at 15%, 10,000 RWF of food pays you 8,500 RWF.</div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":880,"height":560}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

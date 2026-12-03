@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Restaurant: payouts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&amp;family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+button,a,input{transition:box-shadow .15s,transform .15s,filter .15s,border-color .15s,background-color .15s}
+button:not(:disabled):hover,a[href$=".dc.html"]:hover{filter:brightness(1.2);box-shadow:0 2px 8px rgba(0,0,0,.18);border-color:#0A4D2E!important}
+button:not(:disabled):active,a[href$=".dc.html"]:active{transform:scale(.98);filter:brightness(1.05)}
+nav a:hover{background:#EDEDED!important;box-shadow:none;filter:none}
+input:hover{border-color:#0A4D2E!important}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #0A4D2E;outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+button,input{font-family:Inter,system-ui,sans-serif}
+</style>
+</helmet>
+<div style="width:880px;height:560px;box-sizing:border-box;position:relative;background:#F5F5F5;font-family:Inter,system-ui,sans-serif;color:#111111;overflow:hidden">
+<div style="display:flex;justify-content:space-between;align-items:stretch;padding:0 20px;height:64px;box-sizing:border-box;background:#fff;border-bottom:1px solid #E2E2E2"><div style="display:flex;align-items:center;gap:24px"><div><div style="font:700 18px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;">Restaurant name</div><div style="font-size:12px;font-weight:400;color:#595959;line-height:1.4;">Sales, commission and payouts</div></div><div style="display:flex;height:64px"><a href="R01Orders.dc.html" style="padding:0 14px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#595959;border-bottom:3px solid transparent;text-decoration:none">Orders</a><a href="R02Menu.dc.html" style="padding:0 14px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#595959;border-bottom:3px solid transparent;text-decoration:none">Menu</a><a href="R03Payouts.dc.html" style="padding:0 14px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#0A4D2E;border-bottom:3px solid #0A4D2E;text-decoration:none">Payouts</a></div></div><div style="display:flex;align-items:center;gap:10px"><span style="font-size:13px;font-weight:600">Accepting orders</span><span style="width:44px;height:26px;border-radius:13px;background:#0A4D2E;position:relative"><span style="position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:10px;background:#fff"></span></span></div></div><div style="padding:14px 20px"><div style="display:flex;gap:12px;margin-bottom:12px"><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;flex:1"><div style="font-size:12px;font-weight:600;color:#595959;line-height:1.4;">Food sales</div><div style="font:700 22px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;">— RWF</div></div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;flex:1"><div style="font-size:12px;font-weight:600;color:#595959;line-height:1.4;">Commission (15%)</div><div style="font:700 22px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;">— RWF</div></div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;flex:1"><div style="font-size:12px;font-weight:600;color:#595959;line-height:1.4;">Paid to you</div><div style="font:700 22px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;">— RWF</div></div></div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;padding:6px 14px"><div style="display:grid;grid-template-columns:90px 1fr 110px 110px 120px;gap:8px;padding:9px 0;border-bottom:1px solid #E2E2E2;font-size:13px;font-weight:700;color:#595959"><span>Order</span><span>Date</span><span>Food</span><span>Commission</span><span>You receive</span></div><div style="display:grid;grid-template-columns:90px 1fr 110px 110px 120px;gap:8px;padding:9px 0;border-bottom:1px solid #E2E2E2;font-size:13px;font-weight:400;color:#111111"><span>#1042</span><span>Date</span><span>10,000</span><span>1,500</span><span>8,500</span></div><div style="display:grid;grid-template-columns:90px 1fr 110px 110px 120px;gap:8px;padding:9px 0;border-bottom:1px solid #E2E2E2;font-size:13px;font-weight:400;color:#111111"><span>#1041</span><span>Date</span><span>6,000</span><span>900</span><span>5,100</span></div><div style="display:grid;grid-template-columns:90px 1fr 110px 110px 120px;gap:8px;padding:9px 0;border-bottom:1px solid #E2E2E2;font-size:13px;font-weight:400;color:#111111"><span>#1040</span><span>Date</span><span>4,500</span><span>675</span><span>3,825</span></div></div><div style="font-size:12px;font-weight:400;color:#595959;line-height:1.4;margin-top:10px">Figures fill in from real orders. The sample rows follow the 15% placeholder commission.</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":880,"height":560}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

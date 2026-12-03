@@ -1,0 +1,1 @@
+Read CLAUDE.md and docs/build-plan.md. Do Phase 0, task 1 only: run the 16 existing tests in backend_lab, write the results (failures included) to docs/test-run-0.md, and stop. Do not change any code. Then tell me what you would do next.

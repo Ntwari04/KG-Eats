@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin: live operations</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&amp;family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+button,a,input{transition:box-shadow .15s,transform .15s,filter .15s,border-color .15s,background-color .15s}
+button:not(:disabled):hover,a[href$=".dc.html"]:hover{filter:brightness(1.2);box-shadow:0 2px 8px rgba(0,0,0,.18);border-color:#0A4D2E!important}
+button:not(:disabled):active,a[href$=".dc.html"]:active{transform:scale(.98);filter:brightness(1.05)}
+nav a:hover{background:#EDEDED!important;box-shadow:none;filter:none}
+input:hover{border-color:#0A4D2E!important}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #0A4D2E;outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+button,input{font-family:Inter,system-ui,sans-serif}
+</style>
+</helmet>
+<div style="width:1280px;height:760px;box-sizing:border-box;position:relative;background:#F5F5F5;font-family:Inter,system-ui,sans-serif;color:#111111;overflow:hidden">
+<div style="display:flex;align-items:stretch;gap:28px;padding:0 24px;height:60px;box-sizing:border-box;background:#111111;color:#fff"><div style="display:flex;align-items:center;font:700 18px 'Bricolage Grotesque',Inter,sans-serif">Kigali Eats admin</div><div style="display:flex;height:60px;filter:brightness(1.6)"><a href="A01Kyc.dc.html" style="padding:0 16px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#595959;border-bottom:3px solid transparent;text-decoration:none">Courier verification</a><a href="A02Operations.dc.html" style="padding:0 16px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#0A4D2E;border-bottom:3px solid #0A4D2E;text-decoration:none">Live operations</a></div></div><div style="padding:16px 24px"><div style="display:flex;gap:12px;margin-bottom:14px"><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;flex:1"><div style="font-size:12px;font-weight:600;color:#595959;line-height:1.4;">Orders in progress</div><div style="font:700 26px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;">—</div></div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;flex:1"><div style="font-size:12px;font-weight:600;color:#595959;line-height:1.4;">Couriers online</div><div style="font:700 26px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;">—</div></div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;flex:1"><div style="font-size:12px;font-weight:600;color:#595959;line-height:1.4;">Waiting for a courier</div><div style="font:700 26px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;">—</div></div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;flex:1"><div style="font-size:12px;font-weight:600;color:#595959;line-height:1.4;">Payments to reconcile</div><div style="font:700 26px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;">—</div></div></div><div style="font:700 18px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;margin-bottom:8px">Live orders</div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;padding:0;overflow:hidden"><div style="display:grid;grid-template-columns:80px 1.2fr 1fr 1fr 1.2fr;gap:8px;padding:11px 12px;border-bottom:1px solid #E2E2E2;font-size:12px;font-weight:700;color:#595959"><span>Order</span><span>Restaurant</span><span>Courier</span><span>Status</span><span>Alert</span></div><div style="display:grid;grid-template-columns:80px 1.2fr 1fr 1fr 1.2fr;gap:8px;padding:11px 12px;border-bottom:1px solid #E2E2E2;font-size:13px"><b>#1044</b><span>Restaurant name</span><span>Searching</span><span style="font-weight:600">Placed</span><span style="color:#595959">—</span></div><div style="display:grid;grid-template-columns:80px 1.2fr 1fr 1fr 1.2fr;gap:8px;padding:11px 12px;border-bottom:1px solid #E2E2E2;font-size:13px"><b>#1043</b><span>Restaurant name</span><span>Eric</span><span style="font-weight:600">Preparing</span><span style="color:#595959">—</span></div><div style="display:grid;grid-template-columns:80px 1.2fr 1fr 1fr 1.2fr;gap:8px;padding:11px 12px;border-bottom:1px solid #E2E2E2;font-size:13px"><b>#1042</b><span>Restaurant name</span><span>Claudine</span><span style="font-weight:600">On the way</span><span style="color:#595959">—</span></div><div style="display:grid;grid-template-columns:80px 1.2fr 1fr 1fr 1.2fr;gap:8px;padding:11px 12px;border-bottom:1px solid #E2E2E2;font-size:13px"><b>#1041</b><span>Restaurant name</span><span>Eric</span><span style="font-weight:600">Delivered</span><span style="color:#595959">—</span></div></div><div style="font-size:12px;font-weight:400;color:#595959;line-height:1.4;margin-top:10px">Counts show real values once orders flow. Alerts correspond to the early-warning signals in the risk analysis.</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":760}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

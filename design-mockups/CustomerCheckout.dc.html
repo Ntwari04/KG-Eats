@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Customer checkout</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+button,a,input{transition:box-shadow .15s,transform .15s,filter .15s,border-color .15s,background-color .15s}
+button:not(:disabled):hover,a[href$=".dc.html"]:hover{filter:brightness(1.2);box-shadow:0 2px 8px rgba(0,0,0,.18);border-color:#0A4D2E!important}
+button:not(:disabled):active,a[href$=".dc.html"]:active{transform:scale(.98);filter:brightness(1.05)}
+input:hover{border-color:#0A4D2E!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+button,input{font-family:Inter,system-ui,sans-serif}
+</style>
+</helmet>
+<div style="width:390px;height:900px;box-sizing:border-box;position:relative;background:#F5F5F5;font-family:Inter,system-ui,sans-serif;color:#111111;overflow:hidden">
+<div style="display:flex;align-items:center;gap:8px;padding:8px 16px;height:56px;box-sizing:border-box;background:#fff;border-bottom:1px solid #C8C8C8"><a href="#" style="min-height:44px;min-width:44px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#0A4D2E;text-decoration:none">Back</a><div style="font-size:17px;font-weight:700;color:#111111;line-height:1.35;">Checkout</div></div><div style="padding:12px 16px;display:flex;flex-direction:column;gap:12px">
+<div style="background:#fff;border:1px solid #C8C8C8;border-radius:12px;padding:14px;"><div style="font-size:13px;font-weight:600;color:#5F5F5F;line-height:1.35;">Delivery address</div><div style="font-size:15px;font-weight:600;color:#111111;line-height:1.35;">Kimironko, Kigali</div><input type="text" aria-label="Landmark or directions" placeholder="Landmark or directions for the courier" style="width:100%;box-sizing:border-box;height:44px;margin-top:8px;border-radius:8px;border:1.5px solid #C8C8C8;padding:0 12px;font-size:14px"></div>
+<div style="background:#fff;border:1px solid #C8C8C8;border-radius:12px;padding:14px;"><div style="font-size:13px;font-weight:600;color:#5F5F5F;line-height:1.35;margin-bottom:6px">Your order from Restaurant name</div><div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:400;color:#111111;line-height:1.5"><span>Item name × 2</span><span>6,000 RWF</span></div><div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:400;color:#111111;line-height:1.5"><span>Item name × 1</span><span>4,000 RWF</span></div><div style="height:1px;background:#C8C8C8;margin:8px 0"></div><div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:600;color:#111111;line-height:1.5"><span>Food subtotal</span><span>10,000 RWF</span></div><div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:400;color:#111111;line-height:1.5"><span>Delivery fee (3 km)</span><span>1,400 RWF</span></div><div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:400;color:#111111;line-height:1.5"><span>Service fee</span><span>0 RWF</span></div></div>
+<div style="background:#fff;border:1px solid #C8C8C8;border-radius:12px;padding:14px;"><div style="font-size:13px;font-weight:600;color:#5F5F5F;line-height:1.35;">Tip for your courier</div><div style="display:flex;gap:8px;margin:8px 0"><button type="button" style="min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid #0A4D2E;background:#0A4D2E;color:#fff;font:600 13px Inter,system-ui,sans-serif;white-space:nowrap">None</button><button type="button" style="min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid #C8C8C8;background:#fff;color:#111111;font:600 13px Inter,system-ui,sans-serif;white-space:nowrap">500</button><button type="button" style="min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid #C8C8C8;background:#fff;color:#111111;font:600 13px Inter,system-ui,sans-serif;white-space:nowrap">1,000</button><button type="button" style="min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid #C8C8C8;background:#fff;color:#111111;font:600 13px Inter,system-ui,sans-serif;white-space:nowrap">Other</button></div><div style="font-size:12px;font-weight:400;color:#5F5F5F;line-height:1.35;">100% of the tip goes to your courier.</div></div>
+<div style="background:#fff;border:1px solid #C8C8C8;border-radius:12px;padding:14px;"><div style="font-size:13px;font-weight:600;color:#5F5F5F;line-height:1.35;">Pay with</div><label style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px"><input type="radio" name="pay" checked style="width:20px;height:20px;accent-color:#0A4D2E">Mobile money (MTN or Airtel)</label><label style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px"><input type="radio" name="pay"  style="width:20px;height:20px;accent-color:#0A4D2E">Card</label></div>
+<div style="display:flex;justify-content:space-between;align-items:center;padding:0 2px"><div style="font-size:16px;font-weight:700;color:#111111;line-height:1.35;">Total</div><div style="font-size:18px;font-weight:700;color:#111111;line-height:1.35;">11,400 RWF</div></div>
+<button type="button" style="min-height:48px;padding:0 16px;border-radius:10px;border:1.5px solid #0A4D2E;background:#0A4D2E;color:#fff;font:600 15px Inter,system-ui,sans-serif;width:100%">Place order</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

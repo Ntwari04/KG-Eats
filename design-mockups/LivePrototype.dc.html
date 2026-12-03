@@ -1,0 +1,820 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kigali Eats live prototype</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&amp;family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+button,a,input{transition:box-shadow .15s,transform .15s,filter .15s,border-color .15s,background-color .15s}
+button:not(:disabled):hover,a[href$=".dc.html"]:hover{filter:brightness(1.2);box-shadow:0 2px 8px rgba(0,0,0,.18);border-color:#0A4D2E!important}
+button:not(:disabled):active,a[href$=".dc.html"]:active{transform:scale(.98);filter:brightness(1.05)}
+input:hover{border-color:#0A4D2E!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+button,input{font-family:Inter,system-ui,sans-serif}
+button:focus-visible,input:focus-visible{outline:3px solid #0A4D2E;outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{opacity:.3}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="width:1480px;height:940px;box-sizing:border-box;background:#E9E9E9;font-family:Inter,system-ui,sans-serif;color:#111111;padding:18px 40px;display:flex;flex-direction:column;gap:10px;overflow:hidden">
+
+<div style="display:flex;justify-content:space-between;align-items:center;height:56px">
+<div>
+<div style="font:700 22px 'Bricolage Grotesque',Inter,sans-serif">Kigali Eats · live prototype</div>
+<div style="font-size:13px;color:#595959">Place an order on the left. The restaurant, courier and money update by themselves. Sample data throughout.</div>
+</div>
+<div style="display:flex;gap:10px">
+<button type="button" onClick="{{toggleAutoplay}}" aria-pressed="{{autoplay}}" style="min-height:44px;padding:0 16px;border-radius:22px;border:1.5px solid #0A4D2E;background:{{autoplayBg}};color:{{autoplayFg}};font:600 14px Inter,system-ui,sans-serif;cursor:pointer">Auto-play demo: {{autoplayLabel}}</button>
+<button type="button" onClick="{{toggleFail}}" aria-pressed="{{failNext}}" style="min-height:44px;padding:0 16px;border-radius:22px;border:1.5px solid #9A3B1F;background:{{failBg}};color:{{failFg}};font:600 14px Inter,system-ui,sans-serif;cursor:pointer">Fail next payment: {{failLabel}}</button>
+<button type="button" onClick="{{doReset}}" style="min-height:44px;padding:0 16px;border-radius:22px;border:1.5px solid #6B6B6B;background:#fff;color:#111111;font:600 14px Inter,system-ui,sans-serif;cursor:pointer">Reset</button>
+</div>
+</div>
+
+<div style="display:flex;gap:40px;align-items:flex-start">
+
+<!-- CUSTOMER -->
+<div style="width:380px">
+<div style="font-weight:600;font-size:13px;color:#595959;height:22px">Customer app</div>
+<div style="width:380px;height:800px;box-sizing:border-box;border:10px solid #111111;border-radius:44px;background:#F5F5F5;position:relative;overflow:hidden">
+
+<sc-if value="{{isHome}}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;inset:0;padding:24px 18px 0;overflow:hidden">
+<div style="font-size:12px;color:#595959">Deliver to</div>
+<div style="font:700 20px 'Bricolage Grotesque',Inter,sans-serif">Kimironko, Kigali</div>
+<input type="text" aria-label="Search food or restaurants" placeholder="Search food or restaurants" style="width:100%;box-sizing:border-box;height:48px;margin-top:14px;border:1.5px solid #CFCFCF;border-radius:12px;padding:0 14px;font-size:15px;background:#fff">
+<div style="display:flex;gap:8px;margin-top:12px">
+<button type="button" style="min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid #0A4D2E;background:#0A4D2E;color:#fff;font:600 13px Inter,system-ui,sans-serif">All</button>
+<button type="button" style="min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid #CFCFCF;background:#fff;color:#111111;font:600 13px Inter,system-ui,sans-serif">Local dishes</button>
+<button type="button" style="min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid #CFCFCF;background:#fff;color:#111111;font:600 13px Inter,system-ui,sans-serif">Snacks</button>
+</div>
+<div style="font:700 17px 'Bricolage Grotesque',Inter,sans-serif;margin:18px 0 10px">Restaurants near you</div>
+<sc-for list="{{restaurants}}" as="r" hint-placeholder-count="3">
+<button type="button" onClick="{{r.open}}" style="display:flex;gap:12px;width:100%;box-sizing:border-box;text-align:left;background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:10px;margin-bottom:10px;cursor:pointer;color:#111111">
+<div style="width:76px;height:76px;border-radius:10px;background:{{r.tint}};display:flex;align-items:center;justify-content:center;font:700 28px 'Bricolage Grotesque',Inter,sans-serif">{{r.initial}}</div>
+<div style="flex:1">
+<div style="font-weight:700;font-size:15px">{{r.name}}</div>
+<div style="font-size:13px;color:#595959">{{r.cuisine}}</div>
+<div style="font-size:13px;font-weight:600;color:#0A4D2E;margin-top:6px">{{r.line}}</div>
+</div>
+</button>
+</sc-for>
+<div style="font-size:12px;color:#595959;margin-top:4px">Delivery fee is 500 RWF plus 300 RWF per km, shown before you order.</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isMenu}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;overflow:hidden">
+<div style="padding:16px 18px 10px;background:#fff;border-bottom:1px solid #E2E2E2">
+<button type="button" onClick="{{goHome}}" style="min-height:44px;padding:0;border:0;background:none;color:#0A4D2E;font:600 14px Inter,system-ui,sans-serif;cursor:pointer">Back to restaurants</button>
+<div style="font:700 22px 'Bricolage Grotesque',Inter,sans-serif">{{restName}}</div>
+<div style="font-size:13px;color:#595959">{{restLine}}</div>
+</div>
+<div style="padding:10px 18px 0">
+<sc-for list="{{items}}" as="m" hint-placeholder-count="5">
+<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #E2E2E2">
+<div style="flex:1">
+<div style="font-weight:600;font-size:15px">{{m.name}}</div>
+<div style="font-size:12px;color:#595959">{{m.desc}}</div>
+<div style="font-size:14px;font-weight:600;margin-top:2px">{{m.price}}</div>
+</div>
+<button type="button" aria-label="Remove one" onClick="{{m.minus}}" disabled="{{m.minusDisabled}}" style="width:44px;height:44px;border-radius:22px;border:1.5px solid #C8C8C8;background:#fff;font:600 20px Inter,system-ui,sans-serif;cursor:pointer">−</button>
+<div style="min-width:18px;text-align:center;font-weight:700">{{m.qty}}</div>
+<button type="button" aria-label="Add one" onClick="{{m.plus}}" disabled="{{m.plusOff}}" style="width:44px;height:44px;border-radius:22px;border:0;background:#0A4D2E;color:#fff;font:600 20px Inter,system-ui,sans-serif;cursor:pointer">+</button>
+</div>
+</sc-for>
+</div>
+<div style="position:absolute;left:0;right:0;bottom:0;padding:14px 18px;background:#fff;border-top:1px solid #E2E2E2">
+<button type="button" onClick="{{toCheckout}}" disabled="{{cartEmpty}}" style="width:100%;min-height:52px;border:0;border-radius:12px;background:#0A4D2E;color:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer">View cart · {{cartCount}} items · {{foodStr}} RWF</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isCheckout}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;overflow:hidden">
+<div style="padding:8px 18px;background:#fff;border-bottom:1px solid #E2E2E2;display:flex;align-items:center;gap:6px;height:56px;box-sizing:border-box">
+<button type="button" onClick="{{backToMenu}}" style="min-height:44px;padding:0;border:0;background:none;color:#0A4D2E;font:600 14px Inter,system-ui,sans-serif;cursor:pointer">Back</button>
+<div style="font:700 18px 'Bricolage Grotesque',Inter,sans-serif">Checkout</div>
+</div>
+<div style="position:absolute;top:56px;bottom:112px;left:0;right:0;overflow-y:auto;padding:12px 18px;display:flex;flex-direction:column;gap:10px">
+<sc-if value="{{payFailed}}" hint-placeholder-val="{{ false }}">
+<div role="alert" style="background:#FBE7E0;border:1px solid #9A3B1F;color:#6E2410;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:600">Payment declined. No order was created. Try again.</div>
+</sc-if>
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:12px">
+<div style="font-size:12px;font-weight:600;color:#595959">Delivery address</div>
+<div style="font-size:15px;font-weight:600">Kimironko, Kigali</div>
+<input type="text" aria-label="Landmark or directions" placeholder="Landmark or directions for the courier" style="width:100%;box-sizing:border-box;height:44px;margin-top:8px;border:1.5px solid #CFCFCF;border-radius:10px;padding:0 12px;font-size:14px">
+</div>
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:12px">
+<div style="font-size:12px;font-weight:600;color:#595959;margin-bottom:4px">Your order from {{restName}}</div>
+<sc-for list="{{lines}}" as="l" hint-placeholder-count="2">
+<div style="display:flex;justify-content:space-between;font-size:14px;line-height:1.6"><span>{{l.text}}</span><span>{{l.amount}}</span></div>
+</sc-for>
+<div style="height:1px;background:#E2E2E2;margin:8px 0"></div>
+<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:600"><span>Food subtotal</span><span>{{foodStr}} RWF</span></div>
+<div style="display:flex;justify-content:space-between;font-size:14px;line-height:1.6"><span>Delivery ({{kmStr}} km)</span><span>{{deliveryStr}} RWF</span></div>
+<div style="font-size:12px;color:#595959">{{feeFormula}}</div>
+<div style="display:flex;justify-content:space-between;font-size:14px;line-height:1.6"><span>Service fee</span><span>0 RWF</span></div>
+</div>
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:12px">
+<div style="font-size:12px;font-weight:600;color:#595959">Tip for your courier</div>
+<div style="display:flex;gap:8px;margin:8px 0 6px">
+<sc-for list="{{tips}}" as="p" hint-placeholder-count="3">
+<button type="button" onClick="{{p.set}}" aria-pressed="{{p.on}}" style="min-height:44px;padding:0 16px;border-radius:22px;border:1.5px solid {{p.bd}};background:{{p.bg}};color:{{p.fg}};font:600 14px Inter,system-ui,sans-serif;cursor:pointer">{{p.label}}</button>
+</sc-for>
+</div>
+<div style="font-size:12px;color:#595959">100% of the tip goes to your courier.</div>
+</div>
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:12px">
+<div style="font-size:12px;font-weight:600;color:#595959;margin-bottom:6px">Pay with</div>
+<div style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:600"><span style="width:18px;height:18px;border-radius:9px;border:5px solid #0A4D2E;box-sizing:border-box"></span>Mobile money (MTN or Airtel)</div>
+<div style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;color:#6B6B6B"><span style="width:18px;height:18px;border-radius:9px;border:1.5px solid #C8C8C8;box-sizing:border-box"></span>Card (coming later)</div>
+</div>
+</div>
+<div style="position:absolute;left:0;right:0;bottom:0;padding:12px 18px 14px;background:#fff;border-top:1px solid #E2E2E2">
+<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><span style="font-weight:700">Total</span><span style="font:700 20px 'Bricolage Grotesque',Inter,sans-serif">{{totalStr}} RWF</span></div>
+<button type="button" onClick="{{placeOrder}}" style="width:100%;min-height:52px;border:0;border-radius:12px;background:#0A4D2E;color:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer">Place order</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isPaying}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:30px;text-align:center">
+<div style="width:44px;height:44px;border-radius:22px;border:5px solid #CFCFCF;border-top-color:#0A4D2E;animation:spin 1s linear infinite"></div>
+<div style="font:700 20px 'Bricolage Grotesque',Inter,sans-serif">Waiting for mobile money</div>
+<div style="font-size:14px;color:#595959">Approve the payment on your phone. This is a simulated payment.</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isTracking}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;overflow:hidden;padding:22px 18px 0">
+<div style="font-size:12px;color:#595959">Order #{{ov.id}} · {{ov.restName}}</div>
+<div style="font:700 26px 'Bricolage Grotesque',Inter,sans-serif;margin-top:2px">{{track.title}}</div>
+<div style="font-size:14px;color:#595959;margin-top:2px">{{track.sub}}</div>
+<div style="margin-top:16px;background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:6px 14px">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="6">
+<div style="display:flex;align-items:center;gap:12px;min-height:42px">
+<div style="width:22px;height:22px;border-radius:11px;box-sizing:border-box;border:2px solid {{s.bd}};background:{{s.bg}}"></div>
+<div style="font-size:14px;font-weight:{{s.w}};color:{{s.fg}}">{{s.label}}</div>
+</div>
+</sc-for>
+</div>
+<div style="margin-top:12px;background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:12px;display:flex;align-items:center;gap:12px">
+<div style="width:44px;height:44px;border-radius:22px;background:#9A9A9A;display:flex;align-items:center;justify-content:center;font:700 18px 'Bricolage Grotesque',Inter,sans-serif">{{ov.courierInitial}}</div>
+<div style="flex:1">
+<div style="font-weight:700;font-size:14px">{{ov.courierLine}}</div>
+<div style="font-size:12px;color:#595959">{{ov.courierSub}}</div>
+</div>
+</div>
+<div style="margin-top:12px;font-size:13px;color:#595959">You paid {{ov.totalStr}} RWF, tip included.</div>
+<sc-if value="{{isDelivered}}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{orderAgain}}" style="margin-top:12px;width:100%;min-height:52px;border:0;border-radius:12px;background:#0A4D2E;color:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer">Order again</button>
+</sc-if>
+</div>
+</sc-if>
+
+</div>
+</div>
+
+<!-- MIDDLE -->
+<div style="width:560px">
+<div style="font-weight:600;font-size:13px;color:#595959;height:22px">Restaurant tablet and admin console</div>
+<div style="width:560px;height:500px;box-sizing:border-box;border:10px solid #111111;border-radius:28px;background:#F5F5F5;position:relative;overflow:hidden">
+<sc-if value="{{tabRest}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:0 16px;height:64px;box-sizing:border-box;background:#fff;border-bottom:1px solid #E2E2E2">
+<div>
+<div style="font:700 18px 'Bricolage Grotesque',Inter,sans-serif">{{restName}}</div>
+<div style="font-size:12px;color:#595959">Accepting orders</div>
+</div>
+<button type="button" onClick="{{toggleRestAuto}}" aria-pressed="{{restAuto}}" style="min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid #0A4D2E;background:{{restAutoBg}};color:{{restAutoFg}};font:600 13px Inter,system-ui,sans-serif;cursor:pointer">Auto-accept: {{restAutoLabel}}</button>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 14px">
+<div>
+<div style="font-weight:700;font-size:13px;margin-bottom:8px">New</div>
+<sc-if value="{{rNew}}" hint-placeholder-val="{{ false }}">
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:12px;padding:10px">
+<div style="font-weight:700;font-size:14px">Order #{{ov.id}}</div>
+<div style="font-size:12px;color:#595959">{{ov.itemsText}}</div>
+<div style="font-size:12px;margin-top:6px">Food {{ov.foodStr}}</div>
+<div style="font-size:12px;color:#595959">Commission 15%: −{{ov.commissionStr}}</div>
+<div style="font-size:13px;font-weight:700;margin:4px 0 8px">You receive {{ov.restGetsStr}} RWF</div>
+<button type="button" onClick="{{doAccept}}" style="width:100%;min-height:44px;border:0;border-radius:10px;background:#0A4D2E;color:#fff;font:600 14px Inter,system-ui,sans-serif;cursor:pointer">Accept</button>
+</div>
+</sc-if>
+<sc-if value="{{rNewEmpty}}" hint-placeholder-val="{{ true }}">
+<div style="font-size:12px;color:#6B6B6B;border:1.5px dashed #C8C8C8;border-radius:12px;padding:14px 10px">No new orders</div>
+</sc-if>
+</div>
+<div>
+<div style="font-weight:700;font-size:13px;margin-bottom:8px">Preparing</div>
+<sc-if value="{{rPrep}}" hint-placeholder-val="{{ false }}">
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:12px;padding:10px">
+<div style="font-weight:700;font-size:14px">Order #{{ov.id}}</div>
+<div style="font-size:12px;color:#595959">{{ov.itemsText}}</div>
+<div style="font-size:13px;font-weight:700;margin:6px 0 8px">{{ov.restGetsStr}} RWF to you</div>
+<button type="button" onClick="{{prepAction}}" style="width:100%;min-height:44px;border:0;border-radius:10px;background:#0A4D2E;color:#fff;font:600 14px Inter,system-ui,sans-serif;cursor:pointer">{{prepLabel}}</button>
+</div>
+</sc-if>
+<sc-if value="{{rPrepEmpty}}" hint-placeholder-val="{{ true }}">
+<div style="font-size:12px;color:#6B6B6B;border:1.5px dashed #C8C8C8;border-radius:12px;padding:14px 10px">Nothing cooking</div>
+</sc-if>
+</div>
+<div>
+<div style="font-weight:700;font-size:13px;margin-bottom:8px">Ready</div>
+<sc-if value="{{rReady}}" hint-placeholder-val="{{ false }}">
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:12px;padding:10px">
+<div style="font-weight:700;font-size:14px">Order #{{ov.id}}</div>
+<div style="font-size:12px;color:#595959">{{ov.itemsText}}</div>
+<div style="font-size:13px;font-weight:600;color:#0A4D2E;margin-top:8px">{{readyNote}}</div>
+</div>
+</sc-if>
+<sc-if value="{{rDone}}" hint-placeholder-val="{{ false }}">
+<div style="background:#EDEDED;border:1px solid #0A4D2E;border-radius:12px;padding:10px;font-size:13px;font-weight:600;color:#0A4D2E">Completed. {{ov.restGetsStr}} RWF paid to you.</div>
+</sc-if>
+<sc-if value="{{rReadyEmpty}}" hint-placeholder-val="{{ true }}">
+<div style="font-size:12px;color:#6B6B6B;border:1.5px dashed #C8C8C8;border-radius:12px;padding:14px 10px">Nothing waiting</div>
+</sc-if>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{tabMenu}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;top:0;left:0;right:0;bottom:52px;padding:12px 16px;overflow:hidden;background:#F5F5F5">
+<div style="font:700 18px 'Bricolage Grotesque',Inter,sans-serif">Menu</div>
+<div style="font-size:12px;color:#595959;margin-bottom:8px">Changes show in the customer app straight away. Sample menu.</div>
+<sc-for list="{{menuRows}}" as="m" hint-placeholder-count="5">
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:12px;padding:4px 10px;margin-bottom:6px;display:flex;align-items:center;gap:6px;min-height:52px;box-sizing:border-box">
+<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:14px">{{m.name}}</div><div style="font-size:12px;color:#595959">{{m.price}}</div></div>
+<button type="button" aria-label="Lower price by 100" onClick="{{m.minus}}" disabled="{{m.minusOff}}" style="width:44px;height:44px;border-radius:10px;border:1.5px solid #C8C8C8;background:#fff;color:#111111;font:600 12px Inter,system-ui,sans-serif;cursor:pointer">−100</button>
+<button type="button" aria-label="Raise price by 100" onClick="{{m.plus}}" style="width:44px;height:44px;border-radius:10px;border:1.5px solid #C8C8C8;background:#fff;color:#111111;font:600 12px Inter,system-ui,sans-serif;cursor:pointer">+100</button>
+<button type="button" onClick="{{m.toggle}}" style="width:92px;min-height:44px;border-radius:10px;border:1.5px solid {{m.availBd}};background:{{m.availBg}};color:{{m.availFg}};font:600 12px Inter,system-ui,sans-serif;cursor:pointer">{{m.availLabel}}</button>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{tabAdmin}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;top:0;left:0;right:0;bottom:52px;padding:12px 16px;overflow:hidden;background:#F5F5F5">
+<div style="display:flex;justify-content:space-between;align-items:baseline">
+<div style="font:700 18px 'Bricolage Grotesque',Inter,sans-serif">Admin console</div>
+<div style="font-size:12px;color:#595959">Kigali Eats operations · sample data</div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px">
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:12px;padding:8px 10px"><div style="font-size:11px;color:#595959">Orders delivered</div><div style="font:700 20px 'Bricolage Grotesque',Inter,sans-serif">{{st.orders}}</div></div>
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:12px;padding:8px 10px"><div style="font-size:11px;color:#595959">Food sales (RWF)</div><div style="font:700 20px 'Bricolage Grotesque',Inter,sans-serif">{{st.gmv}}</div></div>
+<div style="background:#fff;border:1px solid #0A4D2E;border-radius:12px;padding:8px 10px"><div style="font-size:11px;color:#595959">Platform kept (RWF)</div><div style="font:700 20px 'Bricolage Grotesque',Inter,sans-serif;color:#0A4D2E">{{st.plat}}</div></div>
+</div>
+<div style="margin-top:8px;background:#fff;border:1px solid #E2E2E2;border-radius:12px;padding:8px 12px;display:flex;justify-content:space-between;font-size:13px"><span>Live now: <b>{{adm.live}}</b></span><span style="color:#595959">Online {{adm.onlineN}} · Approved {{adm.approved}}</span></div>
+<div style="font-weight:700;font-size:13px;margin:10px 0 6px">Courier KYC queue ({{adm.pending}} waiting)</div>
+<div style="max-height:116px;overflow-y:auto">
+<sc-for list="{{kyc}}" as="k" hint-placeholder-count="2">
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:12px;padding:6px 12px;margin-bottom:6px;display:flex;align-items:center;gap:8px;min-height:52px;box-sizing:border-box">
+<div style="flex:1"><div style="font-weight:700;font-size:14px">{{k.name}}</div><div style="font-size:12px;color:#595959">{{k.info}}</div></div>
+<sc-if value="{{k.pending}}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{k.reject}}" style="min-height:44px;padding:0 14px;border:1.5px solid #C8C8C8;border-radius:10px;background:#fff;color:#111111;font:600 13px Inter,system-ui,sans-serif;cursor:pointer">Reject</button>
+<button type="button" onClick="{{k.approve}}" style="min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#0A4D2E;color:#fff;font:600 13px Inter,system-ui,sans-serif;cursor:pointer">Approve</button>
+</sc-if>
+<sc-if value="{{k.done}}" hint-placeholder-val="{{ false }}">
+<span style="padding:5px 10px;border-radius:14px;background:#EDEDED;color:#0A4D2E;font-size:12px;font-weight:600">{{k.statusLabel}}</span>
+</sc-if>
+</div>
+</sc-for>
+</div>
+<div style="font-weight:700;font-size:13px;margin:8px 0 6px">Courier accounts</div>
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:12px;padding:6px 12px;display:flex;align-items:center;gap:8px;min-height:52px;box-sizing:border-box">
+<div style="flex:1"><div style="font-weight:700;font-size:14px">Eric</div><div style="font-size:12px;color:#595959">{{adm.eric}}</div></div>
+<button type="button" onClick="{{suspendToggle}}" style="min-height:44px;padding:0 14px;border:1.5px solid #9A3B1F;border-radius:10px;background:#fff;color:#9A3B1F;font:600 13px Inter,system-ui,sans-serif;cursor:pointer">{{adm.suspendLabel}}</button>
+</div>
+</div>
+</sc-if>
+<div style="position:absolute;left:0;right:0;bottom:0;height:52px;box-sizing:border-box;display:flex;gap:8px;align-items:center;padding:0 12px;background:#fff;border-top:1px solid #E2E2E2">
+<button type="button" onClick="{{goRest}}" aria-pressed="{{tabRest}}" style="flex:1;min-height:44px;border-radius:22px;border:1.5px solid #0A4D2E;background:{{restTabBg}};color:{{restTabFg}};font:600 13px Inter,system-ui,sans-serif;cursor:pointer">Orders</button>
+<button type="button" onClick="{{goMenu}}" aria-pressed="{{tabMenu}}" style="flex:1;min-height:44px;border-radius:22px;border:1.5px solid #0A4D2E;background:{{menuTabBg}};color:{{menuTabFg}};font:600 13px Inter,system-ui,sans-serif;cursor:pointer">Menu</button>
+<button type="button" onClick="{{goAdmin}}" aria-pressed="{{tabAdmin}}" style="flex:1;min-height:44px;border-radius:22px;border:1.5px solid #0A4D2E;background:{{admTabBg}};color:{{admTabFg}};font:600 13px Inter,system-ui,sans-serif;cursor:pointer">Admin</button>
+</div>
+</div>
+
+<div style="margin-top:16px;width:560px;height:262px;box-sizing:border-box;background:#fff;border:1px solid #C8C8C8;border-radius:16px;padding:14px;display:flex;gap:16px;overflow:hidden">
+<div style="width:268px;flex:none">
+<div style="font:700 15px 'Bricolage Grotesque',Inter,sans-serif;margin-bottom:6px">Automatic actions</div>
+<sc-if value="{{logEmpty}}" hint-placeholder-val="{{ true }}">
+<div style="font-size:13px;color:#595959">Nothing yet. Place an order to see the platform work.</div>
+</sc-if>
+<sc-for list="{{log}}" as="e" hint-placeholder-count="4">
+<div style="display:flex;gap:8px;font-size:12px;line-height:1.35;padding:3px 0;border-bottom:1px solid #EEEEEE"><span style="color:#595959;min-width:34px;font-weight:600">{{e.t}}</span><span>{{e.m}}</span></div>
+</sc-for>
+</div>
+<div style="flex:1;min-width:0">
+<div style="font:700 15px 'Bricolage Grotesque',Inter,sans-serif;margin-bottom:6px">Where the money goes</div>
+<sc-if value="{{hasOrder}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;height:16px;border-radius:8px;overflow:hidden;border:1px solid #C8C8C8">
+<div style="width:{{sp.restPct}}%;background:#0A4D2E"></div>
+<div style="width:{{sp.courPct}}%;background:#9A9A9A"></div>
+<div style="width:{{sp.platPct}}%;background:#111111"></div>
+</div>
+<div style="margin-top:10px;font-size:12px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between"><span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#0A4D2E;margin-right:6px"></span>Restaurant</span><b>{{sp.rest}}</b></div>
+<div style="display:flex;justify-content:space-between"><span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#9A9A9A;margin-right:6px"></span>Courier (pay + tip)</span><b>{{sp.cour}}</b></div>
+<div style="display:flex;justify-content:space-between"><span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#111111;margin-right:6px"></span>Platform</span><b>{{sp.plat}}</b></div>
+<div style="display:flex;justify-content:space-between;border-top:1px solid #E2E2E2;padding-top:6px"><span>Customer paid</span><b>{{sp.total}}</b></div>
+</div>
+<div style="font-size:11px;color:#595959;margin-top:8px">RWF, before payment fees and refunds. Platform = commission + delivery fee − courier pay.</div>
+</sc-if>
+<sc-if value="{{noOrder}}" hint-placeholder-val="{{ true }}">
+<div style="font-size:13px;color:#595959">The split of every order appears here as soon as it is paid.</div>
+</sc-if>
+</div>
+</div>
+</div>
+
+<!-- COURIER -->
+<div style="width:380px">
+<div style="font-weight:600;font-size:13px;color:#595959;height:22px">Courier app</div>
+<div style="width:380px;height:800px;box-sizing:border-box;border:10px solid #111111;border-radius:44px;background:#F5F5F5;position:relative;overflow:hidden">
+<div style="display:flex;gap:8px;align-items:center;height:58px;box-sizing:border-box;padding:0 14px;background:#F5F5F5">
+<button type="button" onClick="{{goApp}}" aria-pressed="{{cvApp}}" style="flex:1;min-height:44px;border-radius:22px;border:1.5px solid #0A4D2E;background:{{appTabBg}};color:{{appTabFg}};font:600 13px Inter,system-ui,sans-serif;cursor:pointer">Eric's app</button>
+<button type="button" onClick="{{goSignup}}" aria-pressed="{{cvSignup}}" style="flex:1;min-height:44px;border-radius:22px;border:1.5px solid #0A4D2E;background:{{suTabBg}};color:{{suTabFg}};font:600 13px Inter,system-ui,sans-serif;cursor:pointer">New courier sign-up</button>
+</div>
+<sc-if value="{{cvApp}}" hint-placeholder-val="{{ true }}">
+<div style="padding:12px 18px 12px;background:#fff;border-bottom:1px solid #E2E2E2">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<div>
+<div style="font:700 20px 'Bricolage Grotesque',Inter,sans-serif">Eric</div>
+<div style="font-size:12px;color:#595959">Motorbike · you work for yourself</div>
+</div>
+<button type="button" onClick="{{toggleOnline}}" aria-pressed="{{online}}" disabled="{{onlineOff}}" style="min-height:44px;padding:0 16px;border-radius:22px;border:1.5px solid #0A4D2E;background:{{onlineBg}};color:{{onlineFg}};font:600 14px Inter,system-ui,sans-serif;cursor:pointer">{{onlineLabel}}</button>
+</div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+<span style="padding:5px 10px;border-radius:14px;background:#EDEDED;color:#0A4D2E;font-size:12px;font-weight:600">Tier 1 · mobile-money orders</span>
+<button type="button" onClick="{{toggleCAuto}}" aria-pressed="{{cAuto}}" style="min-height:44px;padding:0 12px;border-radius:22px;border:1.5px solid #0A4D2E;background:{{cAutoBg}};color:{{cAutoFg}};font:600 12px Inter,system-ui,sans-serif;cursor:pointer">Auto-accept: {{cAutoLabel}}</button>
+</div>
+</div>
+
+<div style="padding:16px 18px">
+<sc-if value="{{cOffline}}" hint-placeholder-val="{{ false }}">
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:22px;text-align:center">
+<div style="font:700 18px 'Bricolage Grotesque',Inter,sans-serif">You are offline</div>
+<div style="font-size:13px;color:#595959;margin-top:4px">Go online when you want orders. Offline never costs you anything.</div>
+</div>
+</sc-if>
+<sc-if value="{{cSuspended}}" hint-placeholder-val="{{ false }}">
+<div role="alert" style="background:#FBE7E0;border:1px solid #9A3B1F;border-radius:14px;padding:22px;text-align:center">
+<div style="font:700 18px 'Bricolage Grotesque',Inter,sans-serif;color:#6E2410">Account suspended</div>
+<div style="font-size:13px;color:#6E2410;margin-top:4px">An admin paused your account. You get no new offers until it is reinstated.</div>
+</div>
+</sc-if>
+<sc-if value="{{cWaiting}}" hint-placeholder-val="{{ true }}">
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:22px;text-align:center">
+<div style="width:16px;height:16px;border-radius:8px;background:#0A4D2E;margin:0 auto 10px;animation:pulse 1.4s ease-in-out infinite"></div>
+<div style="font:700 18px 'Bricolage Grotesque',Inter,sans-serif">Looking for orders near you</div>
+<div style="font-size:13px;color:#595959;margin-top:4px">You see your pay before you accept.</div>
+</div>
+</sc-if>
+<sc-if value="{{cOffer}}" hint-placeholder-val="{{ false }}">
+<div style="background:#fff;border:2px solid #0A4D2E;border-radius:16px;padding:16px">
+<div style="font-size:12px;font-weight:600;color:#595959">New delivery offer</div>
+<div style="font:700 40px 'Bricolage Grotesque',Inter,sans-serif;color:#0A4D2E">{{ov.courierPayStr}} RWF</div>
+<div style="font-size:13px;color:#595959;margin-bottom:10px">You earn: {{ov.payFormula}}</div>
+<div style="display:flex;justify-content:space-between;font-size:14px;line-height:1.7"><span>Pickup</span><b>{{ov.restName}}</b></div>
+<div style="display:flex;justify-content:space-between;font-size:14px;line-height:1.7"><span>Drop-off</span><b>Kimironko (area only)</b></div>
+<div style="display:flex;justify-content:space-between;font-size:14px;line-height:1.7"><span>Distance</span><b>{{ov.kmStr}} km</b></div>
+<div style="display:flex;justify-content:space-between;font-size:14px;line-height:1.7"><span>Payment</span><b>Mobile money</b></div>
+<div style="font-size:12px;color:#595959;margin:8px 0 12px">No cash to collect. Any tip is 100% yours.</div>
+<div style="display:flex;gap:10px">
+<button type="button" onClick="{{doDecline}}" style="flex:1;min-height:48px;border:1.5px solid #C8C8C8;border-radius:12px;background:#fff;color:#111111;font:600 15px Inter,system-ui,sans-serif;cursor:pointer">Decline</button>
+<button type="button" onClick="{{doAcceptOffer}}" style="flex:2;min-height:48px;border:0;border-radius:12px;background:#0A4D2E;color:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer">Accept</button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{cMine}}" hint-placeholder-val="{{ false }}">
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:16px;padding:16px">
+<div style="font-size:12px;font-weight:600;color:#595959">Your delivery · {{ov.courierPayStr}} RWF</div>
+<div style="font:700 22px 'Bricolage Grotesque',Inter,sans-serif;margin:2px 0">{{cTitle}}</div>
+<div style="font-size:14px;color:#595959">{{cSub}}</div>
+<sc-if value="{{cAddress}}" hint-placeholder-val="{{ false }}">
+<div style="margin-top:10px;background:#EDEDED;border-radius:10px;padding:10px;font-size:13px;font-weight:600;color:#0A4D2E">Full address now visible: Kimironko, Kigali</div>
+</sc-if>
+<button type="button" onClick="{{cAction}}" disabled="{{cActionOff}}" style="margin-top:14px;width:100%;min-height:52px;border:0;border-radius:12px;background:#0A4D2E;color:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer">{{cActionLabel}}</button>
+</div>
+</sc-if>
+<sc-if value="{{cDone}}" hint-placeholder-val="{{ false }}">
+<div style="background:#F0F0F0;border:1px solid #9A9A9A;border-radius:16px;padding:16px;margin-top:12px">
+<div style="font-size:12px;font-weight:600;color:#595959">Delivered</div>
+<div style="font:700 34px 'Bricolage Grotesque',Inter,sans-serif">+{{ov.courierTotalStr}} RWF</div>
+<div style="font-size:13px;color:#595959">Pay {{ov.courierPayStr}} + tip {{ov.tipStr}}, sent to your mobile money.</div>
+</div>
+</sc-if>
+<sc-if value="{{cOther}}" hint-placeholder-val="{{ false }}">
+<div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:18px;text-align:center">
+<div style="font:700 17px 'Bricolage Grotesque',Inter,sans-serif">Order went to another courier</div>
+<div style="font-size:13px;color:#595959;margin-top:4px">One order, one courier. Stay online for the next one.</div>
+</div>
+</sc-if>
+</div>
+
+<div style="position:absolute;left:0;right:0;bottom:0;padding:14px 18px;background:#fff;border-top:1px solid #E2E2E2">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:13px;color:#595959">Today's earnings</span><span style="font:700 22px 'Bricolage Grotesque',Inter,sans-serif">{{earnedStr}} RWF</span></div>
+<div style="font-size:12px;color:#595959;margin-top:2px">Paid to your mobile money after each delivery.</div>
+</div>
+</sc-if>
+<sc-if value="{{cvSignup}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;top:58px;left:0;right:0;bottom:0;padding:14px 18px;overflow:hidden;background:#F5F5F5">
+<sc-if value="{{suForm}}" hint-placeholder-val="{{ true }}">
+<div style="font:700 22px 'Bricolage Grotesque',Inter,sans-serif">Become a courier</div>
+<div style="font-size:13px;color:#595959;margin-top:2px">Deliver with your own bike or motorbike, whenever you want. You are not an employee.</div>
+<div style="font-size:12px;font-weight:600;color:#595959;margin:14px 0 4px">Full name</div>
+<input type="text" aria-label="Full name" placeholder="Name as on your ID" onInput="{{suName}}" onChange="{{suName}}" style="width:100%;box-sizing:border-box;height:48px;border:1.5px solid #CFCFCF;border-radius:12px;padding:0 14px;font-size:15px;background:#fff">
+<div style="font-size:12px;font-weight:600;color:#595959;margin:12px 0 6px">How will you deliver?</div>
+<div style="display:flex;gap:8px">
+<sc-for list="{{suVehicles}}" as="v" hint-placeholder-count="3">
+<button type="button" onClick="{{v.set}}" aria-pressed="{{v.on}}" style="min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid {{v.bd}};background:{{v.bg}};color:{{v.fg}};font:600 13px Inter,system-ui,sans-serif;cursor:pointer">{{v.label}}</button>
+</sc-for>
+</div>
+<div style="font-size:12px;font-weight:600;color:#595959;margin:12px 0 6px">Documents (simulated upload)</div>
+<sc-for list="{{suDocs}}" as="d" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;justify-content:space-between;background:#fff;border:1px solid #E2E2E2;border-radius:12px;padding:4px 12px;margin-bottom:6px;min-height:52px;box-sizing:border-box">
+<span style="font-size:14px;font-weight:600">{{d.label}}</span>
+<button type="button" onClick="{{d.set}}" aria-pressed="{{d.on}}" style="min-height:44px;padding:0 14px;border-radius:10px;border:1.5px solid #0A4D2E;background:{{d.bg}};color:{{d.fg}};font:600 13px Inter,system-ui,sans-serif;cursor:pointer">{{d.btn}}</button>
+</div>
+</sc-for>
+<sc-if value="{{suHasErr}}" hint-placeholder-val="{{ false }}">
+<div role="alert" style="background:#FBE7E0;border:1px solid #9A3B1F;color:#6E2410;border-radius:12px;padding:8px 12px;font-size:13px;font-weight:600;margin-top:4px">{{suErr}}</div>
+</sc-if>
+<button type="button" onClick="{{suSubmit}}" style="margin-top:10px;width:100%;min-height:52px;border:0;border-radius:12px;background:#0A4D2E;color:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer">Submit application</button>
+</sc-if>
+<sc-if value="{{suSent}}" hint-placeholder-val="{{ false }}">
+<div style="background:#fff;border:2px solid #0A4D2E;border-radius:16px;padding:20px;text-align:center;margin-top:30px">
+<div style="font:700 22px 'Bricolage Grotesque',Inter,sans-serif">{{suStatus.title}}</div>
+<div style="font-size:14px;color:#595959;margin-top:6px">{{suStatus.sub}}</div>
+</div>
+<div style="font-size:12px;color:#595959;margin-top:10px;text-align:center">Open the Admin tab in the middle panel to review it.</div>
+<sc-if value="{{suDone}}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{suAnother}}" style="margin-top:14px;width:100%;min-height:52px;border:1.5px solid #0A4D2E;border-radius:12px;background:#fff;color:#0A4D2E;font:600 15px Inter,system-ui,sans-serif;cursor:pointer">Start another application</button>
+</sc-if>
+</sc-if>
+</div>
+</sc-if>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1480,"height":940}}'>
+const REST = [
+  {name:'Inzozi Kitchen', cuisine:'Rwandan grill', km:1.2, tint:'#E6E6E6'},
+  {name:'Urugo Grill', cuisine:'Brochettes and chicken', km:3, tint:'#D9D9D9'},
+  {name:'Ikawa Café', cuisine:'Café and snacks', km:5, tint:'#D4D4D4'}
+];
+const MENU = [
+  {id:0, name:'Goat brochettes', desc:'Two skewers with grilled banana', price:3500},
+  {id:1, name:'Isombe and rice', desc:'Cassava leaves in peanut sauce', price:4500},
+  {id:2, name:'Tilapia and ugali', desc:'Grilled fish with kachumbari', price:6000},
+  {id:3, name:'Chips', desc:'Fresh-cut fries', price:2000},
+  {id:4, name:'Soft drink', desc:'300 ml bottle', price:800}
+];
+const STAGES = ['placed','accepted','preparing','ready','picked_up','delivered'];
+const STEP_LABELS = ['Order placed','Restaurant accepted','Being prepared','Ready for pickup','On the way','Delivered'];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.seq = 1040;
+    this.kycSeq = 10;
+    this.t0 = Date.now();
+    this.logs = [];
+    this.state = this.fresh({});
+  }
+  fresh(k) {
+    return {
+      cs:'home', ri:1, qty:{}, tip:0, payFailed:false, order:null, log:[], earned:0,
+      autoplay: !!k.autoplay, failNext: !!k.failNext, online: k.online === undefined ? true : k.online,
+      cAuto: !!k.cAuto, restAuto: !!k.restAuto,
+      tab: k.tab || 'rest', suspended: !!k.suspended, cview: k.cview || 'app',
+      su: k.su || {name:'', vehicle:'', docs:{id:false, lic:false, selfie:false}, err:'', subId:null},
+      menu: k.menu || MENU.map(m => ({id:m.id, price:m.price, avail:true})),
+      stats: k.stats || {orders:0, gmv:0, plat:0},
+      kyc: k.kyc || [
+        {id:1, name:'Jean Bosco', info:'Motorbike · ID, licence, selfie', status:'pending'},
+        {id:2, name:'Aline', info:'Bicycle · ID, selfie', status:'pending'}
+      ]
+    };
+  }
+  componentDidMount() { this.timer = setInterval(() => this.tick(), 600); }
+  componentWillUnmount() { clearInterval(this.timer); }
+  mrow(id) { return this.state.menu.find(x => x.id === id); }
+  price(id) { return this.mrow(id).price; }
+  fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  say(msg) {
+    const secs = Math.max(0, Math.round((Date.now() - this.t0) / 1000));
+    this.logs = [{t:'+' + secs + 's', m:msg}].concat(this.logs).slice(0, 7);
+  }
+  calc() {
+    const s = this.state, r = REST[s.ri];
+    let food = 0, count = 0;
+    MENU.forEach(m => { const q = s.qty[m.id] || 0; food += q * this.price(m.id); count += q; });
+    return {
+      r, food, count,
+      delivery: 500 + Math.round(300 * r.km),
+      courier: 400 + Math.round(250 * r.km),
+      commission: Math.round(food * 1500 / 10000)
+    };
+  }
+  setOrder(patch, extra) {
+    const o = Object.assign({}, this.state.order, patch);
+    this.setState(Object.assign({order:o, log:this.logs}, extra || {}));
+  }
+  openRestaurant(i) { this.setState({ri:i, qty:{}, tip:0, cs:'menu'}); }
+  inc(id, d) {
+    if (d > 0 && !this.mrow(id).avail) return;
+    const q = Object.assign({}, this.state.qty);
+    q[id] = Math.max(0, (q[id] || 0) + d);
+    this.setState({qty:q});
+  }
+  placeOrder() {
+    const c = this.calc(); if (!c.count) return;
+    this.t0 = Date.now(); this.logs = [];
+    this.say('Fee calculated: 500 + 300 × ' + c.r.km + ' km = ' + this.fmt(c.delivery) + ' RWF');
+    this.say('Mobile money payment requested (simulated)');
+    this.setState({cs:'paying', payFailed:false, log:this.logs});
+    setTimeout(() => this.payResult(c), 1600);
+  }
+  payResult(c) {
+    const s = this.state;
+    if (s.cs !== 'paying') return;
+    if (s.failNext) {
+      this.say('Payment declined. No order created');
+      this.setState({cs:'checkout', payFailed:true, failNext:false, log:this.logs});
+      return;
+    }
+    const lines = MENU.filter(m => (s.qty[m.id] || 0) > 0).map(m => s.qty[m.id] + ' × ' + m.name);
+    this.seq += 1;
+    const o = {
+      id:this.seq, restName:c.r.name, km:c.r.km, itemsText:lines.join(', '),
+      food:c.food, delivery:c.delivery, tip:s.tip, total:c.food + c.delivery + s.tip,
+      commission:c.commission, restGets:c.food - c.commission, courierPay:c.courier,
+      platform:c.commission + c.delivery - c.courier,
+      status:'placed', since:Date.now(), dispatch:'none', dsince:0, courier:null, skipYou:false
+    };
+    this.say('Payment approved. Order sent to ' + c.r.name);
+    this.setState({cs:'tracking', order:o, log:this.logs});
+  }
+  acceptOrder() {
+    const o = this.state.order; if (!o || o.status !== 'placed') return;
+    this.say(o.restName + ' accepted the order');
+    this.setOrder({status:'accepted', since:Date.now()});
+  }
+  startPrep() {
+    const o = this.state.order; if (!o || o.status !== 'accepted') return;
+    this.say('Kitchen started preparing');
+    this.setOrder({status:'preparing', since:Date.now()});
+  }
+  markReady() {
+    const o = this.state.order; if (!o || o.status !== 'preparing') return;
+    this.say('Food ready for pickup');
+    this.setOrder({status:'ready', since:Date.now()});
+  }
+  startSearch() {
+    this.say('Dispatch: looking for couriers near the restaurant');
+    this.setOrder({dispatch:'searching', dsince:Date.now()});
+  }
+  assignOther() {
+    this.say('Courier Claudine claimed the order (one winner, no double booking)');
+    this.setOrder({dispatch:'claimed', courier:'other'});
+  }
+  offerToYou() {
+    this.say('Offer sent with pay shown: ' + this.fmt(this.state.order.courierPay) + ' RWF');
+    this.setOrder({dispatch:'offered', dsince:Date.now()});
+  }
+  acceptOffer() {
+    const o = this.state.order; if (!o || o.dispatch !== 'offered') return;
+    this.say('Courier Eric claimed the order (one winner, no double booking)');
+    this.setOrder({dispatch:'claimed', courier:'you'});
+  }
+  declineOffer() {
+    const o = this.state.order; if (!o || o.dispatch !== 'offered') return;
+    this.say('Offer declined. Passed to the next courier');
+    this.setOrder({dispatch:'searching', dsince:Date.now(), skipYou:true});
+  }
+  pickedUp() {
+    const o = this.state.order; if (!o || o.status !== 'ready' || o.dispatch !== 'claimed') return;
+    this.say('Picked up. Customer notified');
+    this.setOrder({status:'picked_up', since:Date.now()});
+  }
+  markDelivered() {
+    const o = this.state.order; if (!o || o.status !== 'picked_up') return;
+    this.say('Delivered. Paid out: restaurant ' + this.fmt(o.restGets) + ', courier ' + this.fmt(o.courierPay + o.tip) + ', platform keeps ' + this.fmt(o.platform));
+    const add = o.courier === 'you' ? o.courierPay + o.tip : 0;
+    const st = this.state.stats;
+    this.setOrder({status:'delivered', since:Date.now()}, {earned:this.state.earned + add, stats:{orders:st.orders + 1, gmv:st.gmv + o.food, plat:st.plat + o.platform}});
+  }
+  tick() {
+    const s = this.state, o = s.order; if (!o || o.status === 'delivered' || s.cs !== 'tracking') return;
+    const now = Date.now(), auto = s.autoplay;
+    if (o.status === 'placed') {
+      if ((s.restAuto || auto) && now - o.since > 1200) this.acceptOrder();
+      return;
+    }
+    if (o.dispatch === 'none') { this.startSearch(); return; }
+    if (o.dispatch === 'searching' && now - o.dsince > 1500) {
+      if (s.online && !s.suspended && !o.skipYou) this.offerToYou(); else this.assignOther();
+      return;
+    }
+    if (o.dispatch === 'offered') {
+      if (!s.online || s.suspended) { this.say('Courier went offline. Re-dispatching'); this.setOrder({dispatch:'searching', dsince:now, skipYou:true}); return; }
+      if ((s.cAuto || auto) && now - o.dsince > 1200) { this.acceptOffer(); return; }
+    }
+    if (auto && o.status === 'accepted' && now - o.since > 1200) { this.startPrep(); return; }
+    if (auto && o.status === 'preparing' && now - o.since > 3000) { this.markReady(); return; }
+    if (o.status === 'ready' && o.dispatch === 'claimed' && (auto || o.courier === 'other') && now - o.since > 1500) { this.pickedUp(); return; }
+    if (o.status === 'picked_up' && (auto || o.courier === 'other') && now - o.since > 3500) { this.markDelivered(); return; }
+  }
+  resetAll(full) {
+    this.logs = [];
+    const k = Object.assign({}, this.state);
+    if (full) { delete k.stats; delete k.kyc; delete k.suspended; delete k.su; delete k.menu; k.cview = 'app'; k.tab = 'rest'; }
+    this.setState(this.fresh(k));
+  }
+  decideKyc(id, ok) {
+    const kyc = this.state.kyc.map(x => x.id === id ? Object.assign({}, x, {status: ok ? 'approved' : 'rejected'}) : x);
+    const who = this.state.kyc.find(x => x.id === id);
+    this.say('Admin ' + (ok ? 'approved ' : 'rejected ') + who.name + ' (KYC)');
+    this.setState({kyc, log:this.logs});
+  }
+  setPrice(id, d) {
+    const menu = this.state.menu.map(x => x.id === id ? Object.assign({}, x, {price:Math.max(500, x.price + d)}) : x);
+    const m = MENU.find(x => x.id === id);
+    this.say('Restaurant changed ' + m.name + ' to ' + this.fmt(menu.find(x => x.id === id).price) + ' RWF');
+    this.setState({menu, log:this.logs});
+  }
+  toggleAvail(id) {
+    const cur = this.mrow(id), m = MENU.find(x => x.id === id);
+    const menu = this.state.menu.map(x => x.id === id ? Object.assign({}, x, {avail:!x.avail}) : x);
+    const qty = Object.assign({}, this.state.qty);
+    if (cur.avail) qty[id] = 0;
+    this.say(m.name + (cur.avail ? ' marked sold out. Removed from customer carts' : ' is available again'));
+    this.setState({menu, qty, log:this.logs});
+  }
+  suPatch(p) { this.setState({su:Object.assign({}, this.state.su, p)}); }
+  suDoc(k) { const d = Object.assign({}, this.state.su.docs); d[k] = !d[k]; this.suPatch({docs:d, err:''}); }
+  suSubmit() {
+    const u = this.state.su;
+    if (!u.name.trim()) { this.suPatch({err:'Enter your full name.'}); return; }
+    if (!u.vehicle) { this.suPatch({err:'Choose how you will deliver.'}); return; }
+    const need = u.vehicle === 'Motorbike' ? ['id', 'lic', 'selfie'] : ['id', 'selfie'];
+    if (need.some(k => !u.docs[k])) { this.suPatch({err:'Add every required document before you submit.'}); return; }
+    this.kycSeq += 1;
+    const id = this.kycSeq;
+    const info = u.vehicle + ' · ' + (u.vehicle === 'Motorbike' ? 'ID, licence, selfie' : 'ID, selfie');
+    this.say('New courier application from ' + u.name.trim() + ' (' + u.vehicle + '). Waiting for KYC review');
+    this.setState({kyc:[{id, name:u.name.trim(), info, status:'pending'}].concat(this.state.kyc), su:Object.assign({}, u, {subId:id, err:''}), log:this.logs});
+  }
+  suAnother() { this.setState({su:{name:'', vehicle:'', docs:{id:false, lic:false, selfie:false}, err:'', subId:null}}); }
+  toggleSuspend() {
+    const next = !this.state.suspended;
+    this.say(next ? 'Admin suspended courier Eric. No new offers' : 'Admin reinstated courier Eric');
+    this.setState({suspended:next, log:this.logs});
+  }
+
+  renderVals() {
+    const s = this.state, c = this.calc(), o = s.order, f = n => this.fmt(n);
+    const pill = (on, base) => on ? {bg:base, fg:'#FFFFFF'} : {bg:'#FFFFFF', fg:'#111111'};
+    const ap = pill(s.autoplay, '#0A4D2E'), fl = pill(s.failNext, '#9A3B1F'), ra = pill(s.restAuto, '#0A4D2E'), ca = pill(s.cAuto, '#0A4D2E'), on = pill(s.online, '#0A4D2E');
+    const stIdx = o ? STAGES.indexOf(o.status) : -1;
+    const you = o && o.courier === 'you', other = o && o.courier === 'other';
+    const cName = you ? 'Eric' : (other ? 'Claudine' : '');
+    const ov = o ? {
+      id:o.id, restName:o.restName, itemsText:o.itemsText, kmStr:String(o.km), foodStr:f(o.food), totalStr:f(o.total), tipStr:f(o.tip),
+      commissionStr:f(o.commission), restGetsStr:f(o.restGets), courierPayStr:f(o.courierPay), courierTotalStr:f(o.courierPay + o.tip),
+      payFormula:'400 + 250 × ' + o.km + ' km',
+      courierInitial: cName ? cName[0] : '?',
+      courierLine: cName ? 'Courier ' + cName : 'Finding a courier',
+      courierSub: cName ? 'Motorbike · Tier 1 · mobile-money orders' : 'Nearby couriers are being asked now'
+    } : {id:'', restName:'', itemsText:'', kmStr:'', foodStr:'', totalStr:'', tipStr:'', commissionStr:'', restGetsStr:'', courierPayStr:'', courierTotalStr:'', payFormula:'', courierInitial:'?', courierLine:'', courierSub:''};
+
+    const titles = {
+      placed:['Order sent','Waiting for the restaurant to accept.'],
+      accepted:['Restaurant accepted','They are starting your food.'],
+      preparing:['Being prepared','Your food is being cooked.'],
+      ready:['Ready for pickup','Your courier is collecting it.'],
+      picked_up:['On the way','Your courier is bringing it to Kimironko.'],
+      delivered:['Delivered','Enjoy your meal. Fees and tip were split automatically.']
+    };
+    const tt = o ? titles[o.status] : ['',''];
+    const steps = STEP_LABELS.map((label, i) => {
+      const st = i < stIdx || (stIdx === 5 && i === 5) ? 'done' : (i === stIdx ? 'now' : 'todo');
+      return {label, w: st === 'now' ? 700 : 400,
+        fg: st === 'todo' ? '#6B6B6B' : '#111111',
+        bd: st === 'todo' ? '#C8C8C8' : '#0A4D2E',
+        bg: st === 'done' ? '#0A4D2E' : (st === 'now' ? '#D9D9D9' : '#FFFFFF')};
+    });
+
+    const lines = MENU.filter(m => (s.qty[m.id] || 0) > 0).map(m => ({text:s.qty[m.id] + ' × ' + m.name, amount:f(s.qty[m.id] * this.price(m.id)) + ' RWF'}));
+    const tips = [0, 500, 1000].map(v => ({
+      label: v ? f(v) : 'None', on: s.tip === v,
+      bg: s.tip === v ? '#0A4D2E' : '#FFFFFF', fg: s.tip === v ? '#FFFFFF' : '#111111', bd: s.tip === v ? '#0A4D2E' : '#C8C8C8',
+      set: () => this.setState({tip:v})
+    }));
+
+    const status = o ? o.status : '';
+    const rNew = status === 'placed', rPrep = status === 'accepted' || status === 'preparing';
+    const rReady = status === 'ready' || status === 'picked_up', rDone = status === 'delivered';
+    const online = s.online && !s.suspended;
+    const offered = o && o.dispatch === 'offered' && online;
+    const claimedYou = o && o.dispatch === 'claimed' && you && status !== 'delivered';
+    const claimedOther = o && o.dispatch === 'claimed' && other && status !== 'delivered';
+    const cDone = status === 'delivered' && you;
+    let cTitle = '', cSub = '', cActionLabel = '', cActionOff = true, cAction = () => {}, cAddress = false;
+    if (claimedYou) {
+      if (status === 'picked_up') { cTitle = 'Deliver to Kimironko'; cSub = 'Customer is waiting.'; cActionLabel = 'Mark delivered'; cActionOff = false; cAction = () => this.markDelivered(); cAddress = true; }
+      else if (status === 'ready') { cTitle = 'Collect at ' + o.restName; cSub = 'Food is ready.'; cActionLabel = 'Picked up'; cActionOff = false; cAction = () => this.pickedUp(); }
+      else { cTitle = 'Head to ' + o.restName; cSub = 'Food is being prepared. You will be told when it is ready.'; cActionLabel = 'Picked up'; cActionOff = true; }
+    }
+    const hasOrder = !!o;
+    const tot = o ? o.total : 1, courTot = o ? o.courierPay + o.tip : 0;
+    const pct = v => Math.round(v / tot * 1000) / 10;
+    const sp = o ? {rest:f(o.restGets), cour:f(courTot), plat:f(o.platform), total:f(o.total), restPct:pct(o.restGets), courPct:pct(courTot), platPct:pct(o.platform)} : {rest:'', cour:'', plat:'', total:'', restPct:0, courPct:0, platPct:0};
+    const r = REST[s.ri];
+    const foodStr = f(c.food);
+
+    return {
+      autoplay:s.autoplay, autoplayBg:ap.bg, autoplayFg:ap.fg, autoplayLabel:s.autoplay ? 'On' : 'Off', toggleAutoplay:() => this.setState({autoplay:!s.autoplay}),
+      failNext:s.failNext, failBg:fl.bg, failFg:fl.fg, failLabel:s.failNext ? 'On' : 'Off', toggleFail:() => this.setState({failNext:!s.failNext}),
+      doReset:() => this.resetAll(true),
+      isHome:s.cs === 'home', isMenu:s.cs === 'menu', isCheckout:s.cs === 'checkout', isPaying:s.cs === 'paying', isTracking:s.cs === 'tracking',
+      restaurants: REST.map((x, i) => ({name:x.name, cuisine:x.cuisine, initial:x.name[0], tint:x.tint, line:x.km + ' km · delivery ' + f(500 + Math.round(300 * x.km)) + ' RWF', open:() => this.openRestaurant(i)})),
+      goHome:() => this.setState({cs:'home'}),
+      restName: o && s.cs === 'tracking' ? o.restName : r.name, restLine: r.cuisine + ' · ' + r.km + ' km away',
+      items: MENU.map(m => ({name:m.name, desc:this.mrow(m.id).avail ? m.desc : 'Sold out today', price:f(this.price(m.id)) + ' RWF', qty:s.qty[m.id] || 0, plusOff:!this.mrow(m.id).avail, minusDisabled:(s.qty[m.id] || 0) === 0, plus:() => this.inc(m.id, 1), minus:() => this.inc(m.id, -1)})),
+      cartEmpty:c.count === 0, cartCount:c.count, foodStr,
+      toCheckout:() => this.setState({cs:'checkout', payFailed:false}),
+      backToMenu:() => this.setState({cs:'menu'}),
+      payFailed:s.payFailed, lines, kmStr:String(r.km), deliveryStr:f(c.delivery), feeFormula:'500 + 300 × ' + r.km + ' km',
+      tips, totalStr:f(c.food + c.delivery + s.tip), placeOrder:() => this.placeOrder(),
+      ov, track:{title:tt[0], sub:tt[1]}, steps, isDelivered:status === 'delivered', orderAgain:() => this.resetAll(),
+      restAuto:s.restAuto, restAutoBg:ra.bg, restAutoFg:ra.fg, restAutoLabel:s.restAuto ? 'On' : 'Off', toggleRestAuto:() => this.setState({restAuto:!s.restAuto}),
+      rNew, rNewEmpty:!rNew, rPrep, rPrepEmpty:!rPrep, rReady, rReadyEmpty:!rReady && !rDone, rDone,
+      doAccept:() => this.acceptOrder(),
+      prepLabel: status === 'accepted' ? 'Start preparing' : 'Mark ready',
+      prepAction: () => (status === 'accepted' ? this.startPrep() : this.markReady()),
+      readyNote: status === 'picked_up' ? 'Collected by courier' : (o && o.dispatch === 'claimed' ? 'Courier collecting' : 'Waiting for a courier'),
+      logEmpty:s.log.length === 0, log:s.log, hasOrder, noOrder:!hasOrder, sp,
+      online, onlineBg:on.bg, onlineFg:on.fg, onlineLabel:online ? 'Online' : (s.suspended ? 'Suspended' : 'Offline'), onlineOff:s.suspended, toggleOnline:() => this.setState({online:!s.online}),
+      cAuto:s.cAuto, cAutoBg:ca.bg, cAutoFg:ca.fg, cAutoLabel:s.cAuto ? 'On' : 'Off', toggleCAuto:() => this.setState({cAuto:!s.cAuto}),
+      cOffline:!s.online && !s.suspended && !claimedYou && !cDone, cSuspended:s.suspended && !claimedYou && !cDone, cWaiting:online && !offered && !claimedYou && !cDone && !claimedOther,
+      cOffer:!!offered, cMine:!!claimedYou, cDone, cOther:!!claimedOther,
+      cTitle, cSub, cActionLabel, cActionOff, cAction, cAddress,
+      doDecline:() => this.declineOffer(), doAcceptOffer:() => this.acceptOffer(),
+      earnedStr:f(s.earned),
+      tabRest:s.tab === 'rest', tabAdmin:s.tab === 'admin',
+      goRest:() => this.setState({tab:'rest'}), goAdmin:() => this.setState({tab:'admin'}),
+      restTabBg:s.tab === 'rest' ? '#0A4D2E' : '#FFFFFF', restTabFg:s.tab === 'rest' ? '#FFFFFF' : '#111111',
+      admTabBg:s.tab === 'admin' ? '#0A4D2E' : '#FFFFFF', admTabFg:s.tab === 'admin' ? '#FFFFFF' : '#111111',
+      st:{orders:String(s.stats.orders), gmv:f(s.stats.gmv), plat:f(s.stats.plat)},
+      adm:{
+        live: o && status !== 'delivered' ? 'Order #' + o.id + ' · ' + STEP_LABELS[stIdx] + (o.dispatch === 'claimed' ? ' · courier ' + (you ? 'Eric' : 'Claudine') : '') : 'No active order',
+        onlineN: String((online ? 1 : 0) + 1),
+        approved: String(2 + s.kyc.filter(x => x.status === 'approved').length),
+        pending: String(s.kyc.filter(x => x.status === 'pending').length),
+        suspendLabel: s.suspended ? 'Reinstate' : 'Suspend',
+        eric: s.suspended ? 'Suspended. Finishes any current job, gets no new offers.' : 'Active · Tier 1 · motorbike'
+      },
+      kyc: s.kyc.map(x => ({name:x.name, info:x.info, pending:x.status === 'pending', done:x.status !== 'pending', statusLabel:x.status === 'approved' ? 'Approved' : 'Rejected',
+        approve:() => this.decideKyc(x.id, true), reject:() => this.decideKyc(x.id, false)})),
+      suspendToggle:() => this.toggleSuspend(),
+      tabMenu:s.tab === 'menu', goMenu:() => this.setState({tab:'menu'}),
+      menuTabBg:s.tab === 'menu' ? '#0A4D2E' : '#FFFFFF', menuTabFg:s.tab === 'menu' ? '#FFFFFF' : '#111111',
+      menuRows: MENU.map(m => { const mr = this.mrow(m.id); return {name:m.name, price:f(mr.price) + ' RWF', availLabel:mr.avail ? 'Available' : 'Sold out',
+        availBg:mr.avail ? '#0A4D2E' : '#FFFFFF', availFg:mr.avail ? '#FFFFFF' : '#9A3B1F', availBd:mr.avail ? '#0A4D2E' : '#9A3B1F',
+        minusOff:mr.price <= 500, minus:() => this.setPrice(m.id, -100), plus:() => this.setPrice(m.id, 100), toggle:() => this.toggleAvail(m.id)}; }),
+      cvApp:s.cview === 'app', cvSignup:s.cview === 'signup',
+      goApp:() => this.setState({cview:'app'}), goSignup:() => this.setState({cview:'signup'}),
+      appTabBg:s.cview === 'app' ? '#0A4D2E' : '#FFFFFF', appTabFg:s.cview === 'app' ? '#FFFFFF' : '#111111',
+      suTabBg:s.cview === 'signup' ? '#0A4D2E' : '#FFFFFF', suTabFg:s.cview === 'signup' ? '#FFFFFF' : '#111111',
+      suForm:!s.su.subId, suSent:!!s.su.subId, suErr:s.su.err, suHasErr:!!s.su.err,
+      suName:(e) => this.suPatch({name:(e && e.target && e.target.value) || '', err:''}),
+      suVehicles:['Motorbike', 'Bicycle', 'On foot'].map(v => ({label:v, on:s.su.vehicle === v,
+        bg:s.su.vehicle === v ? '#0A4D2E' : '#FFFFFF', fg:s.su.vehicle === v ? '#FFFFFF' : '#111111', bd:s.su.vehicle === v ? '#0A4D2E' : '#C8C8C8',
+        set:() => this.suPatch({vehicle:v, err:''})})),
+      suDocs:[['id', 'National ID'], ['lic', 'Driving licence'], ['selfie', 'Selfie holding your ID']].filter(d => d[0] !== 'lic' || s.su.vehicle === 'Motorbike').map(d => ({label:d[1], on:!!s.su.docs[d[0]],
+        btn:s.su.docs[d[0]] ? 'Added' : 'Add photo', bg:s.su.docs[d[0]] ? '#0A4D2E' : '#FFFFFF', fg:s.su.docs[d[0]] ? '#FFFFFF' : '#111111', set:() => this.suDoc(d[0])})),
+      suSubmit:() => this.suSubmit(), suAnother:() => this.suAnother(),
+      suStatus:(() => {
+        const k = s.kyc.find(x => x.id === s.su.subId);
+        if (!k) return {title:'', sub:'', done:false};
+        if (k.status === 'approved') return {title:'You are approved', sub:'Welcome, ' + k.name + '. Go online in the app and start taking orders. You keep working for yourself.', done:true};
+        if (k.status === 'rejected') return {title:'Application not approved', sub:'Your documents did not pass the check. You can apply again with clearer photos.', done:true};
+        return {title:'Application sent', sub:'An admin is checking your documents. This screen updates when they decide.', done:false};
+      })(),
+      suDone:!!s.su.subId && s.kyc.some(x => x.id === s.su.subId && x.status !== 'pending')
+    };
+  }
+}
+</script>
+</body>
+</html>

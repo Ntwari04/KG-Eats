@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Courier sign-up</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+button,a,input{transition:box-shadow .15s,transform .15s,filter .15s,border-color .15s,background-color .15s}
+button:not(:disabled):hover,a[href$=".dc.html"]:hover{filter:brightness(1.2);box-shadow:0 2px 8px rgba(0,0,0,.18);border-color:#0A4D2E!important}
+button:not(:disabled):active,a[href$=".dc.html"]:active{transform:scale(.98);filter:brightness(1.05)}
+input:hover{border-color:#0A4D2E!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+button,input{font-family:Inter,system-ui,sans-serif}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;position:relative;background:#F5F5F5;font-family:Inter,system-ui,sans-serif;color:#111111;overflow:hidden">
+<div style="display:flex;align-items:center;gap:8px;padding:8px 16px;height:56px;box-sizing:border-box;background:#fff;border-bottom:1px solid #C8C8C8"><a href="#" style="min-height:44px;min-width:44px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#0A4D2E;text-decoration:none">Back</a><div style="font-size:17px;font-weight:700;color:#111111;line-height:1.35;">Become a courier</div></div><div style="padding:12px 16px;display:flex;flex-direction:column;gap:12px">
+<div style="font-size:14px;font-weight:400;color:#5F5F5F;line-height:1.35;">Verify once, then deliver when you want. You work for yourself; we do not employ couriers.</div>
+<div><div style="display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid #C8C8C8"><div style="width:28px;height:28px;border-radius:14px;border:1.5px solid #0A4D2E;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#0A4D2E">1</div><div style="flex:1;font-size:14px;font-weight:400;color:#0A4D2E">Phone number</div><div style="font-size:12px;font-weight:600;color:#0A4D2E">Done</div></div><div style="display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid #C8C8C8"><div style="width:28px;height:28px;border-radius:14px;border:1.5px solid #0A4D2E;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#0A4D2E">2</div><div style="flex:1;font-size:14px;font-weight:400;color:#0A4D2E">National ID photo</div><div style="font-size:12px;font-weight:600;color:#0A4D2E">Done</div></div><div style="display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid #C8C8C8"><div style="width:28px;height:28px;border-radius:14px;border:1.5px solid #111111;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#111111">3</div><div style="flex:1;font-size:14px;font-weight:600;color:#111111">Selfie to match your ID</div><div style="font-size:12px;font-weight:600;color:#111111">Now</div></div><div style="display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid #C8C8C8"><div style="width:28px;height:28px;border-radius:14px;border:1.5px solid #5F5F5F;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#5F5F5F">4</div><div style="flex:1;font-size:14px;font-weight:400;color:#5F5F5F">Vehicle: moto, bicycle, car or on foot</div><div style="font-size:12px;font-weight:600;color:#5F5F5F"></div></div><div style="display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid #C8C8C8"><div style="width:28px;height:28px;border-radius:14px;border:1.5px solid #5F5F5F;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#5F5F5F">5</div><div style="flex:1;font-size:14px;font-weight:400;color:#5F5F5F">Mobile-money number for payouts</div><div style="font-size:12px;font-weight:600;color:#5F5F5F"></div></div></div>
+<div style="font-size:14px;font-weight:700;color:#111111;line-height:1.35;margin-top:4px">Your tier</div>
+<div style="background:#fff;border:1px solid #C8C8C8;border-radius:12px;padding:14px;padding:12px;border-color:#0A4D2E;background:#EDEDED"><div style="font-size:14px;font-weight:700;color:#111111;line-height:1.35;">Tier 1 · start here</div><div style="font-size:13px;font-weight:400;color:#5F5F5F;line-height:1.35;">Mobile-money orders only.</div></div>
+<div style="background:#fff;border:1px solid #C8C8C8;border-radius:12px;padding:14px;padding:12px"><div style="font-size:14px;font-weight:700;color:#111111;line-height:1.35;">Tier 2 · after good history</div><div style="font-size:13px;font-weight:400;color:#5F5F5F;line-height:1.35;">Orders paid in cash, up to a limit.</div></div>
+<div style="background:#fff;border:1px solid #C8C8C8;border-radius:12px;padding:14px;padding:12px"><div style="font-size:14px;font-weight:700;color:#111111;line-height:1.35;">Tier 3 · trusted couriers</div><div style="font-size:13px;font-weight:400;color:#5F5F5F;line-height:1.35;">Higher cash limits and several orders at once.</div></div>
+<button type="button" style="min-height:48px;padding:0 16px;border-radius:10px;border:1.5px solid #0A4D2E;background:#0A4D2E;color:#fff;font:600 15px Inter,system-ui,sans-serif;width:100%">Continue</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

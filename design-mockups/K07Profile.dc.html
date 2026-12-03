@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Courier: profile and tier</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&amp;family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+button,a,input{transition:box-shadow .15s,transform .15s,filter .15s,border-color .15s,background-color .15s}
+button:not(:disabled):hover,a[href$=".dc.html"]:hover{filter:brightness(1.2);box-shadow:0 2px 8px rgba(0,0,0,.18);border-color:#0A4D2E!important}
+button:not(:disabled):active,a[href$=".dc.html"]:active{transform:scale(.98);filter:brightness(1.05)}
+nav a:hover{background:#EDEDED!important;box-shadow:none;filter:none}
+input:hover{border-color:#0A4D2E!important}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #0A4D2E;outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+button,input{font-family:Inter,system-ui,sans-serif}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;position:relative;background:#F5F5F5;font-family:Inter,system-ui,sans-serif;color:#111111;overflow:hidden">
+<div style="display:flex;align-items:center;gap:10px;padding:8px 18px;height:56px;box-sizing:border-box;background:#fff;border-bottom:1px solid #E2E2E2"><div style="font:700 17px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;">Profile</div></div><div style="padding:14px 18px;display:flex;flex-direction:column;gap:10px"><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;"><div style="font:700 20px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;">Eric</div><div style="font-size:13px;font-weight:400;color:#595959;line-height:1.4;">Motorbike · member since sign-up</div></div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;background:#EDEDED;border-color:#0A4D2E"><div style="font-size:12px;font-weight:600;color:#595959;line-height:1.4;">Your tier</div><div style="font:700 20px 'Bricolage Grotesque',Inter,sans-serif;line-height:1.25;">Tier 1</div><div style="font-size:13px;font-weight:400;color:#595959;line-height:1.4;margin-top:4px">Mobile-money orders. After good history you can unlock cash orders with a limit (Tier 2), then higher limits and several orders at once (Tier 3).</div></div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;"><div style="font-size:12px;font-weight:600;color:#595959;line-height:1.4;">Documents</div><div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:400;color:#0A4D2E;line-height:1.7;"><span>National ID</span><span>Verified</span></div><div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:400;color:#0A4D2E;line-height:1.7;"><span>Selfie</span><span>Verified</span></div><div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:400;color:#0A4D2E;line-height:1.7;"><span>Vehicle</span><span>Verified</span></div></div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;"><div style="font-size:12px;font-weight:600;color:#595959;line-height:1.4;">Payout</div><div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:400;color:#111111;line-height:1.7;"><span>Mobile money</span><span>+250 78X XXX XXX</span></div></div><div style="background:#fff;border:1px solid #E2E2E2;border-radius:14px;padding:14px;"><div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:400;color:#111111;line-height:1.7;"><span>Help</span><span>Chat</span></div><div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:400;color:#111111;line-height:1.7;"><span>Sign out</span><span></span></div></div></div><nav aria-label="Main" style="position:absolute;left:0;right:0;bottom:0;height:64px;background:#fff;border-top:1px solid #E2E2E2;display:flex"><a href="K02Home.dc.html" style="flex:1;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:600;color:#595959;text-decoration:none;border-top:3px solid transparent">Home</a><a href="K06Earnings.dc.html" style="flex:1;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:600;color:#595959;text-decoration:none;border-top:3px solid transparent">Earnings</a><a href="K07Profile.dc.html" style="flex:1;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:600;color:#0A4D2E;text-decoration:none;border-top:3px solid #0A4D2E">Profile</a></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

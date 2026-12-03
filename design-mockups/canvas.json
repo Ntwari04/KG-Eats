@@ -1,0 +1,343 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-03T18:00:00Z"
+ },
+ "title": "Kigali Eats \u2013 Wireframes (v0.1)",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Customer: home"
+  },
+  "CustomerCheckout.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 900,
+   "title": "Customer: checkout"
+  },
+  "CourierOffer.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Courier: delivery offer"
+  },
+  "CourierSignup.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Courier: sign-up and tiers"
+  },
+  "RestaurantOrders.dc.html": {
+   "x": 0,
+   "y": 1020,
+   "w": 880,
+   "h": 560,
+   "title": "Restaurant: order board"
+  },
+  "LivePrototype.dc.html": {
+   "x": 0,
+   "y": 1700,
+   "w": 1480,
+   "h": 940,
+   "title": "Live prototype: customer, restaurant, courier",
+   "is_interactive": true
+  },
+  "C01Welcome.dc.html": {
+   "x": 0,
+   "y": 3300,
+   "w": 390,
+   "h": 844,
+   "title": "C1 Welcome and sign-in",
+   "is_interactive": true
+  },
+  "C02Code.dc.html": {
+   "x": 470,
+   "y": 3300,
+   "w": 390,
+   "h": 844,
+   "title": "C2 One-time code",
+   "is_interactive": true
+  },
+  "C03Home.dc.html": {
+   "x": 940,
+   "y": 3300,
+   "w": 390,
+   "h": 844,
+   "title": "C3 Home feed",
+   "is_interactive": true
+  },
+  "C04Search.dc.html": {
+   "x": 1410,
+   "y": 3300,
+   "w": 390,
+   "h": 844,
+   "title": "C4 Search and filters",
+   "is_interactive": true
+  },
+  "C05Restaurant.dc.html": {
+   "x": 1880,
+   "y": 3300,
+   "w": 390,
+   "h": 844,
+   "title": "C5 Restaurant page",
+   "is_interactive": true
+  },
+  "C06Item.dc.html": {
+   "x": 2350,
+   "y": 3300,
+   "w": 390,
+   "h": 844,
+   "title": "C6 Item options",
+   "is_interactive": true
+  },
+  "C07Cart.dc.html": {
+   "x": 2820,
+   "y": 3300,
+   "w": 390,
+   "h": 844,
+   "title": "C7 Cart",
+   "is_interactive": true
+  },
+  "C08Checkout.dc.html": {
+   "x": 0,
+   "y": 4264,
+   "w": 390,
+   "h": 844,
+   "title": "C8 Checkout",
+   "is_interactive": true
+  },
+  "C09Paying.dc.html": {
+   "x": 470,
+   "y": 4264,
+   "w": 390,
+   "h": 844,
+   "title": "C9 Payment pending",
+   "is_interactive": true
+  },
+  "C10Tracking.dc.html": {
+   "x": 940,
+   "y": 4264,
+   "w": 390,
+   "h": 844,
+   "title": "C10 Live tracking",
+   "is_interactive": true
+  },
+  "C11Delivered.dc.html": {
+   "x": 1410,
+   "y": 4264,
+   "w": 390,
+   "h": 844,
+   "title": "C11 Delivered, rating and tip",
+   "is_interactive": true
+  },
+  "C12Orders.dc.html": {
+   "x": 1880,
+   "y": 4264,
+   "w": 390,
+   "h": 844,
+   "title": "C12 Order history",
+   "is_interactive": true
+  },
+  "C13Account.dc.html": {
+   "x": 2350,
+   "y": 4264,
+   "w": 390,
+   "h": 844,
+   "title": "C13 Account and settings",
+   "is_interactive": true
+  },
+  "K01Signup.dc.html": {
+   "x": 0,
+   "y": 5228,
+   "w": 390,
+   "h": 844,
+   "title": "K1 Courier verification",
+   "is_interactive": true
+  },
+  "K02Home.dc.html": {
+   "x": 470,
+   "y": 5228,
+   "w": 390,
+   "h": 844,
+   "title": "K2 Home, online",
+   "is_interactive": true
+  },
+  "K03Offer.dc.html": {
+   "x": 940,
+   "y": 5228,
+   "w": 390,
+   "h": 844,
+   "title": "K3 Delivery offer",
+   "is_interactive": true
+  },
+  "K04Pickup.dc.html": {
+   "x": 1410,
+   "y": 5228,
+   "w": 390,
+   "h": 844,
+   "title": "K4 Pickup",
+   "is_interactive": true
+  },
+  "K05Dropoff.dc.html": {
+   "x": 1880,
+   "y": 5228,
+   "w": 390,
+   "h": 844,
+   "title": "K5 Drop-off and delivery code",
+   "is_interactive": true
+  },
+  "K06Earnings.dc.html": {
+   "x": 2350,
+   "y": 5228,
+   "w": 390,
+   "h": 844,
+   "title": "K6 Earnings and payouts (sample data)",
+   "is_interactive": true
+  },
+  "K07Profile.dc.html": {
+   "x": 2820,
+   "y": 5228,
+   "w": 390,
+   "h": 844,
+   "title": "K7 Profile, tier and documents",
+   "is_interactive": true
+  },
+  "R01Orders.dc.html": {
+   "x": 0,
+   "y": 6192,
+   "w": 880,
+   "h": 560,
+   "title": "R1 Order board",
+   "is_interactive": true
+  },
+  "R02Menu.dc.html": {
+   "x": 960,
+   "y": 6192,
+   "w": 880,
+   "h": 560,
+   "title": "R2 Menu management",
+   "is_interactive": true
+  },
+  "R03Payouts.dc.html": {
+   "x": 1920,
+   "y": 6192,
+   "w": 880,
+   "h": 560,
+   "title": "R3 Payouts and commission",
+   "is_interactive": true
+  },
+  "A01Kyc.dc.html": {
+   "x": 0,
+   "y": 6872,
+   "w": 1280,
+   "h": 760,
+   "title": "A1 Courier verification queue",
+   "is_interactive": true
+  },
+  "A02Operations.dc.html": {
+   "x": 1360,
+   "y": 6872,
+   "w": 1280,
+   "h": 760,
+   "title": "A2 Live operations",
+   "is_interactive": true
+  },
+  "StyleGuide.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 1280,
+   "h": 1180,
+   "title": "Style guide: colour, type, buttons and states"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "CustomerCheckout.dc.html",
+  "CourierOffer.dc.html",
+  "CourierSignup.dc.html",
+  "RestaurantOrders.dc.html",
+  "LivePrototype.dc.html",
+  "C01Welcome.dc.html",
+  "C02Code.dc.html",
+  "C03Home.dc.html",
+  "C04Search.dc.html",
+  "C05Restaurant.dc.html",
+  "C06Item.dc.html",
+  "C07Cart.dc.html",
+  "C08Checkout.dc.html",
+  "C09Paying.dc.html",
+  "C10Tracking.dc.html",
+  "C11Delivered.dc.html",
+  "C12Orders.dc.html",
+  "C13Account.dc.html",
+  "K01Signup.dc.html",
+  "K02Home.dc.html",
+  "K03Offer.dc.html",
+  "K04Pickup.dc.html",
+  "K05Dropoff.dc.html",
+  "K06Earnings.dc.html",
+  "K07Profile.dc.html",
+  "R01Orders.dc.html",
+  "R02Menu.dc.html",
+  "R03Payouts.dc.html",
+  "A01Kyc.dc.html",
+  "A02Operations.dc.html",
+  "StyleGuide.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -260,
+   "text": "Kigali Eats wireframes v0.1",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "n1": {
+   "x": 0,
+   "y": 3040,
+   "text": "Customer app: reference screens",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "n2": {
+   "x": 0,
+   "y": 4004,
+   "text": "Customer app, continued",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "n3": {
+   "x": 0,
+   "y": 4968,
+   "text": "Courier app: reference screens",
+   "kind": "title1",
+   "maxW": 3210
+  },
+  "n4": {
+   "x": 0,
+   "y": 5932,
+   "text": "Restaurant tablet: reference screens",
+   "kind": "title1",
+   "maxW": 2800
+  },
+  "n5": {
+   "x": 0,
+   "y": 6612,
+   "text": "Admin console: reference screens",
+   "kind": "title1",
+   "maxW": 2640
+  }
+ },
+ "designSystems": []
+}

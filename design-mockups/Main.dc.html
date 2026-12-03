@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Customer home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+button,a,input{transition:box-shadow .15s,transform .15s,filter .15s,border-color .15s,background-color .15s}
+button:not(:disabled):hover,a[href$=".dc.html"]:hover{filter:brightness(1.2);box-shadow:0 2px 8px rgba(0,0,0,.18);border-color:#0A4D2E!important}
+button:not(:disabled):active,a[href$=".dc.html"]:active{transform:scale(.98);filter:brightness(1.05)}
+input:hover{border-color:#0A4D2E!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+button,input{font-family:Inter,system-ui,sans-serif}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;position:relative;background:#F5F5F5;font-family:Inter,system-ui,sans-serif;color:#111111;overflow:hidden">
+<div style="padding:20px 20px 0"><div style="font-size:12px;font-weight:400;color:#5F5F5F;line-height:1.35;">Deliver to</div><div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:18px;font-weight:700;color:#111111;line-height:1.35;">Kimironko, Kigali</div><a href="#" style="min-height:44px;display:flex;align-items:center;font-size:13px;font-weight:600;color:#0A4D2E;text-decoration:none">Change</a></div></div>
+<div style="padding:4px 20px 0"><input type="text" aria-label="Search food or restaurants" placeholder="Search food or restaurants" style="width:100%;box-sizing:border-box;height:48px;border-radius:10px;border:1.5px solid #C8C8C8;padding:0 14px;font-size:15px;background:#fff"></div>
+<div style="display:flex;gap:8px;padding:12px 20px 0;overflow:hidden"><button type="button" style="min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid #0A4D2E;background:#0A4D2E;color:#fff;font:600 13px Inter,system-ui,sans-serif;white-space:nowrap">All</button><button type="button" style="min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid #C8C8C8;background:#fff;color:#111111;font:600 13px Inter,system-ui,sans-serif;white-space:nowrap">Local dishes</button><button type="button" style="min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid #C8C8C8;background:#fff;color:#111111;font:600 13px Inter,system-ui,sans-serif;white-space:nowrap">Fast food</button><button type="button" style="min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid #C8C8C8;background:#fff;color:#111111;font:600 13px Inter,system-ui,sans-serif;white-space:nowrap">Drinks</button></div>
+<div style="padding:16px 20px 0"><div style="font-size:16px;font-weight:700;color:#111111;line-height:1.35;margin-bottom:10px">Restaurants near you</div><div style="display:flex;flex-direction:column;gap:12px"><div style="background:#fff;border:1px solid #C8C8C8;border-radius:12px;padding:14px;padding:10px"><div style="height:72px;background:#E8E8E8;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#5F5F5F">Photo</div><div style="padding-top:10px"><div style="font-size:15px;font-weight:600;color:#111111;line-height:1.35;">Restaurant name</div><div style="font-size:13px;font-weight:400;color:#5F5F5F;line-height:1.35;">Cuisine · prep time</div><div style="font-size:13px;font-weight:600;color:#0A4D2E;line-height:1.35;">0.5 km · delivery 650 RWF</div></div></div><div style="background:#fff;border:1px solid #C8C8C8;border-radius:12px;padding:14px;padding:10px"><div style="height:72px;background:#E8E8E8;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#5F5F5F">Photo</div><div style="padding-top:10px"><div style="font-size:15px;font-weight:600;color:#111111;line-height:1.35;">Restaurant name</div><div style="font-size:13px;font-weight:400;color:#5F5F5F;line-height:1.35;">Cuisine · prep time</div><div style="font-size:13px;font-weight:600;color:#0A4D2E;line-height:1.35;">1.2 km · delivery 860 RWF</div></div></div><div style="background:#fff;border:1px solid #C8C8C8;border-radius:12px;padding:14px;padding:10px"><div style="height:72px;background:#E8E8E8;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#5F5F5F">Photo</div><div style="padding-top:10px"><div style="font-size:15px;font-weight:600;color:#111111;line-height:1.35;">Restaurant name</div><div style="font-size:13px;font-weight:400;color:#5F5F5F;line-height:1.35;">Cuisine · prep time</div><div style="font-size:13px;font-weight:600;color:#0A4D2E;line-height:1.35;">3.0 km · delivery 1,400 RWF</div></div></div></div><div style="font-size:12px;font-weight:400;color:#5F5F5F;line-height:1.35;margin-top:10px">Delivery fee is 500 RWF plus 300 RWF per km, so you see it before you order.</div></div>
+<nav aria-label="Main" style="position:absolute;left:0;right:0;bottom:0;height:64px;background:#fff;border-top:1px solid #C8C8C8;display:flex;align-items:center"><a href="#" style="flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#0A4D2E;text-decoration:none">Home</a><a href="#" style="flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#5F5F5F;text-decoration:none">Orders</a><a href="#" style="flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#5F5F5F;text-decoration:none">Account</a></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
