@@ -157,7 +157,7 @@ Work in this order; each task names the check that proves it is done. One task a
 
 ### Phase 0: foundation
 - [x] Run the lab as it is. Done when the 16 existing tests have been run and the results written down, failures included. (See docs/test-run-0.md.)
-- [ ] Create the repo with CLAUDE.md and CI. Done when a push runs the tests automatically.
+- [~] Create the repo with CLAUDE.md and CI. (workflow written; not yet run on GitHub) Done when a push runs the tests automatically.
 - [ ] Move the schema to Postgres with Alembic. Done when a fresh database builds from migrations alone.
 
 ### Phase 1: money and orders core
