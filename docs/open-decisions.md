@@ -92,8 +92,7 @@ The privacy notice page (`/app/privacy`, linked from the sign-in page) is a DRAF
 files, so they cannot drift. Before real customers use the app the team or a lawyer must: check the wording against
 Rwandan data-protection law; add a contact address for correction and deletion requests (the page says it is still to
 be added); decide how long orders, payments and approved couriers' photos are kept (the page says there is no
-automatic deletion yet); confirm whether to keep loading fonts from Google Fonts (it sees visitors' network addresses)
-or host the fonts ourselves; and write terms of use if they want them, since the sign-in page no longer mentions terms.
+automatic deletion yet); and write terms of use if they want them, since the sign-in page no longer mentions terms.
 
 ## 6. Demo data
 

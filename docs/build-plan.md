@@ -232,3 +232,4 @@ Sources: the requirements draft, the risk analysis, the unit-economics sheet and
 - Migration 0021: row security on every public table, for Supabase. See docs/supabase.md.
 - app/sms.py: Africa's Talking sender (standard library, no new dependency); unset means the simulated sender. See docs/supabase.md.
 - /app/privacy: draft privacy notice; open points in docs/open-decisions.md section 5.
+- Fonts: Bricolage Grotesque and Inter are served from app/web/static/fonts (see fonts/README.txt for source and licence).

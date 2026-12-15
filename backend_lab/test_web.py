@@ -731,7 +731,7 @@ class PageTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertRegex(r.text, r'<h1[^>]*>Privacy notice</h1>')
         for needle in ('phone number', 'delivery', "Africa's Talking", 'mobile money', 'ID', 'selfie',
-                       'Sign-in records', 'Google Fonts', 'ke_session', 'ke_cart', 'ke_loc', 'PIN'):
+                       'Sign-in records', 'No third-party', 'ke_session', 'ke_cart', 'ke_loc', 'PIN'):
             self.assertIn(needle, r.text, needle)
         self.assertRegex(r.text, r'(?i)no advertising')  # the app really has no ads or trackers
 
@@ -760,6 +760,20 @@ class PageTests(unittest.TestCase):
         pinned = self.browser(located=False).post('/app/location', data={'area': '0'})  # sets the ke_loc cookie
         self.assertIn('ke_loc=', pinned.headers['set-cookie'])
         self.assertIn(f'Max-Age={30 * 86400}', pinned.headers['set-cookie'])
+
+    def test_the_fonts_come_from_the_app_so_no_page_asks_google_for_anything(self):
+        web = client(self.app)
+        for path in ('/app/sign-in', '/app/welcome', '/app/privacy'):
+            text = web.get(path).text
+            with self.subTest(path):
+                self.assertNotIn('googleapis', text)
+                self.assertNotIn('gstatic', text)
+                self.assertIn('/app/static/fonts/inter-latin.woff2', text)  # preloaded from our own address
+        font = web.get('/app/static/fonts/inter-latin.woff2')
+        self.assertEqual(font.status_code, 200)
+        self.assertRegex(font.headers['content-type'], r'font/woff2|application/font-woff2')
+        self.assertEqual(font.content[:4], b'wOF2')
+        self.assertEqual(web.get('/app/static/fonts/nope.woff2').status_code, 404)
 
     def test_the_privacy_notice_admits_what_has_no_deletion_period_yet(self):
         text = client(self.app).get('/app/privacy').text
@@ -2010,7 +2024,7 @@ class PageTests(unittest.TestCase):
     def test_pages_link_the_stylesheet_and_fonts_and_declare_a_mobile_viewport(self):
         r = self.browser().get('/app/')
         self.assertIn('/app/static/style.css', r.text)
-        self.assertIn('Bricolage+Grotesque', r.text)
+        self.assertIn('/app/static/fonts/bricolage-grotesque-latin.woff2', r.text)  # our own copy, not Google's
         self.assertIn('width=device-width', r.text)
 
     # --- restaurant board (R01-R03) --------------------------------------------------------------

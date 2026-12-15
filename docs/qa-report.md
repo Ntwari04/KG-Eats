@@ -118,3 +118,4 @@ current value, what it controls and what is needed to settle it.
 - Migration 0021 turns row security on for every table (Supabase's public API then sees nothing); the app, which connects as the table owner, is unaffected. A test fails if a later migration adds a table without locking it. 968 tests pass with Postgres.
 - SMS sign-in codes through Africa's Talking (app/sms.py; KE_SMS_PROVIDER and KE_AT_*). Fake-HTTP tests only; not run against the real service. 993 tests pass with Postgres.
 - Privacy notice page /app/privacy (draft, public, numbers read from config) linked from sign-in; the sign-in caption no longer promises terms that do not exist. 1000 tests pass with Postgres.
+- Fonts are served by the app (app/web/static/fonts, SIL Open Font License) instead of Google Fonts, so no page contacts a third party; the privacy notice says so. Real browser check: only the app's own host was contacted, latin files loaded. 1010 tests pass with Postgres.
