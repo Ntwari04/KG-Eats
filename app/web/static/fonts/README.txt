@@ -11,3 +11,6 @@ The files are Google Fonts' own woff2 subsets, downloaded on 2026-12-16 from fon
 
 "latin" covers English, French and Kinyarwanda. "latin-ext" is fetched by the browser only when a page uses a
 letter outside latin. The rules that describe them are the @font-face blocks in ../style.css.
+
+The server tells browsers to keep .woff2 files for 30 days (app/web/routes.py). The names carry no version, so if
+a font is ever replaced, give the new file a new name, or visitors keep the old one for up to 30 days.

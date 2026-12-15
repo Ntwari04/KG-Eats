@@ -2021,6 +2021,18 @@ class PageTests(unittest.TestCase):
         self.assertIn('no-cache', again.headers['cache-control'])
         self.assertEqual(c.get('/app/static/nope.css').status_code, 404)
 
+    def test_the_font_files_are_kept_by_the_browser_for_30_days_but_everything_else_is_still_rechecked(self):
+        c = client(self.app)
+        font = c.get('/app/static/fonts/inter-latin.woff2')
+        self.assertEqual(font.headers['cache-control'], 'public, max-age=2592000')  # 30 days, so a font is fetched once
+        again = c.get('/app/static/fonts/inter-latin.woff2', headers={'If-None-Match': font.headers['etag']})
+        self.assertEqual(again.status_code, 304)
+        self.assertEqual(again.headers['cache-control'], 'public, max-age=2592000')
+        for path in ('/app/static/style.css', '/app/static/fonts/README.txt', '/app/static/food/hero-burger.jpg',
+                     '/app/static/food/CREDITS.txt'):
+            with self.subTest(path):
+                self.assertEqual(c.get(path).headers['cache-control'], 'no-cache')  # an update still shows at once
+
     def test_pages_link_the_stylesheet_and_fonts_and_declare_a_mobile_viewport(self):
         r = self.browser().get('/app/')
         self.assertIn('/app/static/style.css', r.text)

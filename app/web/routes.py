@@ -251,13 +251,19 @@ def parse_tip(raw, max_tip_rwf):
     return int(raw), None
 
 
+FONT_CACHE_DAYS = 30
+
+
 class RevalidatedStaticFiles(StaticFiles):
     """Static files that browsers re-check on every use (cheap: an unchanged file answers 304 from its ETag).
-    Without this a browser guesses how long to keep the stylesheet and can show old styles after an update."""
+    Without this a browser guesses how long to keep the stylesheet and can show old styles after an update.
+    The font files are the one exception: they are big, never change, and are kept for 30 days. Their names carry no
+    version, so a font that is ever replaced must get a new file name, or visitors keep the old one for 30 days."""
 
-    def file_response(self, *args, **kwargs):
-        response = super().file_response(*args, **kwargs)
-        response.headers['Cache-Control'] = 'no-cache'
+    def file_response(self, full_path, *args, **kwargs):
+        response = super().file_response(full_path, *args, **kwargs)
+        is_font = Path(full_path).suffix == '.woff2'
+        response.headers['Cache-Control'] = (f'public, max-age={FONT_CACHE_DAYS * 86400}' if is_font else 'no-cache')
         return response
 
 
