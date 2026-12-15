@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Privacy notice{% endblock %}
+{% macro days(n) %}{{ n }} day{{ '' if n == 1 else 's' }}{% endmacro %}
+{% block body %}
+<div class="pad stack policy" style="padding-top:24px">
+  <a class="link" href="/app/welcome">Back</a>
+  <h1>Privacy notice</h1>
+  <p class="notice" role="note"><strong>Draft.</strong> This page describes what the app does today. The Kigali Eats team or a lawyer must check it, and add a contact address, before real customers use the app.</p>
+
+  <h2>What we collect</h2>
+  <ul>
+    <li><strong>Your phone number</strong>, to sign you in with a code by SMS.</li>
+    <li><strong>Your delivery location</strong>: the area or pin you choose, a landmark and any delivery instructions, and the addresses you save.</li>
+    <li><strong>Your orders</strong>: what you ordered, the prices and the status.</li>
+    <li><strong>Your payments</strong>: the mobile money number you pay from, the amount and whether it was paid. We never see your PIN.</li>
+    <li><strong>Couriers only</strong>: your name, vehicle, payout phone number and photos of your ID, licence and selfie.</li>
+    <li><strong>Sign-in records</strong>: your phone number, what happened (a code asked for, signed in, signed out), the time and the network address it came from. Admins can see them to keep accounts safe.</li>
+  </ul>
+
+  <h2>How long we keep it</h2>
+  <ul>
+    <li>Sign-in records: {{ days(retention.auth_events_days) }}, then they are removed.</li>
+    <li>Photos of a courier applicant who was rejected: {{ days(retention.rejected_photos_days) }} after the rejection.</li>
+    <li>Photos uploaded but never used in an application: {{ days(retention.unused_photos_days) }}.</li>
+    <li>Orders, payments and the photos of couriers who work with us: there is no automatic deletion yet. The team has still to decide how long to keep them.</li>
+  </ul>
+
+  <h2>Who receives it</h2>
+  <ul>
+    <li><strong>Africa's Talking</strong>, our SMS provider, receives your phone number and the sign-in code so it can text you.</li>
+    <li>The <strong>mobile money provider</strong> receives the number you pay from and the amount. In this version payments are simulated, so nothing is sent.</li>
+    <li>The <strong>restaurant</strong> you order from sees your order. The <strong>courier</strong> who delivers it sees your delivery address after they pick the order up.</li>
+    <li>Our <strong>database host</strong> stores everything above for us.</li>
+    <li><strong>Google Fonts</strong> supplies the text styles: your browser asks Google for them, so Google sees your network address and the page you are on.</li>
+    <li>Courier photos are stored by us and are not sent to any other company. Virus checking, when it is switched on, is done by software we run ourselves.</li>
+  </ul>
+
+  <h2>Cookies</h2>
+  <p>Three small cookies that the app needs to work. There are no advertising or tracking cookies.</p>
+  <ul>
+    <li><code>ke_session</code> keeps you signed in, for up to {{ days(session_days) }}.</li>
+    <li><code>ke_cart</code> remembers your cart.</li>
+    <li><code>ke_loc</code> remembers the area or pin you chose, for {{ days(location_days) }}.</li>
+  </ul>
+
+  <h2>Your choices</h2>
+  <p>You can sign out at any time, and "sign out everywhere" ends every session. To ask us to correct or delete your data, contact the Kigali Eats team. The contact address is still to be added.</p>
+</div>
+{% endblock %}

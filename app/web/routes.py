@@ -37,6 +37,7 @@ from app.web import format as fmt
 
 HERE = Path(__file__).resolve().parent
 SESSION_COOKIE, CART_COOKIE, LOCATION_COOKIE = 'ke_session', 'ke_cart', 'ke_loc'
+LOCATION_COOKIE_DAYS = 30
 MAX_QUANTITY = 20
 MAX_TIP_DIGITS = 8
 SOLD_OUT_MESSAGE = 'A dish in your cart sold out. Go back to your cart to review it.'
@@ -222,7 +223,7 @@ def read_location(request):
 
 def write_location(request, response, lat, lng, label):
     response.set_cookie(LOCATION_COOKIE, quote(f'{lat}|{lng}|{label}', safe=''), httponly=True, samesite='lax',
-                        secure=request.url.scheme == 'https', max_age=30 * 86400)
+                        secure=request.url.scheme == 'https', max_age=LOCATION_COOKIE_DAYS * 86400)
 
 
 def choose_point(areas, area, lat, lng):
@@ -312,6 +313,13 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             if user:
                 return RedirectResponse(LANDING.get(user['role'], '/app/'), status_code=303)
         return page(request, 'welcome.html')
+
+    # --- the privacy notice: public, and every number on it comes from config ---------------------------------
+    @router.get('/privacy')
+    def privacy_page(request: Request):
+        return page(request, 'privacy.html', retention=app.state.retention,
+                    session_days=max(1, app.state.auth.cfg.session_ttl_seconds // 86400),
+                    location_days=LOCATION_COOKIE_DAYS)
 
     # --- C01, C02: sign in ------------------------------------------------------------------------
     @router.get('/sign-in')

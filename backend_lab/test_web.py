@@ -640,6 +640,7 @@ class PageTests(unittest.TestCase):
 
     # --- guards -----------------------------------------------------------------------------
     WEB_PUBLIC = {('GET', '/app/welcome'), ('GET', '/app/sign-in'), ('POST', '/app/sign-in'), ('POST', '/app/verify'),
+                  ('GET', '/app/privacy'),
                   ('POST', '/app/sign-out'), ('POST', '/app/sign-out-everywhere')}
 
     @staticmethod
@@ -718,6 +719,55 @@ class PageTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         for needle in ('Kigali Eats', 'Phone number', 'Continue', 'Deliver with us', 'Add your restaurant'):
             self.assertIn(needle, r.text)
+
+    # --- the privacy notice (the sign-in page used to promise one that did not exist) ----------------------------
+    def test_the_sign_in_page_links_to_the_privacy_notice_and_does_not_promise_terms_that_do_not_exist(self):
+        r = client(self.app).get('/app/sign-in')
+        self.assertRegex(r.text, r'<a class="link" href="/app/privacy">[^<]*[Pp]rivacy notice[^<]*</a>')
+        self.assertNotIn('accept the terms', r.text)
+
+    def test_the_privacy_notice_is_public_and_says_what_is_collected_and_who_receives_it(self):
+        r = client(self.app).get('/app/privacy')  # no sign-in needed: people read it before they sign in
+        self.assertEqual(r.status_code, 200)
+        self.assertRegex(r.text, r'<h1[^>]*>Privacy notice</h1>')
+        for needle in ('phone number', 'delivery', "Africa's Talking", 'mobile money', 'ID', 'selfie',
+                       'Sign-in records', 'Google Fonts', 'ke_session', 'ke_cart', 'ke_loc', 'PIN'):
+            self.assertIn(needle, r.text, needle)
+        self.assertRegex(r.text, r'(?i)no advertising')  # the app really has no ads or trackers
+
+    def test_the_privacy_notice_is_marked_as_a_draft_that_must_be_checked_before_real_customers(self):
+        text = client(self.app).get('/app/privacy').text
+        self.assertRegex(text, r'class="notice"[^>]*role="note"')
+        self.assertRegex(text, r'(?i)draft')
+        self.assertRegex(text, r'(?i)lawyer|legal')
+
+    def test_the_privacy_notice_shows_the_real_retention_and_session_numbers_from_config(self):
+        from app.retention import RetentionConfig
+        cfg = RetentionConfig(auth_events_days=91, rejected_photos_days=23, unused_photos_days=4)
+        app = create_app(self.engine, self.auth, lambda: NOW, retention_cfg=cfg)
+        text = client(app).get('/app/privacy').text
+        for days in ('91 days', '23 days', '4 days', '7 days'):  # the last is the sign-in session, 604800 s
+            self.assertIn(days, text, days)
+        self.assertNotIn('180 days', text)  # nothing is hard-coded in the page
+
+    def test_one_day_reads_as_one_day_and_the_location_cookie_lasts_as_long_as_the_page_says(self):
+        from app.retention import RetentionConfig
+        app = create_app(self.engine, self.auth, lambda: NOW,
+                         retention_cfg=RetentionConfig(auth_events_days=1, rejected_photos_days=2, unused_photos_days=3))
+        text = client(app).get('/app/privacy').text
+        self.assertIn('Sign-in records: 1 day, then', text)
+        self.assertIn('30 days', text)
+        pinned = self.browser(located=False).post('/app/location', data={'area': '0'})  # sets the ke_loc cookie
+        self.assertIn('ke_loc=', pinned.headers['set-cookie'])
+        self.assertIn(f'Max-Age={30 * 86400}', pinned.headers['set-cookie'])
+
+    def test_the_privacy_notice_admits_what_has_no_deletion_period_yet(self):
+        text = client(self.app).get('/app/privacy').text
+        self.assertRegex(text, r'(?i)no automatic deletion')
+
+    def test_the_privacy_notice_reads_the_same_when_signed_in(self):
+        b = self.browser('customer')
+        self.assertEqual(b.get('/app/privacy').status_code, 200)
 
     def test_root_opens_the_welcome_screen(self):
         self.assertEqual(client(self.app).get('/').headers['location'], '/app/welcome')

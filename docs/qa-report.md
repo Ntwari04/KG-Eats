@@ -117,3 +117,4 @@ current value, what it controls and what is needed to settle it.
 - run_demo.py prints each request (method, path, status) in its terminal; KE_DEMO_LOG=off silences it. Form fields are never logged. 966 tests pass with Postgres.
 - Migration 0021 turns row security on for every table (Supabase's public API then sees nothing); the app, which connects as the table owner, is unaffected. A test fails if a later migration adds a table without locking it. 968 tests pass with Postgres.
 - SMS sign-in codes through Africa's Talking (app/sms.py; KE_SMS_PROVIDER and KE_AT_*). Fake-HTTP tests only; not run against the real service. 993 tests pass with Postgres.
+- Privacy notice page /app/privacy (draft, public, numbers read from config) linked from sign-in; the sign-in caption no longer promises terms that do not exist. 1000 tests pass with Postgres.

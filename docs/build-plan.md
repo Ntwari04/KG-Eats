@@ -231,3 +231,4 @@ Sources: the requirements draft, the risk analysis, the unit-economics sheet and
 - config/demo.json: each dish carries a description and ingredients; seed.py validates them with the dish_details rules.
 - Migration 0021: row security on every public table, for Supabase. See docs/supabase.md.
 - app/sms.py: Africa's Talking sender (standard library, no new dependency); unset means the simulated sender. See docs/supabase.md.
+- /app/privacy: draft privacy notice; open points in docs/open-decisions.md section 5.

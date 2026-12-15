@@ -320,3 +320,10 @@ textarea { width: 100%; border: 1.5px solid #C8C8C8; border-radius: 12px; paddin
 .star input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
 .star:has(input:checked) { background: #111111; border-color: #111111; color: #FFFFFF; }
 .star:has(input:focus-visible) { outline: 3px solid #F4511E; outline-offset: 2px; }
+
+/* Privacy notice: a plain reading page. */
+.notice { padding: 12px 16px; border: 1px solid #C8C8C8; border-radius: 12px; background: #FFFFFF; color: #171717; font-size: 13px; line-height: 1.5; }
+.policy h2 { margin-top: 20px; font-size: 18px; }
+.policy ul { margin: 8px 0 0; padding-left: 20px; line-height: 1.55; }
+.policy li { margin-top: 6px; }
+.policy code { font-size: 13px; background: #EDEDED; padding: 1px 6px; border-radius: 6px; }
