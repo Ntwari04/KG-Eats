@@ -4,3 +4,9 @@ __pycache__/
 *.sqlite3
 .env
 .venv/
+*.log
+.pytest_cache/
+.claude/settings.local.json
+.idea/
+.vscode/
+.DS_Store
