@@ -10,3 +10,7 @@ __pycache__/
 .idea/
 .vscode/
 .DS_Store
+
+# Internal planning documents: kept on disk, not in the repository
+Kigali Eats *.pdf
+rates.doc
