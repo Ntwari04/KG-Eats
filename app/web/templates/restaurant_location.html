@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Location{% endblock %}
+{% block body %}
+<div class="pad">
+  <h2>Where your restaurant is</h2>
+  <p class="muted" style="margin-top:4px">Customers only see restaurants that can reach them, so set your pickup point.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <div style="margin-top:12px">
+    {% for r in owned %}
+    <article class="card stack">
+      <div class="row">
+        <span class="strong">{{ r.name }}</span>
+        <span class="badge">{{ 'Location set' if r.lat is not none else 'Not set' }}</span>
+      </div>
+      <form method="post" action="/app/restaurant/location" class="locate">
+        <input type="hidden" name="restaurant_id" value="{{ r.id }}">
+        <input type="hidden" name="lat" value="">
+        <input type="hidden" name="lng" value="">
+        <button class="btn" type="submit">Use my current location</button>
+      </form>
+      <form method="post" action="/app/restaurant/location" class="row">
+        <input type="hidden" name="restaurant_id" value="{{ r.id }}">
+        <select name="area" aria-label="Area for {{ r.name }}">
+          {% for area in areas %}<option value="{{ loop.index0 }}">{{ area.name }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-secondary" type="submit" style="width:auto">Use this area</button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+</div>
+<script>
+document.querySelectorAll('form.locate').forEach(function (form) {
+  form.querySelector('button').addEventListener('click', function (event) {
+    if (!navigator.geolocation) { return; }
+    event.preventDefault();
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      form.lat.value = pos.coords.latitude;
+      form.lng.value = pos.coords.longitude;
+      form.submit();
+    }, function () { form.submit(); });
+  });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,101 @@
+{
+  "admin": {
+    "id": "demo-admin",
+    "phone": "+250788000001"
+  },
+  "customers": [
+    {
+      "id": "demo-customer-1",
+      "phone": "+250788000002"
+    }
+  ],
+  "couriers": [
+    {
+      "id": "demo-courier-1",
+      "phone": "+250788000003",
+      "full_name": "Claudine Uwase",
+      "vehicle": "motorbike",
+      "payout_phone": "+250788000003"
+    }
+  ],
+  "restaurants": [
+    {
+      "id": "demo-r1",
+      "owner": {
+        "id": "demo-owner-1",
+        "phone": "+250788000004"
+      },
+      "name": "Imizi Kitchen",
+      "commission_bps": 1500,
+      "area": "Remera",
+      "menu": [
+        {
+          "id": "demo-r1-m1",
+          "name": "Isombe with rice",
+          "price_rwf": 4500,
+          "description": "Cassava leaves slow-cooked until soft with eggplant and spinach, served over steamed white rice.",
+          "ingredients": "Cassava leaves, Eggplant, Spinach, Onion, Rice"
+        },
+        {
+          "id": "demo-r1-m2",
+          "name": "Grilled tilapia",
+          "price_rwf": 8000,
+          "description": "Whole tilapia grilled over charcoal and served with fried plantain and a fresh tomato and onion salad.",
+          "ingredients": "Tilapia, Plantain, Tomato, Onion, Lemon"
+        },
+        {
+          "id": "demo-r1-m3",
+          "name": "Goat brochettes",
+          "price_rwf": 3500,
+          "description": "Skewers of marinated goat meat grilled over charcoal, served with roasted banana and fresh tomato.",
+          "ingredients": "Goat meat, Onion, Pepper, Tomato, Banana"
+        }
+      ]
+    },
+    {
+      "id": "demo-r2",
+      "owner": {
+        "id": "demo-owner-2",
+        "phone": "+250788000005"
+      },
+      "name": "Kimironko Grill",
+      "commission_bps": 1200,
+      "area": "Kimironko",
+      "menu": [
+        {
+          "id": "demo-r2-m1",
+          "name": "Chicken and chips",
+          "price_rwf": 6500,
+          "description": "Crispy fried chicken with golden chips and a cool side salad.",
+          "ingredients": "Chicken, Potato, Lettuce, Tomato, Onion"
+        },
+        {
+          "id": "demo-r2-m2",
+          "name": "Beef burger",
+          "price_rwf": 7000,
+          "description": "A juicy beef patty with melted cheese, pickles and fresh lettuce in a soft bun.",
+          "ingredients": "Beef patty, Cheese, Lettuce, Tomato, Onion"
+        }
+      ]
+    }
+  ],
+  "demo_order": {
+    "customer_id": "demo-customer-1",
+    "restaurant_id": "demo-r1",
+    "courier_id": "demo-courier-1",
+    "items": [
+      {
+        "item_id": "demo-r1-m1",
+        "quantity": 2
+      },
+      {
+        "item_id": "demo-r1-m3",
+        "quantity": 1
+      }
+    ],
+    "customer_area": "Kimironko",
+    "landmark": "Blue gate near the pharmacy",
+    "tip_rwf": 500,
+    "payer_phone": "0788000002"
+  }
+}

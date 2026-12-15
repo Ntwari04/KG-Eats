@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Profile{% endblock %}
+{% block body %}
+<div class="pad stack">
+  <div class="profile-head">
+    <span class="avatar-lg" aria-hidden="true">{{ application.full_name[:1]|upper }}</span>
+    <h2>{{ application.full_name }}</h2>
+    <p class="muted">{{ vehicle }} · You work for yourself</p>
+  </div>
+  <div class="card">
+    <p class="caption">Status</p>
+    <p class="strong">{{ application.status|capitalize }}</p>
+  </div>
+  <div class="card">
+    <p class="caption">Mobile-money payout number</p>
+    <p class="strong">{{ application.payout_phone|phone }}</p>
+  </div>
+  <div class="card">
+    <p class="caption">Sign-in phone</p>
+    <p class="strong">{{ user.phone|phone }}</p>
+  </div>
+  <form method="post" action="/app/sign-out"><button class="btn btn-secondary btn-pill" type="submit">Sign out</button></form>
+  <form method="post" action="/app/sign-out-everywhere">
+    <p class="caption">Lost a phone, or signed in on a shared one? This ends every session of yours, on every device.</p>
+    <button class="btn btn-secondary btn-pill" type="submit">Sign out everywhere</button>
+  </form>
+</div>
+{% endblock %}

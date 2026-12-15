@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Sign-in trail · Kigali Eats{% endblock %}
+{% block body %}
+<div class="pad">
+  <h2>Sign-in trail</h2>
+  <p class="caption">Newest first. This page shows phone numbers and the network address each attempt came from, so it is for admins only. Codes are never kept. Records are kept for {{ kept_days }} days, then removed.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="get" action="/app/admin/sign-ins" class="stack" style="margin-top:12px">
+    <label class="caption" for="phone">Phone number</label>
+    <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="0788 123 456" value="{{ form.phone }}">
+    <label class="caption" for="ip">Network address</label>
+    <input id="ip" name="ip" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="203.0.113.7" value="{{ form.ip }}">
+    <label class="caption" for="event">What happened</label>
+    <select id="event" name="event">
+      <option value="">Anything</option>
+      {% for key, label in event_labels.items() %}
+      <option value="{{ key }}"{% if form.event == key %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn" type="submit">Show</button>
+  </form>
+  {% if events %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>When</th><th>Phone</th><th>What happened</th><th>From</th></tr></thead>
+    <tbody>
+    {% for e in events %}
+    <tr>
+      <td>{{ e.when }}</td>
+      <td>{{ e.phone|phone }}</td>
+      <td>{{ e.label }}</td>
+      <td>{{ e.ip or '—' }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if older %}<p style="margin-top:12px"><a class="btn btn-secondary btn-small" href="{{ older }}">Older</a></p>{% endif %}
+  {% elif not error %}
+  <p class="muted" style="margin-top:12px">No sign-in activity matches.</p>
+  {% endif %}
+</div>
+{% endblock %}

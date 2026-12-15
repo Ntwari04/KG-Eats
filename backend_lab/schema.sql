@@ -1,7 +1,7 @@
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS users (
  id TEXT PRIMARY KEY,
- role TEXT NOT NULL CHECK(role IN ('customer','restaurant','driver','admin'))
+ role TEXT NOT NULL CHECK(role IN ('customer','restaurant','courier','admin'))
 );
 CREATE TABLE IF NOT EXISTS restaurants (
  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id),
@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS menu_items (
 CREATE TABLE IF NOT EXISTS orders (
  id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES users(id),
  restaurant_id TEXT NOT NULL REFERENCES restaurants(id),
- driver_id TEXT REFERENCES users(id), address TEXT NOT NULL,
+ courier_id TEXT REFERENCES users(id), address TEXT NOT NULL,
  subtotal_rwf INTEGER NOT NULL CHECK(subtotal_rwf >= 0),
  delivery_rwf INTEGER NOT NULL CHECK(delivery_rwf >= 0),
  commission_rwf INTEGER NOT NULL CHECK(commission_rwf >= 0),

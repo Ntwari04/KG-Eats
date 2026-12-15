@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Kigali Eats{% endblock %}
+{% block body %}
+<div class="home-kit">
+  <header class="kit-top">
+    <a class="kit-icon-btn" href="/app/account" aria-label="Account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></a>
+    <h1 class="kit-title">Home</h1>
+    <a class="kit-avatar" href="/app/account" aria-label="Your account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></a>
+  </header>
+  <h2 class="kit-greet">Hi there</h2>
+  <a class="kit-loc" href="/app/location" aria-label="Delivering to {{ here[2] }}. Change area">
+    <svg class="kit-pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+    <span>{{ here[2] }}</span>
+  </a>
+  <form class="kit-search" method="get" action="/app/" role="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input type="search" name="q" value="{{ q }}" maxlength="60" placeholder="Search restaurants" aria-label="Search restaurants">
+    {% if sort != 'all' %}<input type="hidden" name="s" value="{{ sort }}">{% endif %}
+    <button class="kit-filter" type="submit" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="9" r="2" fill="#FAFAFA"/><circle cx="12" cy="15" r="2" fill="#FAFAFA"/><circle cx="18" cy="8" r="2" fill="#FAFAFA"/></svg></button>
+  </form>
+  <h2 class="kit-h">Restaurants</h2>
+  <nav class="kit-pills" aria-label="Filter restaurants or browse dishes">
+    {% for key, label in sorts %}<a class="kit-pill" href="/app/?s={{ key }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}" aria-current="{{ 'true' if key == sort else 'false' }}">{{ label }}</a>
+    {% endfor %}
+    <a class="kit-pill" href="/app/discover" aria-current="false">Dishes</a>
+  </nav>
+  <div class="kit-list">
+    {% for r in restaurants %}
+    <a class="kit-card" href="/app/restaurants/{{ r.id }}">
+      <span class="kit-photo">
+        {% if photos[r.id] %}<img src="/app/static/food/{{ photos[r.id] }}" alt="" width="600" height="400" loading="lazy">{% endif %}
+        <span class="kit-over">
+          <span>
+            <span class="kit-name">{{ r.name }}</span>
+            <span class="kit-sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>{{ r.distance_m|km }} away</span>
+          </span>
+          <span class="kit-fee">Delivery {{ r.delivery_fee_rwf|rwf }}</span>
+        </span>
+      </span>
+    </a>
+    {% else %}
+    {% if q %}
+    <p class="muted">No restaurants match &ldquo;{{ q }}&rdquo;. Try another name.</p>
+    {% else %}
+    <p class="muted">No restaurants deliver to this spot yet. Try another area.</p>
+    <a class="btn btn-secondary" style="margin-top:12px" href="/app/location">Change location</a>
+    {% endif %}
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

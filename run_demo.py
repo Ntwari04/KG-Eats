@@ -1,0 +1,97 @@
+"""Run Kigali Eats on your own computer for a look around (development only).
+
+    .venv\\Scripts\\python.exe run_demo.py
+
+What it does, in order:
+  1. Reads the password of the local Postgres container `kigali-eats-pg` (start it first: docker start kigali-eats-pg).
+  2. Creates a fresh database called ke_demo, applies the migrations and loads the demo data (config/demo.json).
+  3. Starts the app on http://127.0.0.1:8000 in DEMO MODE: payments are simulated and nobody pays real money.
+  4. Prints every sign-in code in this terminal, because no SMS is sent.
+
+It deletes and recreates the ke_demo database each time. Never use it for real customers.
+Stop it with Ctrl+C.
+"""
+import os
+import secrets
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'backend_lab'))
+
+PORT = int(os.environ.get('KE_DEMO_PORT', '8000'))
+DB_NAME = os.environ.get('KE_DEMO_DB', 'ke_demo')
+
+
+def port_is_free(port):
+    import socket
+    with socket.socket() as s:
+        try:
+            s.bind(('127.0.0.1', port))
+        except OSError:
+            return False
+    return True
+
+
+def container_password():
+    out = subprocess.run(['docker', 'exec', 'kigali-eats-pg', 'printenv', 'POSTGRES_PASSWORD'],
+                         capture_output=True, text=True)
+    if out.returncode != 0 or not out.stdout.strip():
+        sys.exit('Cannot reach the Postgres container. Start Docker, then run: docker start kigali-eats-pg')
+    return out.stdout.strip()
+
+
+def fresh_database(server):
+    import sqlalchemy as sa
+    admin = sa.create_engine(server, isolation_level='AUTOCOMMIT')
+    with admin.connect() as c:
+        c.execute(sa.text(f'DROP DATABASE IF EXISTS {DB_NAME} WITH (FORCE)'))
+        c.execute(sa.text(f'CREATE DATABASE {DB_NAME}'))
+    admin.dispose()
+    url = server.set(database=DB_NAME).render_as_string(hide_password=False)
+    import pg_testdb
+    from alembic import command
+    command.upgrade(pg_testdb.alembic_config(url), 'head')
+    from app import seed
+    engine = sa.create_engine(url)
+    with engine.begin() as c:
+        seed.seed_demo(c, datetime.now(timezone.utc))
+    engine.dispose()
+    return url
+
+
+def main():
+    # Check first: a second copy would otherwise reset ke_demo under the first one, which then rejects every
+    # sign-in and sends people back to the phone-number page.
+    if not port_is_free(PORT):
+        sys.exit(f'Port {PORT} is already in use, probably by another copy of this demo. Stop that one first '
+                 f'(Ctrl+C in its terminal), or pick another port: $env:KE_DEMO_PORT = "{PORT + 1}"')
+    # Heavy imports come after the check, so it can be tested with the standard library alone.
+    import sqlalchemy as sa
+    import uvicorn
+
+    server = sa.engine.make_url(f'postgresql+psycopg://postgres:{container_password()}@127.0.0.1:54330/postgres')
+    url = fresh_database(server)
+    os.environ.update({'KE_DATABASE_URL': url, 'KE_AUTH_SECRET': secrets.token_hex(24), 'KE_SIMULATED_PAYMENTS': '1'})
+    from app import api, auth, sweep
+
+    class PrintingSender(auth.SimulatedCodeSender):
+        def send(self, phone, code):
+            super().send(phone, code)
+            print(f'\n  >>> Sign-in code for {phone}: {code}\n', flush=True)
+
+    engine = sa.create_engine(url, pool_pre_ping=True)
+    service = auth.AuthService(auth.load_auth_config(), auth.secret_from_env(), PrintingSender())
+    app = api.create_app(engine, service, simulated_payments=True)
+    app.state.sweep = sweep.attach(app, engine, 60, retention_cfg=app.state.retention)
+    print(f'\nKigali Eats demo is running: http://127.0.0.1:{PORT}/app/sign-in')
+    print('Demo phones: admin 0788000001, customer 0788000002, courier 0788000003, owners 0788000004 and 0788000005.')
+    print('Sign-in codes appear here. Press Ctrl+C to stop.\n', flush=True)
+    uvicorn.run(app, host='127.0.0.1', port=PORT, log_level='warning')
+
+
+if __name__ == '__main__':
+    main()

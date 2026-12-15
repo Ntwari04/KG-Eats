@@ -1,0 +1,1123 @@
+"""The customer, restaurant and courier screens (design-mockups/ boards C01-C13, R01-R03, K01-K07).
+
+Every page is under /app. Pages are signed in with an HttpOnly cookie holding the same
+signed token the API uses; the role is read from the database on every request.
+A signed-out visitor is sent to the sign-in page, a signed-in non-customer gets a
+403 page, and a POST from another site is refused.
+
+Two small cookies hold state the server does not store:
+- ke_cart: {"r": restaurant id, "i": {item id: quantity}}. Never prices. Every price on
+  every page is looked up again from the menu, so editing the cookie changes nothing
+  but what is in the basket.
+- ke_loc: the customer's pin and a label. It is checked with the same rules as the API.
+
+Not shown, because the backend has nothing behind it yet: promo banner, cuisine and prep
+time, search, dish options and notes, courier name/phone/delivery code/live map, ratings,
+saved addresses, language, service fee.
+"""
+import json
+import uuid
+from datetime import timedelta
+from urllib.parse import quote, unquote, urlencode, urlparse
+
+from fastapi import Depends, File, Form, Request, UploadFile
+from fastapi.responses import RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pathlib import Path
+
+from app import scanner as scanning
+from app import auth_trail, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, quoting, restaurants, stats
+from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
+from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
+from app.orders import InvalidTransition, RoleNotAllowed
+from app.payments import service as payments
+from app.placement import BelowMinimumOrder, ItemUnavailable
+from app.web import format as fmt
+
+HERE = Path(__file__).resolve().parent
+SESSION_COOKIE, CART_COOKIE, LOCATION_COOKIE = 'ke_session', 'ke_cart', 'ke_loc'
+MAX_QUANTITY = 20
+MAX_TIP_DIGITS = 8
+SOLD_OUT_MESSAGE = 'A dish in your cart sold out. Go back to your cart to review it.'
+PINNED = 'Pinned location'
+
+# What each order status means on the tracking screen (board C10): the step it is on.
+STEPS = ('Order placed', 'Restaurant accepted', 'Being prepared', 'On the way', 'Delivered')
+BOARD_STATUS_LABEL = {'placed': 'Placed', 'accepted': 'Accepted', 'preparing': 'Preparing', 'ready': 'Ready',
+                      'picked_up': 'On the way', 'delivered': 'Delivered', 'cancelled': 'Cancelled'}
+AUTH_EVENT_LABEL = {
+    'code_requested': 'Code requested', 'code_request_blocked': 'Code request refused: number locked',
+    'code_request_limited': 'Code request refused: too many codes', 'wrong_code': 'Wrong code',
+    'locked_out': 'Number locked after wrong codes', 'sign_in_blocked': 'Sign-in refused: number locked',
+    'code_rejected': 'Code expired or already used', 'signed_in': 'Signed in', 'signed_out': 'Signed out',
+    'signed_out_everywhere': 'Signed out everywhere'}
+ALERT_LABEL = {'no_courier': 'Searching for a courier', 'restaurant_slow': 'Restaurant slow to accept',
+               'late': 'Running late'}
+STEP_OF = {'placed': 1, 'accepted': 2, 'preparing': 3, 'ready': 3, 'picked_up': 4, 'delivered': 5}
+STATUS_LABEL = {'placed': 'Order placed', 'accepted': 'Restaurant accepted', 'preparing': 'Being prepared',
+                'ready': 'Being prepared', 'picked_up': 'On the way', 'delivered': 'Delivered',
+                'cancelled': 'Cancelled'}
+FINISHED = ('delivered', 'cancelled')
+LANDING = {'restaurant': '/app/restaurant/orders', 'courier': '/app/courier/offers', 'admin': '/app/admin/couriers'}
+KYC_TABS = {'pending': 'Pending', 'approved': 'Approved', 'suspended': 'Suspended', 'rejected': 'Rejected'}
+DOCUMENT_LABEL = {'id': 'National ID photo', 'selfie': 'Selfie', 'licence': 'Driving licence'}
+PHOTO_NAME = {'id': 'national ID', 'selfie': 'face (a selfie)', 'licence': 'driving licence'}
+VEHICLE_LABEL = {'motorbike': 'Motorbike', 'bicycle': 'Bicycle', 'on_foot': 'On foot'}
+
+
+class Prefixed:
+    """Registers routes straight on the app under a prefix, hidden from the API docs.
+    (Routes stay flat in app.routes, so the route-table tests can list them.)"""
+
+    def __init__(self, app, prefix):
+        self.app, self.prefix = app, prefix
+
+    def get(self, path, **kw):
+        return self.app.get(self.prefix + path, include_in_schema=False, **kw)
+
+    def post(self, path, **kw):
+        return self.app.post(self.prefix + path, include_in_schema=False, **kw)
+
+
+class WebRedirect(Exception):
+    def __init__(self, to):
+        self.to = to
+
+
+class WebError(Exception):
+    def __init__(self, status, message):
+        self.status, self.message = status, message
+
+
+def web_roles(*allowed):
+    """Cookie sign-in plus a role check. Like api.roles(), but sends visitors to the sign-in page."""
+    allowed = frozenset(allowed)
+
+    def guard(request: Request) -> dict:
+        token = request.cookies.get(SESSION_COOKIE)
+        if not token:
+            raise WebRedirect('/app/sign-in')
+        state = request.app.state
+        try:
+            with state.engine.begin() as conn:
+                user = state.auth.authenticate(conn, token, state.clock())
+        except AuthError:
+            raise WebRedirect('/app/sign-in')
+        if user['role'] not in allowed:
+            raise WebError(403, f'These screens are for {" or ".join(sorted(allowed))} accounts.')
+        return user
+
+    guard.allowed_roles = allowed
+    return guard
+
+
+def same_origin(request: Request):
+    """Refuse a POST that a page on another site sent for the visitor."""
+    origin = request.headers.get('origin')
+    if origin is not None and urlparse(origin).netloc != request.headers.get('host'):
+        raise WebError(403, 'That request came from another site, so it was refused.')
+
+
+customer = web_roles('customer')
+restaurant = web_roles('restaurant')
+courier = web_roles('courier')
+admin = web_roles('admin')
+applicant = web_roles('customer', 'courier')
+
+
+# --- cookies ---------------------------------------------------------------------------------------
+def read_cart(request):
+    """{'r': restaurant id or None, 'i': {item id: quantity}}, with anything odd dropped."""
+    empty = {'r': None, 'i': {}}
+    raw = request.cookies.get(CART_COOKIE)
+    try:
+        data = json.loads(unquote(raw))
+        restaurant, items = data['r'], data['i']
+        if not isinstance(restaurant, str) or not isinstance(items, dict):
+            return empty
+    except Exception:
+        return empty
+    clean = {k: v for k, v in items.items() if isinstance(k, str) and type(v) is int and 1 <= v <= MAX_QUANTITY}
+    return {'r': restaurant, 'i': clean} if clean else empty
+
+
+def cart_items(cart):
+    return [{'item_id': k, 'quantity': v} for k, v in sorted(cart['i'].items())]
+
+
+def without_sold_out(priced, cart):
+    """(cart, names): the cart minus every dish the menu now marks sold out, and what was removed."""
+    gone = [line for line in priced['lines'] if not line['available']]
+    if not gone:
+        return cart, []
+    drop = {line['item_id'] for line in gone}
+    return {'r': cart['r'], 'i': {k: v for k, v in cart['i'].items() if k not in drop}}, [l['name'] for l in gone]
+
+
+def write_cart(request, response, cart):
+    if cart['i']:
+        value = quote(json.dumps({'r': cart['r'], 'i': cart['i']}, separators=(',', ':')), safe='')
+        response.set_cookie(CART_COOKIE, value, httponly=True, samesite='lax',
+                            secure=request.url.scheme == 'https', max_age=7 * 86400)
+    else:
+        response.delete_cookie(CART_COOKIE)
+
+
+HOME_SORTS = {'all': 'All', 'near': 'Nearest', 'fee': 'Lowest fee'}
+
+# Stand-in pictures for the restaurant cards on Home: the app holds no photo of any restaurant yet, so a stable
+# food photo is picked from the ones in static/food. They are decorative (alt=""), never presented as the restaurant's own.
+STAND_IN_PHOTOS = ('promo-skewers.jpg', 'promo-shrimp-rice.jpg', 'dish-salmon.jpg', 'dish-squid.jpg', 'dish-pizza.jpg')
+
+
+def stand_in_photo(restaurant_id):
+    present = [n for n in STAND_IN_PHOTOS if (HERE / 'static' / 'food' / n).is_file()]
+    if not present:
+        return None
+    return present[sum(restaurant_id.encode('utf-8')) % len(present)]
+
+
+# Photos that really show the dish are matched by words in its name. Anything else gets a stable stand-in that is
+# marked decorative (alt=""), because it is not a picture of that dish.
+DISH_PHOTOS = (('brochette', 'promo-skewers.jpg'), ('skewer', 'promo-skewers.jpg'), ('kebab', 'promo-skewers.jpg'),
+               ('pizza', 'dish-pizza.jpg'), ('salmon', 'dish-salmon.jpg'), ('squid', 'dish-squid.jpg'),
+               ('calamari', 'dish-squid.jpg'), ('soup', 'dish-shrimp-soup.jpg'), ('spaghetti', 'dish-spaghetti.jpg'),
+               ('burger', 'hero-burger.jpg'))
+INGREDIENT_PHOTOS = (('lettuce', 'ing-lettuce.jpg'), ('onion', 'ing-onion.jpg'), ('cheese', 'ing-cheese.jpg'),
+                     ('chicken', 'ing-chicken.jpg'), ('tomato', 'ing-tomato.jpg'))
+
+
+def _food_file(name):
+    return name if (HERE / 'static' / 'food' / name).is_file() else None
+
+
+def dish_photo(name, item_id):
+    """(file, alt) for a dish page: its own photo with the dish name as alt, or a decorative stand-in."""
+    lowered = name.casefold()
+    for word, file in DISH_PHOTOS:
+        if word in lowered and _food_file(file):
+            return file, name
+    return stand_in_photo(item_id), ''
+
+
+def ingredient_photo(name):
+    lowered = name.casefold()
+    for word, file in INGREDIENT_PHOTOS:
+        if word in lowered and _food_file(file):
+            return file
+    return None
+
+
+def read_location(request):
+    """(lat, lng, label) or None."""
+    raw = request.cookies.get(LOCATION_COOKIE)
+    try:
+        lat, lng, label = unquote(raw).split('|', 2)
+        lat, lng = delivery.check_point(float(lat), float(lng))
+    except Exception:
+        return None
+    return lat, lng, (label.strip()[:60] or PINNED)
+
+
+def write_location(request, response, lat, lng, label):
+    response.set_cookie(LOCATION_COOKIE, quote(f'{lat}|{lng}|{label}', safe=''), httponly=True, samesite='lax',
+                        secure=request.url.scheme == 'https', max_age=30 * 86400)
+
+
+def choose_point(areas, area, lat, lng):
+    """((lat, lng), label) from a chosen area or a shared pin. Raises ValueError with a message to show."""
+    if area not in (None, ''):
+        if not (area.isascii() and area.isdigit()) or int(area) >= len(areas):
+            raise ValueError('Choose one of the listed areas.')
+        chosen = areas[int(area)]
+        return (chosen.lat, chosen.lng), chosen.name
+    if lat not in (None, '') and lng not in (None, ''):
+        try:
+            return delivery.check_point(float(lat), float(lng)), PINNED
+        except ValueError:
+            raise ValueError('That location is not valid. Choose an area or try again.')
+    raise ValueError('Choose an area or share your current location.')
+
+
+def parse_tip(raw, max_tip_rwf):
+    """(tip, error). Digits only, so '-5', '1.5' and 'abc' are errors, not guesses. Never above max_tip_rwf."""
+    raw = (raw or '0').strip() or '0'
+    if not (raw.isascii() and raw.isdigit()) or len(raw) > MAX_TIP_DIGITS:
+        return 0, 'Enter the tip as a whole number of RWF, for example 500.'
+    if int(raw) > max_tip_rwf:
+        return 0, f'The tip can be at most {fmt.rwf(max_tip_rwf)}.'
+    return int(raw), None
+
+
+class RevalidatedStaticFiles(StaticFiles):
+    """Static files that browsers re-check on every use (cheap: an unchanged file answers 304 from its ETag).
+    Without this a browser guesses how long to keep the stylesheet and can show old styles after an update."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers['Cache-Control'] = 'no-cache'
+        return response
+
+
+def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simulated_payments, documents_cfg,
+          operations_cfg, payments_cfg):
+    templates = Jinja2Templates(directory=str(HERE / 'templates'))
+    templates.env.filters.update(rwf=fmt.rwf, km=fmt.km, phone=fmt.phone, percent=fmt.percent)
+    router = Prefixed(app, '/app')
+    engine = app.state.engine
+
+    def now():
+        return app.state.clock()
+
+    def db():
+        return engine.begin()
+
+    def page(request, template, status=200, **context):
+        return templates.TemplateResponse(request, template, context, status_code=status)
+
+    def go(to, request=None, cart=None):
+        response = RedirectResponse(to, status_code=303)
+        if cart is not None:
+            write_cart(request, response, cart)
+        return response
+
+    def error_page(request, status, message):
+        return page(request, 'error.html', status, message=message)
+
+    app.state.error_page = error_page  # the API's request-size guard uses it for pages under /app
+
+    @app.exception_handler(WebRedirect)
+    async def _redirect(request, exc):
+        return RedirectResponse(exc.to, status_code=303)
+
+    @app.exception_handler(WebError)
+    async def _error(request, exc):
+        return error_page(request, exc.status, exc.message)
+
+    @app.get('/', include_in_schema=False)
+    def root():
+        return RedirectResponse('/app/welcome', status_code=303)
+
+    # --- front door: a first look for new visitors; people who are already signed in go straight to their home ----
+    @router.get('/welcome')
+    def welcome_page(request: Request):
+        token = request.cookies.get(SESSION_COOKIE)
+        if token:
+            with db() as conn:
+                try:
+                    user = app.state.auth.authenticate(conn, token, now())
+                except AuthError:  # a dead or junk cookie is just a visitor
+                    user = None
+            if user:
+                return RedirectResponse(LANDING.get(user['role'], '/app/'), status_code=303)
+        return page(request, 'welcome.html')
+
+    # --- C01, C02: sign in ------------------------------------------------------------------------
+    @router.get('/sign-in')
+    def sign_in_page(request: Request):
+        return page(request, 'sign_in.html')
+
+    @router.post('/sign-in', dependencies=[Depends(same_origin)])
+    def send_code(request: Request, phone: str = Form('')):
+        try:
+            number = normalize_phone(phone)
+            with db() as conn:
+                app.state.auth.request_code(conn, number, now())
+        except (PhoneLocked, RateLimited) as exc:
+            return page(request, 'sign_in.html', 429, error=str(exc), phone=phone)
+        except ValueError as exc:
+            return page(request, 'sign_in.html', 400, error=str(exc), phone=phone)
+        return page(request, 'code.html', phone=number)
+
+    @router.post('/verify', dependencies=[Depends(same_origin)])
+    def verify(request: Request, phone: str = Form(''), code: str = Form('')):
+        with db() as conn:  # a wrong code is returned, not raised, so the attempt counter commits
+            result = app.state.auth.verify_code(conn, phone, code, now())
+            role = conn.execute(text('SELECT role FROM users WHERE id = :i'), {'i': result.user_id}).scalar() \
+                if result.ok else None
+        if not result.ok:
+            locked = result.reason == 'locked'
+            message = 'Too many wrong codes. Try again later.' if locked else 'Invalid or expired code'
+            return page(request, 'code.html', 429 if locked else 401, phone=phone, error=message)
+        response = RedirectResponse(LANDING.get(role, '/app/'), status_code=303)
+        response.set_cookie(SESSION_COOKIE, result.token, httponly=True, samesite='lax',
+                            secure=request.url.scheme == 'https', max_age=app.state.auth.cfg.session_ttl_seconds)
+        return response
+
+    @router.post('/sign-out', dependencies=[Depends(same_origin)])
+    def sign_out(request: Request):
+        token = request.cookies.get(SESSION_COOKIE)
+        if token:  # end the session itself, not just this browser's copy of the cookie
+            with db() as conn:
+                app.state.auth.revoke_token(conn, token, now())
+        response = RedirectResponse('/app/sign-in', status_code=303)
+        response.delete_cookie(SESSION_COOKIE)
+        return response
+
+    @router.post('/sign-out-everywhere', dependencies=[Depends(same_origin)])
+    def sign_out_everywhere(request: Request):
+        token = request.cookies.get(SESSION_COOKIE)
+        if token:
+            with db() as conn:
+                try:
+                    user = app.state.auth.authenticate(conn, token, now())
+                except AuthError:  # nothing to end: a session that is already over or never was
+                    user = None
+                if user:
+                    app.state.auth.sign_out_everywhere(conn, user['id'], now())
+        response = RedirectResponse('/app/sign-in', status_code=303)
+        response.delete_cookie(SESSION_COOKIE)
+        return response
+
+    # --- location ---------------------------------------------------------------------------------------
+    @router.get('/location')
+    def location_page(request: Request, user: dict = Depends(customer)):
+        return page(request, 'location.html', areas=web_cfg.areas, current=read_location(request))
+
+    @router.post('/location', dependencies=[Depends(same_origin)])
+    def set_location(request: Request, area: str | None = Form(None), lat: str | None = Form(None),
+                     lng: str | None = Form(None), user: dict = Depends(customer)):
+        def refuse(message):
+            return page(request, 'location.html', 400, areas=web_cfg.areas, current=read_location(request),
+                        error=message)
+        try:
+            point, label = choose_point(web_cfg.areas, area, lat, lng)
+        except ValueError as exc:
+            return refuse(str(exc))
+        response = RedirectResponse('/app/', status_code=303)
+        write_location(request, response, point[0], point[1], label)
+        return response
+
+    # --- C03: home ---------------------------------------------------------------------------------------
+    @router.get('/')
+    def home(request: Request, q: str = '', s: str = 'all', user: dict = Depends(customer)):
+        here = read_location(request)
+        if here is None:
+            return go('/app/location')
+        with db() as conn:
+            rows = quoting.list_nearby(conn, here[0], here[1], pricing_cfg, delivery_cfg)
+        q = q.strip()[:60]
+        sort = s if s in HOME_SORTS else 'all'
+        if q:
+            rows = [r for r in rows if q.casefold() in r['name'].casefold()]
+        if sort == 'near':
+            rows = sorted(rows, key=lambda r: (r['distance_m'], r['id']))
+        elif sort == 'fee':
+            rows = sorted(rows, key=lambda r: (r['delivery_fee_rwf'], r['distance_m'], r['id']))
+        photos = {r['id']: stand_in_photo(r['id']) for r in rows}
+        return page(request, 'home.html', restaurants=rows, here=here, tab='home', q=q, sort=sort,
+                    sorts=list(HOME_SORTS.items()), photos=photos)
+
+    # --- discovery: every dish we can deliver, two to a row ----------------------------------------------
+    @router.get('/discover')
+    def discover(request: Request, q: str = '', c: str = '', user: dict = Depends(customer)):
+        here = read_location(request)
+        if here is None:
+            return go('/app/location')
+        q = q.strip()[:60]
+        with db() as conn:
+            ids = [r['id'] for r in quoting.list_nearby(conn, here[0], here[1], pricing_cfg, delivery_cfg)]
+            cats = discovery.categories(conn, ids)
+            category = c if c in cats else ''  # a made-up category shows everything
+            rows = discovery.dishes(conn, ids, q, category or None)
+            hot = [] if (q or category) else discovery.popular(conn, ids)
+        for dish in rows + hot:
+            dish['photo'] = dish_photo(dish['name'], dish['id'])[0]  # decorative; the name sits beside it
+        return page(request, 'discover.html', dishes=rows, popular=hot, cats=cats, category=category, q=q,
+                    here=here, tab='home')
+
+    # --- C05: restaurant ---------------------------------------------------------------------------------
+    @router.get('/restaurants/{restaurant_id}')
+    def restaurant_page(request: Request, restaurant_id: str, user: dict = Depends(customer)):
+        here = read_location(request)
+        if here is None:
+            return go('/app/location')
+        try:
+            with db() as conn:
+                dishes = quoting.menu(conn, restaurant_id)
+                nearby = {r['id']: r for r in quoting.list_nearby(conn, here[0], here[1], pricing_cfg, delivery_cfg)}
+                name = conn.execute(text('SELECT name FROM restaurants WHERE id = :i'),
+                                    {'i': restaurant_id}).scalar()
+                cart = read_cart(request)
+                bar = None
+                if cart['r'] == restaurant_id:
+                    bar = quoting.cart_lines(conn, restaurant_id, cart_items(cart))
+        except quoting.RestaurantNotFound:
+            raise WebError(404, 'We could not find that restaurant.')
+        removed = []
+        if bar is not None:
+            cart, removed = without_sold_out(bar, cart)
+        count = sum(cart['i'].values()) if cart['r'] == restaurant_id else 0
+        response = page(request, 'restaurant.html', restaurant_id=restaurant_id, name=name, dishes=dishes,
+                        info=nearby.get(restaurant_id), bar=bar, count=count, removed=removed, tab='home')
+        if removed:
+            write_cart(request, response, cart)
+        return response
+
+    def wanted_quantity(raw):
+        """1 to MAX_QUANTITY. Anything that is not a whole number counts as 1; a huge one is capped."""
+        raw = (raw or '').strip()
+        if not (raw.isascii() and raw.isdigit()) or len(raw) > 6:
+            return 1
+        return max(1, min(int(raw), MAX_QUANTITY))
+
+    # --- Food Details --------------------------------------------------------------------------------------
+    @router.get('/restaurants/{restaurant_id}/dishes/{item_id}')
+    def dish_page(request: Request, restaurant_id: str, item_id: str, qty: str = '1', user: dict = Depends(customer)):
+        here = read_location(request)
+        if here is None:
+            return go('/app/location')
+        try:
+            with db() as conn:
+                dish = dish_details.get_dish(conn, restaurant_id, item_id)
+                nearby = {r['id']: r for r in quoting.list_nearby(conn, here[0], here[1], pricing_cfg, delivery_cfg)}
+        except dish_details.DishNotFound:
+            raise WebError(404, 'We could not find that dish.')
+        photo, alt = dish_photo(dish['name'], item_id)
+        quantity = wanted_quantity(qty)
+        ingredients = [{'name': n, 'photo': ingredient_photo(n)} for n in dish['ingredients']]
+        base = f'/app/restaurants/{quote(restaurant_id, safe="")}/dishes/{quote(item_id, safe="")}'
+        return page(request, 'dish.html', dish=dish, photo=photo, alt=alt, quantity=quantity, max_quantity=MAX_QUANTITY,
+                    total_rwf=dish['price_rwf'] * quantity, info=nearby.get(restaurant_id), ingredients=ingredients,
+                    rating=dish_details.rating_text(dish['rating_tenths']), base=base,
+                    reviews=dish['review_count'])
+
+    # --- C06, C07: cart ----------------------------------------------------------------------------------
+    @router.post('/cart/add', dependencies=[Depends(same_origin)])
+    def cart_add(request: Request, restaurant_id: str = Form(''), item_id: str = Form(''), quantity: str = Form('1'),
+                 user: dict = Depends(customer)):
+        try:
+            with db() as conn:
+                found = quoting.cart_lines(conn, restaurant_id, [{'item_id': item_id, 'quantity': 1}])
+        except quoting.RestaurantNotFound:
+            raise WebError(404, 'We could not find that restaurant.')
+        if not found['lines']:
+            raise WebError(404, 'We could not find that dish.')
+        if not found['lines'][0]['available']:
+            raise WebError(409, 'That dish is sold out right now.')
+        cart = read_cart(request)
+        if cart['r'] != restaurant_id:  # one restaurant per cart: a different one starts fresh
+            cart = {'r': restaurant_id, 'i': {}}
+        cart['i'][item_id] = min(cart['i'].get(item_id, 0) + wanted_quantity(quantity), MAX_QUANTITY)
+        return go(f'/app/restaurants/{quote(restaurant_id, safe="")}', request, cart)
+
+    @router.post('/cart/update', dependencies=[Depends(same_origin)])
+    def cart_update(request: Request, item_id: str = Form(''), action: str = Form(''),
+                    user: dict = Depends(customer)):
+        if action not in ('inc', 'dec', 'remove'):
+            raise WebError(400, 'Unknown cart action.')
+        cart = read_cart(request)
+        if item_id in cart['i']:
+            quantity = cart['i'][item_id] + {'inc': 1, 'dec': -1, 'remove': -MAX_QUANTITY}[action]
+            if quantity < 1:
+                del cart['i'][item_id]
+            else:
+                cart['i'][item_id] = min(quantity, MAX_QUANTITY)
+        return go('/app/cart', request, cart)
+
+    @router.get('/cart')
+    def cart_page(request: Request, user: dict = Depends(customer)):
+        cart = read_cart(request)
+        if not cart['i']:
+            return page(request, 'cart.html', cart=None, tab='home')
+        try:
+            with db() as conn:
+                priced = quoting.cart_lines(conn, cart['r'], cart_items(cart))
+        except quoting.RestaurantNotFound:
+            return page(request, 'cart.html', cart=None, tab='home')
+        if not priced['lines']:
+            return page(request, 'cart.html', cart=None, tab='home')
+        cart, removed = without_sold_out(priced, cart)  # a sold-out dish leaves the cart, with a notice
+        if removed:
+            priced['lines'] = [line for line in priced['lines'] if line['available']]
+        shown = priced if priced['lines'] else None
+        prep = None
+        if shown:
+            for line in shown['lines']:
+                line['photo'] = dish_photo(line['name'], line['item_id'])[0]  # decorative; the name sits beside it
+            with db() as conn:
+                prep = conn.execute(text('SELECT prep_time_minutes FROM restaurants WHERE id = :i'),
+                                    {'i': cart['r']}).scalar()
+        response = page(request, 'cart.html', cart=shown, removed=removed, prep=prep, tab='home')
+        if removed:
+            write_cart(request, response, cart)
+        return response
+
+    # --- C08: checkout -----------------------------------------------------------------------------------
+    def checkout_context(request, cart, here, tip_raw):
+        """Everything the checkout page shows, from one server quote. Returns (context, redirect)."""
+        tip, tip_error = parse_tip(tip_raw, delivery_cfg.max_tip_rwf)
+        context = {'tip': tip, 'error': tip_error, 'quote': None, 'here': here, 'tips': web_cfg.tip_presets_rwf,
+                   'restaurant_id': cart['r'], 'key': uuid.uuid4().hex}
+        try:
+            with db() as conn:
+                context['quote'] = quoting.quote(conn, cart['r'], cart_items(cart), here[0], here[1], tip,
+                                                 pricing_cfg, delivery_cfg)
+                context['restaurant_name'] = conn.execute(
+                    text('SELECT name FROM restaurants WHERE id = :i'), {'i': cart['r']}).scalar()
+        except quoting.RestaurantNotFound:
+            return None, go('/app/cart', request, {'r': None, 'i': {}})
+        except delivery.OutOfDeliveryRange:
+            context['error'] = 'That spot is too far from this restaurant for delivery. Change your location.'
+        except ItemUnavailable:
+            context['sold_out'] = True
+            context['error'] = SOLD_OUT_MESSAGE
+        except BelowMinimumOrder as exc:
+            context['error'] = str(exc)
+        except ValueError as exc:
+            context['error'] = str(exc)
+        return context, None
+
+    def checkout_inputs(request):
+        cart = read_cart(request)
+        if not cart['i']:
+            return None, None, go('/app/cart')
+        here = read_location(request)
+        if here is None:
+            return None, None, go('/app/location')
+        return cart, here, None
+
+    @router.get('/checkout')
+    def checkout_page(request: Request, tip: str = '0', user: dict = Depends(customer)):
+        cart, here, redirect = checkout_inputs(request)
+        if redirect:
+            return redirect
+        context, redirect = checkout_context(request, cart, here, tip)
+        if redirect:
+            return redirect
+        if context.pop('sold_out', False):
+            return go('/app/cart')  # the cart page drops the dish and says so
+        return page(request, 'checkout.html', phone=user['phone'], tab='home', **context)
+
+    @router.post('/checkout', dependencies=[Depends(same_origin)])
+    def place_order(request: Request, key: str = Form(''), tip: str = Form('0'), landmark: str = Form(''),
+                    payer_phone: str = Form(''), user: dict = Depends(customer)):
+        cart, here, redirect = checkout_inputs(request)
+        if redirect:
+            with db() as conn:  # a second tap after the cart was cleared: show the order that tap made
+                existing = conn.execute(text('SELECT id FROM orders WHERE customer_id = :c AND '
+                                             'idempotency_key = :k'), {'c': user['id'], 'k': key}).scalar()
+            return go(f'/app/orders/{existing}/pay') if existing else redirect
+        tip_value, tip_error = parse_tip(tip, delivery_cfg.max_tip_rwf)
+
+        def refuse(status, message):
+            context, again = checkout_context(request, cart, here, tip)
+            if again:
+                return again
+            context.pop('sold_out', None)
+            context['error'] = message
+            return page(request, 'checkout.html', status, phone=user['phone'], tab='home',
+                        landmark=landmark, payer=payer_phone, **context)
+
+        if tip_error:
+            return refuse(400, tip_error)
+        address = here[2] + (f': {landmark.strip()}' if landmark.strip() else '')
+        try:
+            with db() as conn:
+                distance = quoting.restaurant_distance_m(conn, cart['r'], here[0], here[1], delivery_cfg)
+                placed = payments.place_and_pay(
+                    conn, provider, user['id'], cart['r'], cart_items(cart), address, distance, tip_value, key,
+                    pricing_cfg, payer_phone, now(), dropoff=(here[0], here[1]),
+                    min_order_rwf=delivery_cfg.min_order_rwf, max_tip_rwf=delivery_cfg.max_tip_rwf)
+        except quoting.RestaurantNotFound:
+            return go('/app/cart', request, {'r': None, 'i': {}})
+        except ItemUnavailable:
+            return refuse(409, SOLD_OUT_MESSAGE)
+        except (BelowMinimumOrder, delivery.OutOfDeliveryRange) as exc:
+            return refuse(422, str(exc))
+        except ValueError as exc:
+            return refuse(400, str(exc))
+        return go(f'/app/orders/{placed["order"]["id"]}/pay', request, {'r': None, 'i': {}})
+
+    # --- C09: paying -------------------------------------------------------------------------------------
+    def load_order(conn, user, order_id):
+        try:
+            return order_flow.get_order(conn, user['id'], order_id)
+        except order_flow.OrderNotFound:
+            raise WebError(404, 'We could not find that order.')
+
+    def last_payment(conn, order_id):
+        return conn.execute(text('SELECT id, status, payer_phone FROM payments WHERE order_id = :o '
+                                 'ORDER BY seq DESC LIMIT 1'), {'o': order_id}).mappings().first()
+
+    @router.get('/orders/{order_id}/pay')
+    def paying_page(request: Request, order_id: str, user: dict = Depends(customer)):
+        with db() as conn:
+            order = load_order(conn, user, order_id)
+        if order['status'] == 'cancelled' or order['payment_status'] in ('paid', 'refund_pending', 'refunded'):
+            return go(f'/app/orders/{order_id}')
+        return page(request, 'paying.html', order=order, failed=order['payment_status'] in ('failed', 'unpaid'),
+                    demo=simulated_payments, tab='orders')
+
+    @router.post('/orders/{order_id}/pay', dependencies=[Depends(same_origin)])
+    def pay_again(order_id: str, user: dict = Depends(customer)):
+        with db() as conn:
+            load_order(conn, user, order_id)
+            previous = last_payment(conn, order_id)
+            try:
+                payments.start_payment(conn, provider, user['id'], order_id,
+                                       previous['payer_phone'] if previous else user['phone'], now())
+            except payments.PaymentStateError as exc:
+                raise WebError(409, str(exc))
+        return go(f'/app/orders/{order_id}/pay')
+
+    if simulated_payments:
+        @router.post('/orders/{order_id}/demo-approve', dependencies=[Depends(same_origin)])
+        def demo_approve(order_id: str, user: dict = Depends(customer)):
+            with db() as conn:
+                load_order(conn, user, order_id)
+                pending = conn.execute(text("SELECT id FROM payments WHERE order_id = :o AND status = 'pending'"),
+                                       {'o': order_id}).scalar()
+                if pending:
+                    payments.apply_outcome(conn, pending, 'succeeded', now())
+            return go(f'/app/orders/{order_id}')
+
+    # --- C10, C11: tracking ------------------------------------------------------------------------------
+    def tracking(request, order, status=200, error=None):
+        step = STEP_OF.get(order['status'], 0)
+        steps = []
+        for number, label in enumerate(STEPS, 1):
+            state = 'done' if number < step or order['status'] == 'delivered' else ('now' if number == step else 'todo')
+            steps.append({'label': label, 'state': state})
+        with db() as conn:
+            stars = dish_details.order_review_of(conn, order['id']) if order['status'] == 'delivered' else None
+        return page(request, 'tracking.html', status, order=order, steps=steps, error=error, tab='orders', stars=stars,
+                    label=STATUS_LABEL[order['status']], refresh=order['status'] not in FINISHED,
+                    short=order['id'][:8], can_cancel=order['status'] == 'placed')
+
+    @router.get('/orders/{order_id}')
+    def tracking_page(request: Request, order_id: str, user: dict = Depends(customer)):
+        with db() as conn:
+            order = load_order(conn, user, order_id)
+        if order['status'] != 'cancelled' and order['payment_status'] in ('unpaid', 'pending', 'failed'):
+            return go(f'/app/orders/{order_id}/pay')
+        return tracking(request, order)
+
+    @router.post('/orders/{order_id}/review', dependencies=[Depends(same_origin)])
+    def review(request: Request, order_id: str, stars: str = Form(''), user: dict = Depends(customer)):
+        raw = stars.strip()
+        value = int(raw) if raw.isascii() and raw.isdigit() and len(raw) < 3 else None
+        with db() as conn:
+            order = load_order(conn, user, order_id)
+        try:
+            with db() as conn:
+                dish_details.review_order(conn, user['id'], order_id, value if value is not None else 0)
+        except ValueError:
+            return tracking(request, order, 400, 'Choose 1 to 5 stars.')
+        except dish_details.OrderNotReviewable:
+            raise WebError(404, 'We could not find that order.')
+        except dish_details.AlreadyReviewed:
+            return tracking(request, order, 409, 'You already rated this order.')
+        return go(f'/app/orders/{order_id}')
+
+    @router.post('/orders/{order_id}/cancel', dependencies=[Depends(same_origin)])
+    def cancel(request: Request, order_id: str, user: dict = Depends(customer)):
+        try:
+            with db() as conn:
+                load_order(conn, user, order_id)
+                order_flow.move_order(conn, user['id'], order_id, 'cancelled')
+        except (InvalidTransition, RoleNotAllowed):
+            with db() as conn:
+                order = load_order(conn, user, order_id)
+            return tracking(request, order, 409, 'This order is already being prepared, so it can no longer be cancelled.')
+        return go(f'/app/orders/{order_id}')
+
+    # --- C12: orders -------------------------------------------------------------------------------------
+    @router.get('/orders')
+    def orders_page(request: Request, user: dict = Depends(customer)):
+        with db() as conn:
+            rows = order_flow.list_customer_orders(conn, user['id'])
+        active = [r for r in rows if r['status'] not in FINISHED]
+        past = [r for r in rows if r['status'] in FINISHED]
+        return page(request, 'orders.html', active=active, past=past, labels=STATUS_LABEL, tab='orders')
+
+    # --- C13: account ------------------------------------------------------------------------------------
+    @router.get('/account')
+    def account_page(request: Request, user: dict = Depends(customer)):
+        return page(request, 'account.html', user=user, tab='account')
+
+    # --- restaurant board: R01 orders, R02 menu, R03 payouts, plus location ------------------------
+    BOARD = {'New': ('placed',), 'Preparing': ('accepted', 'preparing'), 'Ready': ('ready', 'picked_up')}
+
+    def shop(request, **context):
+        """Context every restaurant page shares: the header's name and the active tab."""
+        with db() as conn:
+            owned = restaurants.list_owned(conn, context.pop('user')['id'])
+        return dict(context, shop=', '.join(r['name'] for r in owned) or 'Your restaurant', owned=owned)
+
+    def render_board(request, user, error=None, status=200):
+        with db() as conn:
+            rows = order_flow.list_restaurant_orders(conn, user['id'])
+        for row in rows:
+            row['count'] = sum(i['quantity'] for i in row['items'])
+            row['short'] = row['id'][:8]
+        columns = {name: [r for r in rows if r['status'] in states] for name, states in BOARD.items()}
+        return page(request, 'restaurant_orders.html', status, columns=columns, any_orders=any(columns.values()),
+                    rtab='orders', refresh=True, error=error, **shop(request, user=user))
+
+    @router.get('/restaurant/orders')
+    def board_page(request: Request, user: dict = Depends(restaurant)):
+        return render_board(request, user)
+
+    def board_move(action, target):
+        @router.post(f'/restaurant/orders/{{order_id}}/{action}', dependencies=[Depends(same_origin)])
+        def move(request: Request, order_id: str, user: dict = Depends(restaurant)):
+            try:
+                with db() as conn:
+                    order_flow.move_order(conn, user['id'], order_id, target)
+            except order_flow.OrderNotFound:
+                raise WebError(404, 'We could not find that order.')
+            except (InvalidTransition, RoleNotAllowed):
+                return render_board(request, user, 'That order cannot move that way right now.', 409)
+            return go('/app/restaurant/orders')
+
+    for action, target in (('accept', 'accepted'), ('reject', 'cancelled'), ('preparing', 'preparing'),
+                           ('ready', 'ready')):
+        board_move(action, target)
+
+    def menu_page_response(request, user, status=200, error=None):
+        with db() as conn:
+            dishes = menu.list_owner_menu(conn, user['id'])
+        groups = {}
+        for dish in dishes:
+            groups.setdefault((dish['restaurant_id'], dish['restaurant_name']), []).append(dish)
+        with db() as conn:
+            written, prep = dish_details.owner_details(conn, user['id'])
+            categories = dish_details.owner_categories(conn, user['id'])
+        return page(request, 'restaurant_menu.html', status, groups=groups, rules=menu_cfg, error=error, written=written, prep=prep,
+                    categories=categories,
+                    rtab='menu', **shop(request, user=user))
+
+    @router.get('/restaurant/menu')
+    def restaurant_menu_page(request: Request, user: dict = Depends(restaurant)):
+        return menu_page_response(request, user)
+
+    @router.post('/restaurant/menu/{item_id}', dependencies=[Depends(same_origin)])
+    def edit_dish(request: Request, item_id: str, price: str | None = Form(None), available: str | None = Form(None),
+                  user: dict = Depends(restaurant)):
+        try:
+            new_price = None
+            if price not in (None, ''):
+                if not (price.isascii() and price.isdigit()) or len(price) > 12:
+                    raise ValueError('Enter the price as a whole number of RWF, for example 4500.')
+                new_price = int(price)
+            if available in (None, ''):
+                flag = None
+            elif available in ('true', 'false'):
+                flag = available == 'true'
+            else:
+                raise ValueError('Availability must be on or off.')
+            with db() as conn:
+                menu.update_item(conn, user['id'], item_id, menu_cfg, new_price, flag)
+        except menu.MenuItemNotFound:
+            raise WebError(404, 'We could not find that dish.')
+        except ValueError as exc:
+            return menu_page_response(request, user, 400, str(exc))
+        return go('/app/restaurant/menu')
+
+    @router.post('/restaurant/menu/{item_id}/details', dependencies=[Depends(same_origin)])
+    def edit_dish_details(request: Request, item_id: str, description: str = Form(''), ingredients: str = Form(''),
+                          category: str | None = Form(None), user: dict = Depends(restaurant)):
+        try:
+            with db() as conn:
+                dish_details.update_details(conn, user['id'], item_id, description, ingredients, category)
+        except dish_details.DishNotFound:
+            raise WebError(404, 'We could not find that dish.')
+        except ValueError as exc:
+            return menu_page_response(request, user, 400, str(exc))
+        return go('/app/restaurant/menu')
+
+    @router.post('/restaurant/{restaurant_id}/prep-time', dependencies=[Depends(same_origin)])
+    def edit_prep_time(request: Request, restaurant_id: str, minutes: str = Form(''), user: dict = Depends(restaurant)):
+        raw = minutes.strip()
+        try:
+            if not (raw.isascii() and raw.isdigit()) or len(raw) > 4:
+                raise ValueError('Enter the prep time as a whole number of minutes, from 5 to 180.')
+            with db() as conn:
+                dish_details.set_prep_time(conn, user['id'], restaurant_id, int(raw))
+        except dish_details.DishNotFound:
+            raise WebError(404, 'We could not find that restaurant.')
+        except ValueError as exc:
+            return menu_page_response(request, user, 400, str(exc))
+        return go('/app/restaurant/menu')
+
+    @router.get('/restaurant/payouts')
+    def payouts_page(request: Request, user: dict = Depends(restaurant)):
+        with db() as conn:
+            report = earnings.restaurant_earnings(conn, user['id'])
+        return page(request, 'restaurant_payouts.html', report=report, rtab='payouts', **shop(request, user=user))
+
+    def location_response(request, user, status=200, error=None):
+        return page(request, 'restaurant_location.html', status, areas=web_cfg.areas, error=error, rtab='location',
+                    **shop(request, user=user))
+
+    @router.get('/restaurant/location')
+    def restaurant_location_page(request: Request, user: dict = Depends(restaurant)):
+        return location_response(request, user)
+
+    @router.post('/restaurant/location', dependencies=[Depends(same_origin)])
+    def set_restaurant_location(request: Request, restaurant_id: str = Form(''), area: str | None = Form(None),
+                                lat: str | None = Form(None), lng: str | None = Form(None),
+                                user: dict = Depends(restaurant)):
+        try:
+            point, _ = choose_point(web_cfg.areas, area, lat, lng)
+            with db() as conn:
+                restaurants.set_location(conn, user['id'], restaurant_id, point[0], point[1])
+        except restaurants.RestaurantNotYours:
+            raise WebError(404, 'We could not find that restaurant.')
+        except ValueError as exc:
+            return location_response(request, user, 400, str(exc))
+        return go('/app/restaurant/location')
+
+    # --- courier screens: K01 sign-up, K02/K03 offers, K04/K05 steps, K06 earnings, K07 profile ------
+    def apply_response(request, user, status=200, error=None, form=None):
+        with db() as conn:
+            application = kyc.get_application(conn, user['id'])
+        return page(request, 'courier_apply.html', status, application=application, error=error, form=form or {},
+                    vehicles=VEHICLE_LABEL, max_size=documents.size_label(documents_cfg.max_bytes))
+
+    @router.get('/courier/apply')
+    def courier_apply_page(request: Request, user: dict = Depends(applicant)):
+        return apply_response(request, user)
+
+    async def read_photo(upload):
+        """The bytes of an uploaded form file, or None if the visitor left that box empty."""
+        if upload is None or not upload.filename:
+            return None
+        return await upload.read(documents_cfg.max_bytes + 1)  # one byte over is enough to know it is too big
+
+    @router.post('/courier/apply', dependencies=[Depends(same_origin)])
+    async def courier_apply(request: Request, full_name: str = Form(''), vehicle: str = Form(''),
+                            payout_phone: str = Form(''), doc_id: UploadFile | None = File(None),
+                            doc_selfie: UploadFile | None = File(None), doc_licence: UploadFile | None = File(None),
+                            user: dict = Depends(customer)):
+        form = {'full_name': full_name, 'vehicle': vehicle, 'payout_phone': payout_phone}
+        try:
+            if vehicle not in kyc.VEHICLES:
+                raise ValueError('Choose how you will deliver.')
+            needed = ['id', 'selfie'] + (['licence'] if vehicle == 'motorbike' else [])
+            sent = {'id': await read_photo(doc_id), 'selfie': await read_photo(doc_selfie),
+                    'licence': await read_photo(doc_licence)}
+            with db() as conn:
+                refs = {}
+                for kind in needed:
+                    if sent[kind] is None:
+                        raise ValueError(f'Add a photo of your {PHOTO_NAME[kind]}.')
+                    try:  # stored in the same transaction as the application, so a refusal keeps nothing
+                        refs[kind] = documents.store_upload(conn, documents_cfg, user['id'], kind, sent[kind],
+                                                            now(), scanner=app.state.scanner)['ref']
+                    except documents.UploadError as exc:
+                        raise type(exc)(f'{DOCUMENT_LABEL[kind]}: {exc}') from None
+                kyc.submit_application(conn, user['id'], full_name, vehicle, payout_phone, refs, now(),
+                                       require_uploads=True)
+        except documents.UploadTooLarge as exc:
+            return apply_response(request, user, 413, str(exc), form)
+        except documents.UnsupportedType as exc:
+            return apply_response(request, user, 415, str(exc), form)
+        except documents.VirusFound as exc:
+            return apply_response(request, user, 422, str(exc), form)
+        except documents.ScanFailed as exc:
+            return apply_response(request, user, 503, str(exc), form)
+        except kyc.KycStateError as exc:
+            return apply_response(request, user, 409, str(exc), form)
+        except ValueError as exc:
+            return apply_response(request, user, 400, str(exc), form)
+        return go('/app/courier/apply')
+
+    def render_offers(request, user, status=200, error=None):
+        try:
+            with db() as conn:
+                offers = kyc.list_offers(conn, user['id'])
+                current = order_flow.list_courier_orders(conn, user['id'])
+        except PermissionError:
+            raise WebError(403, 'Your courier account is suspended, so you cannot take orders right now.')
+        for row in offers:
+            row['short'] = row['order_id'][:8]
+            row['earn_rwf'] = row['courier_pay_rwf'] + row['tip_rwf']
+        for row in current:
+            row['short'] = row['id'][:8]
+        with db() as conn:
+            online = conn.execute(text('SELECT online FROM couriers WHERE user_id = :i'), {'i': user['id']}).scalar()
+        return page(request, 'courier_offers.html', status, offers=offers, current=current, error=error,
+                    online=online, ctab='offers')
+
+    @router.post('/courier/online', dependencies=[Depends(same_origin)])
+    def courier_online(request: Request, online: str = Form(''), user: dict = Depends(courier)):
+        if online not in ('on', 'off'):
+            return render_offers(request, user, 400, 'Choose online or offline.')
+        try:
+            with db() as conn:
+                availability.set_online(conn, user['id'], online == 'on', now())
+        except PermissionError:
+            raise WebError(403, 'Your courier account is suspended, so you cannot go online right now.')
+        return go('/app/courier/offers')
+
+    @router.get('/courier/offers')
+    def courier_offers_page(request: Request, user: dict = Depends(courier)):
+        return render_offers(request, user)
+
+    @router.post('/courier/offers/{order_id}/accept', dependencies=[Depends(same_origin)])
+    def courier_accept(request: Request, order_id: str, user: dict = Depends(courier)):
+        try:
+            with db() as conn:
+                claim_order(conn, user['id'], order_id)
+        except CourierBusy as exc:
+            return render_offers(request, user, 409, f'{exc}.')
+        except CourierOffline:
+            return render_offers(request, user, 409, 'You are offline. Go online to take an order.')
+        except ClaimUnavailable:
+            return render_offers(request, user, 409, 'That order was already taken by another courier.')
+        except PermissionError:
+            raise WebError(403, 'Your courier account is suspended, so you cannot take orders right now.')
+        return go(f'/app/courier/orders/{order_id}')
+
+    def render_delivery(request, user, order_id, status=200, error=None):
+        try:
+            with db() as conn:
+                order = order_flow.get_order(conn, user['id'], order_id)
+        except order_flow.OrderNotFound:
+            raise WebError(404, 'We could not find that delivery.')
+        order['short'] = order['id'][:8]
+        order['earn_rwf'] = order['courier_pay_rwf'] + order['tip_rwf']
+        return page(request, 'courier_order.html', status, order=order, error=error, ctab='offers')
+
+    @router.get('/courier/orders/{order_id}')
+    def courier_order_page(request: Request, order_id: str, user: dict = Depends(courier)):
+        return render_delivery(request, user, order_id)
+
+    def courier_move(action, target):
+        @router.post(f'/courier/orders/{{order_id}}/{action}', dependencies=[Depends(same_origin)])
+        def move(request: Request, order_id: str, user: dict = Depends(courier)):
+            try:
+                with db() as conn:
+                    order_flow.move_order(conn, user['id'], order_id, target)
+            except order_flow.OrderNotFound:
+                raise WebError(404, 'We could not find that delivery.')
+            except (InvalidTransition, RoleNotAllowed):
+                return render_delivery(request, user, order_id, 409, 'That step is not available right now.')
+            return go(f'/app/courier/orders/{order_id}')
+
+    courier_move('picked-up', 'picked_up')
+    courier_move('delivered', 'delivered')
+
+    @router.get('/courier/earnings')
+    def courier_earnings_page(request: Request, user: dict = Depends(courier)):
+        offset = web_cfg.utc_offset_minutes
+        with db() as conn:
+            report = earnings.courier_earnings(conn, user['id'], now(), offset)
+        for row in report['deliveries']:
+            row['short'] = row['id'][:8]
+            row['when'] = (row['delivered_at'] + timedelta(minutes=offset)).strftime('%d %b, %H:%M')
+        return page(request, 'courier_earnings.html', report=report, ctab='earnings')
+
+    @router.get('/courier/profile')
+    def courier_profile_page(request: Request, user: dict = Depends(courier)):
+        with db() as conn:
+            application = kyc.get_application(conn, user['id'])
+        return page(request, 'courier_profile.html', user=user, application=application,
+                    vehicle=VEHICLE_LABEL.get(application['vehicle'], application['vehicle']), ctab='profile')
+
+    # --- admin: live operations (board A02) ------------------------------------------------------------
+    @router.get('/admin/operations')
+    def admin_operations(request: Request, user: dict = Depends(admin)):
+        with db() as conn:
+            report = stats.admin_stats(conn, user['id'], now(), operations_cfg, payments_cfg)
+        report['scanner'] = {'state': scanning.status(app.state.scanner)}
+        return page(request, 'admin_operations.html', report=report, labels=BOARD_STATUS_LABEL,
+                    alerts=ALERT_LABEL, atab='operations')
+
+    # --- admin: the sign-in trail ----------------------------------------------------------------------
+    @router.get('/admin/sign-ins')
+    def admin_sign_ins(request: Request, phone: str = '', event: str = '', before_id: str = '', ip: str = '',
+                       user: dict = Depends(admin)):
+        shown = {'phone': phone.strip(), 'event': event, 'ip': ip.strip()}
+        try:
+            cursor = int(before_id) if before_id.strip() else None
+            with db() as conn:
+                result = auth_trail.list_auth_events(conn, user['id'], shown['phone'] or None, event or None, cursor, 50,
+                                                  shown['ip'] or None)
+        except ValueError as exc:
+            return page(request, 'admin_sign_ins.html', 400, events=[], older=None, error=str(exc), form=shown,
+                        event_labels=AUTH_EVENT_LABEL, atab='sign_ins', kept_days=app.state.retention.auth_events_days)
+        for row in result['events']:
+            row['when'] = local_time(row['created_at'])
+            row['label'] = AUTH_EVENT_LABEL[row['event']]
+        older = None
+        if result['next_before_id'] is not None:
+            older = '/app/admin/sign-ins?' + urlencode({k: v for k, v in
+                                                        {**shown, 'before_id': result['next_before_id']}.items() if v})
+        return page(request, 'admin_sign_ins.html', events=result['events'], older=older, error=None, form=shown,
+                    event_labels=AUTH_EVENT_LABEL, atab='sign_ins', kept_days=app.state.retention.auth_events_days)
+
+    # --- admin: courier verification (board A01) ---------------------------------------------------
+    def local_date(moment):
+        return (moment + timedelta(minutes=web_cfg.utc_offset_minutes)).strftime('%d %b %Y')
+
+    def local_time(moment):
+        return (moment + timedelta(minutes=web_cfg.utc_offset_minutes)).strftime('%d %b %Y %H:%M')
+
+    def applications(user, status=None):
+        with db() as conn:
+            rows = kyc.list_applications(conn, user['id'], status)
+        for row in rows:
+            row['vehicle_label'] = VEHICLE_LABEL.get(row['vehicle'], row['vehicle'])
+            row['submitted'] = local_date(row['submitted_at'])
+            row['docs'] = [(DOCUMENT_LABEL[k], k, row['documents'][k]) for k in ('id', 'selfie', 'licence')
+                           if k in row['documents']]
+            row['has_typed_refs'] = any(not ref.startswith(documents.REF_PREFIX) for _, _, ref in row['docs'])
+        return rows
+
+    def render_queue(request, user, status, code=200, error=None):
+        return page(request, 'admin_couriers.html', code, rows=applications(user, status), current=status,
+                    tabs=KYC_TABS, error=error, atab='couriers')
+
+    @router.get('/admin/couriers')
+    def admin_queue(request: Request, status: str = 'pending', user: dict = Depends(admin)):
+        if status not in KYC_TABS:
+            return render_queue(request, user, 'pending', 400, 'That is not a status we know.')
+        return render_queue(request, user, status)
+
+    def find_applicant(user, courier_id):
+        match = [r for r in applications(user) if r['user_id'] == courier_id]
+        if not match:
+            raise WebError(404, 'We could not find that applicant.')
+        return match[0]
+
+    def render_applicant(request, user, courier_id, code=200, error=None):
+        return page(request, 'admin_courier.html', code, c=find_applicant(user, courier_id), error=error,
+                    atab='couriers')
+
+    @router.get('/admin/couriers/{courier_id}')
+    def admin_applicant(request: Request, courier_id: str, user: dict = Depends(admin)):
+        return render_applicant(request, user, courier_id)
+
+    @router.get('/admin/couriers/{courier_id}/documents/{kind}')
+    def admin_document(courier_id: str, kind: str, user: dict = Depends(admin)):
+        try:
+            with db() as conn:
+                found = documents.read_application_document(conn, user['id'], courier_id, kind)
+        except documents.UploadError:
+            found = None
+        if found is None:
+            raise WebError(404, 'We could not find that photo.')
+        return Response(found['data'], media_type=found['content_type'], headers=documents.SAFE_HEADERS)
+
+    def admin_decision(action, function):
+        @router.post(f'/admin/couriers/{{courier_id}}/{action}', dependencies=[Depends(same_origin)])
+        def decide(request: Request, courier_id: str, reason: str = Form(''), user: dict = Depends(admin)):
+            find_applicant(user, courier_id)  # 404 for someone who never applied
+            try:
+                with db() as conn:
+                    function(conn, user['id'], courier_id, reason, now())
+            except kyc.KycStateError as exc:
+                return render_applicant(request, user, courier_id, 409, str(exc))
+            except ValueError as exc:
+                return render_applicant(request, user, courier_id, 400, str(exc))
+            return go('/app/admin/couriers')
+
+    for action, function in (('approve', kyc.approve_courier), ('reject', kyc.reject_courier),
+                             ('suspend', kyc.suspend_courier), ('reinstate', kyc.reinstate_courier)):
+        admin_decision(action, function)
+
+    app.mount('/app/static', RevalidatedStaticFiles(directory=str(HERE / 'static')), name='web-static')

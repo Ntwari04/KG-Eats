@@ -18,7 +18,7 @@ Anyone who passes KYC can deliver, including motorbike riders who keep doing the
 - A courier claim is one atomic conditional update. Exactly one courier wins.
 - Payments go through PaymentProvider. Use the simulated provider until told otherwise.
 - The lab's role `driver` becomes `courier`. Rename it in schema, service and tests together.
-- Design: black and white with dark green #0A4D2E on buttons and icons; errors #9A3B1F only; Bricolage Grotesque for headings, Inter for text; every button at least 44 px tall; hover, focus and disabled states as in the style guide.
+- Design (the food-delivery UI-kit palette, which replaced the old dark green): white, ink #171717 for buttons, chips and links, orange #F4511E as the accent on icons, prices, the current tab and the focus ring, never as small text (about 3.6:1 on white); errors #9A3B1F only; Bricolage Grotesque for headings, Inter for text; every button at least 44 px tall; hover, focus and disabled states as in the style guide.
 
 ## Commands
 - Run the tests: `python -m unittest discover -s backend_lab -v` (Python 3.10+). All 16 must pass before and after every change.

@@ -1,0 +1,481 @@
+"""The HTTP API (FastAPI).
+
+Every route is either listed as public or carries exactly one role guard,
+created with roles(...). The guard reads the Authorization: Bearer token, looks
+the user up in the database (the role is never taken from the token) and
+answers 401 for a missing, bad or expired token and 403 for the wrong role.
+The guard runs before the request body is checked, so a wrong-role caller
+learns nothing about the endpoint's input.
+
+Each request runs its work in one database transaction. An exception rolls it
+back and is turned into an HTTP error by the handlers at the bottom. A failed
+sign-in is *returned*, not raised, so the wrong-code counter is committed.
+
+Prices and distances are never read from a request: bodies are strict (an extra
+field such as a price is refused) and this module only shows server numbers. The
+server works the delivery distance out from the restaurant's location and the
+customer's pin (app/delivery.py).
+"""
+import time
+from datetime import datetime, timezone
+from typing import Literal
+
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt
+
+from app import scanner as scanning
+from app import audit, client_ip, delivery, documents, earnings, kyc, menu, order_flow, quoting, restaurants
+from app.auth import AuthError, PhoneLocked, RateLimited
+from app.claims import ClaimUnavailable, claim_order
+from app.orders import InvalidTransition
+from app.placement import BelowMinimumOrder, ItemUnavailable
+from app.payments import service as payments
+from app.payments.provider import ProviderError, SimulatedProvider
+from app.pricing import load_pricing_config
+from app import auth_trail, availability, retention, stats
+from app.reconciliation import reconciliation_report
+from app.web import config as web_config
+from app.web import routes as web_routes
+
+ALL_ROLES = ('customer', 'restaurant', 'courier', 'admin')
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+
+class PhoneBody(Strict):
+    phone: str
+
+
+class VerifyBody(Strict):
+    phone: str
+    code: str
+
+
+class KycBody(Strict):
+    full_name: str
+    vehicle: str
+    payout_phone: str
+    documents: dict[str, str]
+
+
+class ReasonBody(Strict):
+    reason: str | None = None
+
+
+class OnlineBody(Strict):
+    online: StrictBool
+
+
+class PayBody(Strict):
+    payer_phone: str
+
+
+class LocationBody(Strict):
+    lat: float
+    lng: float
+
+
+class MenuEditBody(Strict):
+    price_rwf: StrictInt | None = None
+    available: StrictBool | None = None
+
+
+class CartItem(Strict):
+    item_id: str
+    quantity: int
+
+
+class QuoteBody(Strict):
+    restaurant_id: str
+    items: list[CartItem]
+    lat: float
+    lng: float
+    tip_rwf: int = 0
+
+
+class OrderBody(QuoteBody):
+    address: str
+    payer_phone: str
+
+
+class OutcomeBody(Strict):
+    outcome: Literal['success', 'failure', 'timeout']
+
+
+_OUTCOMES = {'success': 'succeeded', 'failure': 'failed', 'timeout': 'timed_out'}
+
+
+def _bearer(request):
+    header = request.headers.get('Authorization', '')
+    scheme, _, token = header.partition(' ')
+    if scheme.lower() != 'bearer' or not token.strip():
+        raise HTTPException(401, 'Sign in required', headers={'WWW-Authenticate': 'Bearer'})
+    return token.strip()
+
+
+def roles(*allowed):
+    """A dependency that signs the caller in and checks their role."""
+    allowed = frozenset(allowed)
+
+    def guard(request: Request) -> dict:
+        token = _bearer(request)
+        state = request.app.state
+        try:
+            with state.engine.begin() as conn:
+                user = state.auth.authenticate(conn, token, state.clock())
+        except AuthError:
+            raise HTTPException(401, 'Sign in required', headers={'WWW-Authenticate': 'Bearer'})
+        if user['role'] not in allowed:
+            raise HTTPException(403, 'Not allowed for your role')
+        return user
+
+    guard.allowed_roles = allowed
+    return guard
+
+
+def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simulated_payments=False,
+               delivery_cfg=None, pricing_cfg=None, menu_cfg=None, web_cfg=None, docs_enabled=False,
+               documents_cfg=None, operations_cfg=None, retention_cfg=None, forwarded_hops=0,
+               scanner=None):
+    """simulated_payments=True adds the test-only route that forces a payment outcome.
+    Leave it off anywhere real customers could reach.
+
+    docs_enabled=True serves /docs, /redoc and /openapi.json, which list every route. Off by default."""
+    app = FastAPI(title='Kigali Eats API', docs_url='/docs' if docs_enabled else None,
+                  redoc_url='/redoc' if docs_enabled else None, openapi_url='/openapi.json' if docs_enabled else None)
+    app.state.engine = engine
+    audit.install(engine)  # event log lines are written when their transaction commits
+    app.state.auth = auth
+    app.state.clock = clock or (lambda: datetime.now(timezone.utc))
+    provider = provider or SimulatedProvider()
+    payments_cfg = payments_cfg or payments.load_payments_config()
+    delivery_cfg = delivery_cfg or delivery.load_delivery_config()
+    pricing_cfg = pricing_cfg or load_pricing_config()
+    menu_cfg = menu_cfg or menu.load_menu_config()
+    web_cfg = web_cfg or web_config.load_web_config()
+    operations_cfg = operations_cfg or stats.load_operations_config()
+    app.state.retention = retention_cfg or retention.load_retention_config()
+    app.state.scanner = scanner  # a virus scanner for photos (app/scanner.py), or None for no scanning
+
+    def now():
+        return app.state.clock()
+
+    def db():
+        return engine.begin()
+
+    documents_cfg = documents_cfg or documents.load_documents_config()
+    body_limit = documents_cfg.max_bytes + 64 * 1024  # a photo plus the form around it; nothing else is this big
+
+    @app.middleware('http')
+    async def limit_body(request: Request, call_next):
+        """Refuse an oversized request from its Content-Length header, before any of it is read."""
+        length = request.headers.get('content-length', '')
+        if length.isascii() and length.isdigit() and int(length) > body_limit:
+            if request.url.path.startswith('/app/') and hasattr(app.state, 'error_page'):
+                return app.state.error_page(request, 413, 'That is too large to send. Photos can be at most '
+                                            f'{documents.size_label(documents_cfg.max_bytes)} each: choose smaller ones.')
+            return JSONResponse(status_code=413, content={'detail': 'That request is too large'})
+        return await call_next(request)
+
+    @app.middleware('http')
+    async def log_requests(request: Request, call_next):
+        """One log line per request: method, route pattern, status and time. Nothing the visitor sent."""
+        rid, started = audit.request_id(request.headers.get('x-request-id')), time.perf_counter()
+        seen = client_ip.current.set(client_ip.from_request(request.client.host if request.client else None,
+                                                             request.headers.get('x-forwarded-for'), forwarded_hops))
+
+        def route():
+            matched = request.scope.get('route')
+            return getattr(matched, 'path', None) or 'unmatched'
+
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            audit.log_request(request.method, route(), 500, int((time.perf_counter() - started) * 1000), rid,
+                              type(exc).__name__)
+            raise
+        finally:
+            client_ip.current.reset(seen)
+        audit.log_request(request.method, route(), response.status_code,
+                          int((time.perf_counter() - started) * 1000), rid)
+        response.headers['X-Request-ID'] = rid
+        return response
+
+    # --- public ----------------------------------------------------------------
+    @app.get('/health')
+    def health():
+        return {'status': 'ok'}
+
+    @app.post('/auth/request-code', status_code=202)
+    def request_code(body: PhoneBody):
+        with db() as conn:
+            auth.request_code(conn, body.phone, now())
+        return {'status': 'sent'}
+
+    @app.post('/auth/verify')
+    def verify(body: VerifyBody):
+        with db() as conn:
+            result = auth.verify_code(conn, body.phone, body.code, now())
+            role = None
+            if result.ok:
+                role = conn.execute(order_flow.text('SELECT role FROM users WHERE id = :i'),
+                                    {'i': result.user_id}).scalar()
+        if not result.ok:  # returned, not raised: the wrong-code counter must be committed
+            status = 429 if result.reason == 'locked' else 401
+            detail = 'Too many wrong codes. Try again later.' if status == 429 else 'Invalid or expired code'
+            return JSONResponse(status_code=status, content={'detail': detail})
+        return {'token': result.token, 'user_id': result.user_id, 'role': role}
+
+    # --- any signed-in user ---------------------------------------------------------
+    @app.post('/auth/sign-out')
+    def sign_out(request: Request, user: dict = Depends(roles(*ALL_ROLES))):
+        """End this session. The token stops working on every device that holds a copy."""
+        with db() as conn:
+            app.state.auth.revoke_token(conn, _bearer(request), now())
+        return {'signed_out': True}
+
+    @app.post('/auth/sign-out-everywhere')
+    def sign_out_everywhere(user: dict = Depends(roles(*ALL_ROLES))):
+        """End every session of this person, on every device, this one included."""
+        with db() as conn:
+            app.state.auth.sign_out_everywhere(conn, user['id'], now())
+        return {'signed_out_everywhere': True}
+
+    @app.get('/me')
+    def me(user: dict = Depends(roles(*ALL_ROLES))):
+        return user
+
+    @app.get('/orders/{order_id}')
+    def read_order(order_id: str, user: dict = Depends(roles(*ALL_ROLES))):
+        with db() as conn:
+            return order_flow.get_order(conn, user['id'], order_id)
+
+    # --- customer ----------------------------------------------------------------------
+    @app.get('/restaurants')
+    def nearby_restaurants(lat: float, lng: float, user: dict = Depends(roles('customer'))):
+        with db() as conn:
+            return quoting.list_nearby(conn, lat, lng, pricing_cfg, delivery_cfg)
+
+    @app.get('/restaurants/{restaurant_id}/menu')
+    def restaurant_menu(restaurant_id: str, user: dict = Depends(roles('customer'))):
+        with db() as conn:
+            return quoting.menu(conn, restaurant_id)
+
+    def cart(body):
+        return [{'item_id': i.item_id, 'quantity': i.quantity} for i in body.items]
+
+    @app.post('/quotes')
+    def make_quote(body: QuoteBody, user: dict = Depends(roles('customer'))):
+        with db() as conn:
+            return quoting.quote(conn, body.restaurant_id, cart(body), body.lat, body.lng, body.tip_rwf,
+                                 pricing_cfg, delivery_cfg)
+
+    @app.post('/orders')
+    def create_order(body: OrderBody, response: Response, user: dict = Depends(roles('customer')),
+                     idempotency_key: str | None = Header(default=None)):
+        if idempotency_key is None:
+            raise ValueError('Idempotency-Key header is required')
+        with db() as conn:
+            distance = quoting.restaurant_distance_m(conn, body.restaurant_id, body.lat, body.lng, delivery_cfg)
+            result = payments.place_and_pay(
+                conn, provider, user['id'], body.restaurant_id, cart(body), body.address, distance,
+                body.tip_rwf, idempotency_key, pricing_cfg, body.payer_phone, now(),
+                dropoff=(body.lat, body.lng), min_order_rwf=delivery_cfg.min_order_rwf,
+                max_tip_rwf=delivery_cfg.max_tip_rwf)
+            payment = result['payment']
+            view = order_flow.get_order(conn, user['id'], result['order']['id'])
+        response.status_code = 201 if payment['created'] else 200
+        return {'order': view, 'payment': payment}
+
+    @app.get('/orders')
+    def my_orders(user: dict = Depends(roles('customer'))):
+        with db() as conn:
+            return order_flow.list_customer_orders(conn, user['id'])
+
+    @app.post('/orders/{order_id}/cancel')
+    def cancel_order(order_id: str, user: dict = Depends(roles('customer'))):
+        with db() as conn:
+            return order_flow.move_order(conn, user['id'], order_id, 'cancelled')
+
+    @app.post('/orders/{order_id}/pay')
+    def pay_order(order_id: str, body: PayBody, user: dict = Depends(roles('customer'))):
+        with db() as conn:
+            return payments.start_payment(conn, provider, user['id'], order_id, body.payer_phone, now())
+
+    # --- restaurant --------------------------------------------------------------------
+    @app.get('/restaurant/orders')
+    def restaurant_orders(status: str | None = None, user: dict = Depends(roles('restaurant'))):
+        with db() as conn:
+            return order_flow.list_restaurant_orders(conn, user['id'], status)
+
+    def restaurant_move(path, target):
+        @app.post(f'/restaurant/orders/{{order_id}}/{path}', name=f'restaurant_{path}')
+        def move(order_id: str, user: dict = Depends(roles('restaurant'))):
+            with db() as conn:
+                return order_flow.move_order(conn, user['id'], order_id, target)
+
+    for path, target in (('accept', 'accepted'), ('reject', 'cancelled'),
+                         ('preparing', 'preparing'), ('ready', 'ready')):
+        restaurant_move(path, target)
+
+    @app.patch('/restaurants/{restaurant_id}/location')
+    def set_restaurant_location(restaurant_id: str, body: LocationBody,
+                                user: dict = Depends(roles('restaurant'))):
+        with db() as conn:
+            return restaurants.set_location(conn, user['id'], restaurant_id, body.lat, body.lng)
+
+    @app.get('/restaurant/earnings')
+    def restaurant_earnings(user: dict = Depends(roles('restaurant'))):
+        with db() as conn:
+            return earnings.restaurant_earnings(conn, user['id'])
+
+    @app.get('/restaurant/menu')
+    def owner_menu(user: dict = Depends(roles('restaurant'))):
+        with db() as conn:
+            return menu.list_owner_menu(conn, user['id'])
+
+    @app.patch('/restaurant/menu/{item_id}')
+    def edit_menu_item(item_id: str, body: MenuEditBody, user: dict = Depends(roles('restaurant'))):
+        with db() as conn:
+            return menu.update_item(conn, user['id'], item_id, menu_cfg, body.price_rwf, body.available)
+
+    # --- courier -----------------------------------------------------------------------
+    @app.get('/courier/kyc')
+    def read_kyc(user: dict = Depends(roles('customer', 'courier'))):
+        with db() as conn:
+            application = kyc.get_application(conn, user['id'])
+        if application is None:
+            raise HTTPException(404, 'No application yet')
+        return application
+
+    @app.post('/courier/kyc', status_code=201)
+    def submit_kyc(body: KycBody, user: dict = Depends(roles('customer'))):
+        with db() as conn:
+            return kyc.submit_application(conn, user['id'], body.full_name, body.vehicle,
+                                          body.payout_phone, body.documents, now(), require_uploads=True)
+
+    @app.post('/courier/documents/{kind}', status_code=201)
+    async def upload_document(kind: str, file: UploadFile = File(...), user: dict = Depends(roles('customer'))):
+        data = await file.read(documents_cfg.max_bytes + 1)  # one byte over is enough to know it is too big
+        with db() as conn:
+            return documents.store_upload(conn, documents_cfg, user['id'], kind, data, now(), scanner=app.state.scanner)
+
+    @app.patch('/courier/online')
+    def courier_online(body: OnlineBody, user: dict = Depends(roles('courier'))):
+        with db() as conn:
+            return availability.set_online(conn, user['id'], body.online, now())
+
+    @app.get('/courier/offers')
+    def offers(user: dict = Depends(roles('courier'))):
+        with db() as conn:
+            return kyc.list_offers(conn, user['id'])
+
+    @app.get('/courier/earnings')
+    def courier_earnings(user: dict = Depends(roles('courier'))):
+        with db() as conn:
+            return earnings.courier_earnings(conn, user['id'], now(), web_cfg.utc_offset_minutes)
+
+    @app.post('/courier/offers/{order_id}/accept')
+    def accept_offer(order_id: str, user: dict = Depends(roles('courier'))):
+        with db() as conn:
+            claim_order(conn, user['id'], order_id)
+            return order_flow.get_order(conn, user['id'], order_id)
+
+    def courier_move(path, target):
+        @app.post(f'/courier/orders/{{order_id}}/{path}', name=f'courier_{target}')
+        def move(order_id: str, user: dict = Depends(roles('courier'))):
+            with db() as conn:
+                return order_flow.move_order(conn, user['id'], order_id, target)
+
+    courier_move('picked-up', 'picked_up')
+    courier_move('delivered', 'delivered')
+
+    # --- admin -------------------------------------------------------------------------
+    @app.get('/admin/couriers')
+    def courier_queue(status: str | None = None, user: dict = Depends(roles('admin'))):
+        with db() as conn:
+            return kyc.list_applications(conn, user['id'], status)
+
+    def admin_decision(path, function):
+        @app.post(f'/admin/couriers/{{courier_id}}/{path}', name=f'admin_{path}')
+        def decide(courier_id: str, body: ReasonBody | None = None, user: dict = Depends(roles('admin'))):
+            with db() as conn:
+                return function(conn, user['id'], courier_id, body.reason if body else None, now())
+
+    @app.get('/admin/couriers/{courier_id}/documents/{kind}')
+    def applicant_document(courier_id: str, kind: str, user: dict = Depends(roles('admin'))):
+        with db() as conn:
+            found = documents.read_application_document(conn, user['id'], courier_id, kind)
+        if found is None:
+            raise HTTPException(404, 'No such document')
+        return Response(found['data'], media_type=found['content_type'], headers=documents.SAFE_HEADERS)
+
+    for path, function in (('approve', kyc.approve_courier), ('reject', kyc.reject_courier),
+                           ('suspend', kyc.suspend_courier), ('reinstate', kyc.reinstate_courier)):
+        admin_decision(path, function)
+
+    @app.get('/admin/reconciliation')
+    def reconciliation(since: datetime | None = None, user: dict = Depends(roles('admin'))):
+        with db() as conn:
+            return reconciliation_report(conn, now(), payments_cfg, since)
+
+    @app.get('/admin/auth-events')
+    def auth_events(phone: str | None = None, event: str | None = None, before_id: int | None = None,
+                    ip: str | None = None,
+                    limit: int = Query(100, ge=1, le=auth_trail.MAX_LIMIT), user: dict = Depends(roles('admin'))):
+        """The sign-in trail, newest first. Admin only: it holds phone numbers."""
+        with db() as conn:
+            return auth_trail.list_auth_events(conn, user['id'], phone, event, before_id, limit, ip)
+
+    @app.get('/admin/stats')
+    def admin_stats(user: dict = Depends(roles('admin'))):
+        with db() as conn:
+            report = stats.admin_stats(conn, user['id'], now(), operations_cfg, payments_cfg)
+        report['scanner'] = {'state': scanning.status(app.state.scanner)}  # after the connection is released
+        return report
+
+    # --- test-only ---------------------------------------------------------------------
+    if simulated_payments:
+        @app.post('/payments/simulated/{payment_id}/outcome')
+        def force_outcome(payment_id: str, body: OutcomeBody, user: dict = Depends(roles('admin'))):
+            with db() as conn:
+                return payments.apply_outcome(conn, payment_id, _OUTCOMES[body.outcome], now())
+
+    # --- customer web screens (under /app) ---------------------------------------------
+    web_routes.mount(app, provider=provider, pricing_cfg=pricing_cfg, delivery_cfg=delivery_cfg,
+                     web_cfg=web_cfg, menu_cfg=menu_cfg,
+                     simulated_payments=simulated_payments, documents_cfg=documents_cfg,
+                     operations_cfg=operations_cfg, payments_cfg=payments_cfg)
+
+    # --- errors -> HTTP ----------------------------------------------------------------
+    def problem(status):
+        def handler(request, exc):
+            return JSONResponse(status_code=status, content={'detail': str(exc) or 'Request refused'})
+        return handler
+
+    app.add_exception_handler(ValueError, problem(400))
+    app.add_exception_handler(documents.UploadTooLarge, problem(413))
+    app.add_exception_handler(documents.UnsupportedType, problem(415))
+    app.add_exception_handler(documents.VirusFound, problem(422))
+    app.add_exception_handler(documents.ScanFailed, problem(503))
+    app.add_exception_handler(ItemUnavailable, problem(409))
+    app.add_exception_handler(BelowMinimumOrder, problem(422))
+    app.add_exception_handler(delivery.OutOfDeliveryRange, problem(422))
+    app.add_exception_handler(quoting.RestaurantNotFound, problem(404))
+    app.add_exception_handler(restaurants.RestaurantNotYours, problem(404))
+    app.add_exception_handler(menu.MenuItemNotFound, problem(404))
+    app.add_exception_handler(InvalidTransition, problem(409))
+    app.add_exception_handler(kyc.KycStateError, problem(409))
+    app.add_exception_handler(kyc.ApplicationNotFound, problem(404))
+    app.add_exception_handler(payments.PaymentStateError, problem(409))
+    app.add_exception_handler(ProviderError, problem(502))
+    app.add_exception_handler(ClaimUnavailable, problem(409))
+    app.add_exception_handler(PermissionError, problem(403))
+    app.add_exception_handler(order_flow.OrderNotFound, problem(404))
+    app.add_exception_handler(RateLimited, problem(429))
+    app.add_exception_handler(PhoneLocked, problem(429))
+    app.add_exception_handler(AuthError, problem(401))
+    return app

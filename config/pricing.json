@@ -1,0 +1,6 @@
+{
+  "delivery_base_rwf": 500,
+  "delivery_per_km_rwf": 300,
+  "courier_base_rwf": 400,
+  "courier_per_km_rwf": 250
+}

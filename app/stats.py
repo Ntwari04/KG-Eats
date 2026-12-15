@@ -1,0 +1,131 @@
+"""Admin stats and the live operations board (board A02, GET /admin/stats).
+
+Totals: orders delivered, food sales and platform earnings, from delivered and paid orders
+only, as whole RWF. Platform earnings are what each order's price snapshot says the platform
+keeps (commission plus the delivery margin); a tip is never platform money. They are the same
+figures the reconciliation report totals, so the two always agree.
+
+Now: orders in progress, orders waiting for a courier, payments to reconcile (the problems in the
+reconciliation report, not the normal in-flight orders). Couriers online is the couriers who
+have switched themselves online (the database only lets an approved courier be online).
+
+The payment sweep: whether it is running, from its heartbeat (app/heartbeat.py); the board warns when it never ran,
+has gone quiet or is failing, because an unpaid payment stays pending until it runs.
+
+Live orders: unfinished paid orders first, then the latest finished ones, with who has them and
+an alert for an order that has waited too long. Nothing about the customer is included.
+
+Alert thresholds come from config/operations.json (or KE_OPERATIONS_CONFIG). They answer the
+early-warning signals in the risk analysis (R1: no courier within a few minutes; R9: late
+orders; R12: restaurants slow to respond). The risk analysis calls its thresholds proposals, so
+the numbers shipped are placeholders for the team to agree.
+"""
+import json
+import os
+from dataclasses import dataclass, fields
+from pathlib import Path
+
+from app import heartbeat
+from app.auth import text
+from app.reconciliation import reconciliation_report
+
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / 'config' / 'operations.json'
+ENV_CONFIG_PATH = 'KE_OPERATIONS_CONFIG'
+FINAL_STATUSES = ('delivered', 'cancelled')
+_PROBLEM_LISTS = ('delivered_not_paid', 'cancelled_needing_refund', 'refund_due_payments',
+                  'stuck_pending_payments', 'mismatches', 'conflicts')
+
+
+def _whole(value, name, low, high):
+    if type(value) is not int or not low <= value <= high:
+        raise ValueError(f'{name} must be a whole number from {low} to {high}, got {value!r}')
+    return value
+
+
+@dataclass(frozen=True)
+class OperationsConfig:
+    no_courier_minutes: int       # ready and unclaimed for this long
+    restaurant_slow_minutes: int  # paid but not accepted for this long
+    late_order_minutes: int       # placed this long ago and still not delivered
+    live_orders_limit: int        # rows on the live board
+    sweep_stale_minutes: int      # the payment sweep is called quiet when its last round is this old
+
+    def __post_init__(self):
+        week = 7 * 24 * 60
+        _whole(self.no_courier_minutes, 'no_courier_minutes', 1, week)
+        _whole(self.restaurant_slow_minutes, 'restaurant_slow_minutes', 1, week)
+        _whole(self.late_order_minutes, 'late_order_minutes', 1, week)
+        _whole(self.live_orders_limit, 'live_orders_limit', 1, 500)
+        _whole(self.sweep_stale_minutes, 'sweep_stale_minutes', 1, week)
+        if self.late_order_minutes < self.restaurant_slow_minutes:
+            raise ValueError('late_order_minutes must not be shorter than restaurant_slow_minutes')
+
+
+def load_operations_config(path=None):
+    path = Path(path or os.environ.get(ENV_CONFIG_PATH) or DEFAULT_CONFIG_PATH)
+    data = json.loads(path.read_text(encoding='utf-8'))
+    expected = {f.name for f in fields(OperationsConfig)}
+    if not isinstance(data, dict) or set(data) != expected:
+        raise ValueError(f'{path}: keys must be exactly {sorted(expected)}')
+    return OperationsConfig(**data)
+
+
+def alert_for(status, minutes_in_status, minutes_since_placed, cfg, has_courier=False):
+    """The alert for one unfinished order, or None. The more specific alert wins over "late"."""
+    if status in FINAL_STATUSES:
+        return None
+    if status == 'ready' and not has_courier and minutes_in_status >= cfg.no_courier_minutes:
+        return 'no_courier'
+    if status == 'placed' and minutes_in_status >= cfg.restaurant_slow_minutes:
+        return 'restaurant_slow'
+    if minutes_since_placed >= cfg.late_order_minutes:
+        return 'late'
+    return None
+
+
+# When an order entered its current step. A job a courier let go (or an admin released) starts waiting again then.
+_ENTERED = ("COALESCE((SELECT max(e.created_at) FROM order_events e WHERE e.order_id = o.id AND "
+            "(e.event = o.status OR (o.status = 'ready' AND e.event = 'courier_released'))), o.created_at)")
+_LIVE = (f"SELECT o.id AS order_id, r.name AS restaurant_name, c.full_name AS courier_name, o.status, "
+         f"o.courier_id, o.created_at, {_ENTERED} AS entered FROM orders o JOIN restaurants r ON r.id = o.restaurant_id "
+         "LEFT JOIN couriers c ON c.user_id = o.courier_id WHERE o.payment_status = 'paid' AND ")
+
+
+def _minutes(delta):
+    return max(0, int(delta.total_seconds() // 60))
+
+
+def admin_stats(conn, admin_id, now, cfg, payments_cfg):
+    if conn.execute(text('SELECT role FROM users WHERE id = :i'), {'i': admin_id}).scalar() != 'admin':
+        raise PermissionError('Admin only')
+    totals = conn.execute(text(
+        'SELECT COUNT(*) AS orders, COALESCE(SUM(subtotal_rwf), 0) AS food, COALESCE(SUM(platform_take_rwf), 0) AS take '
+        "FROM orders WHERE status = 'delivered' AND payment_status = 'paid'")).mappings().one()
+    counts = conn.execute(text(
+        "SELECT COUNT(*) FILTER (WHERE status NOT IN ('delivered','cancelled')) AS in_progress, "
+        "COUNT(*) FILTER (WHERE status = 'ready' AND courier_id IS NULL) AS waiting "
+        "FROM orders WHERE payment_status = 'paid'")).mappings().one()
+    online = conn.execute(text('SELECT COUNT(*) FROM couriers WHERE online')).scalar()
+    report = reconciliation_report(conn, now, payments_cfg)
+    unfinished = conn.execute(text(_LIVE + "o.status NOT IN ('delivered','cancelled') ORDER BY entered DESC, o.id "
+                                           'LIMIT :n'), {'n': cfg.live_orders_limit}).mappings().all()
+    finished = []
+    if len(unfinished) < cfg.live_orders_limit:
+        finished = conn.execute(text(_LIVE + "o.status IN ('delivered','cancelled') ORDER BY entered DESC, o.id "
+                                             'LIMIT :n'), {'n': cfg.live_orders_limit - len(unfinished)}).mappings().all()
+    live = []
+    for row in list(unfinished) + list(finished):
+        in_status, since_placed = _minutes(now - row['entered']), _minutes(now - row['created_at'])
+        live.append({'order_id': row['order_id'], 'restaurant_name': row['restaurant_name'],
+                     'courier_name': row['courier_name'], 'status': row['status'], 'minutes_in_status': in_status,
+                     'alert': alert_for(row['status'], in_status, since_placed, cfg, row['courier_id'] is not None)})
+    return {
+        'generated_at': now,
+        'delivered': {'orders': totals['orders'], 'food_sales_rwf': int(totals['food']),
+                      'platform_earnings_rwf': int(totals['take'])},
+        'now': {'orders_in_progress': counts['in_progress'], 'waiting_for_courier': counts['waiting'],
+                'payments_to_reconcile': sum(len(report[name]) for name in _PROBLEM_LISTS),
+                'couriers_online': online},
+        'live_orders': live,
+        'sweep': heartbeat.status(conn, heartbeat.PAYMENT_SWEEP, now, cfg.sweep_stale_minutes),
+    }

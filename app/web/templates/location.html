@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Where should we deliver?{% endblock %}
+{% block body %}
+<div class="pad stack">
+  <h2>Where should we deliver?</h2>
+  <p class="muted">We show restaurants that can reach this spot.{% if current %} Now: {{ current[2] }}.{% endif %}</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/app/location" id="here" class="stack">
+    <input type="hidden" name="lat" value="">
+    <input type="hidden" name="lng" value="">
+    <button class="btn" type="submit" id="locate">Use my current location</button>
+  </form>
+  <h3 style="padding-top:12px">Or choose an area</h3>
+  <form method="post" action="/app/location" class="stack">
+    {% for area in areas %}
+    <button class="btn btn-secondary" type="submit" name="area" value="{{ loop.index0 }}">{{ area.name }}</button>
+    {% endfor %}
+  </form>
+</div>
+<script>
+document.getElementById('locate').addEventListener('click', function (event) {
+  var form = document.getElementById('here');
+  if (!navigator.geolocation) { return; }
+  event.preventDefault();
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    form.lat.value = pos.coords.latitude;
+    form.lng.value = pos.coords.longitude;
+    form.submit();
+  }, function () { form.submit(); });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Order {{ short }}{% endblock %}
+{% block refresh %}{% if refresh %}<meta http-equiv="refresh" content="10">{% endif %}{% endblock %}
+{% block body %}
+<div class="bar"><a class="link" href="/app/orders">Back</a><h3>Order #{{ short }} · {{ order.restaurant_name }}</h3></div>
+<div class="pad stack">
+  <div class="card status-card">
+    <span class="caption">Order status</span>
+    {% if order.status == 'cancelled' %}
+    <h2>Cancelled</h2>
+    <p class="muted">
+      {% if order.payment_status == 'refund_pending' %}Your payment will be refunded.
+      {% elif order.payment_status == 'refunded' %}Your payment has been refunded.
+      {% else %}You were not charged.{% endif %}
+    </p>
+    {% elif order.status == 'delivered' %}
+    <h2>Delivered</h2>
+    <p class="muted">Enjoy your meal.</p>
+    {% else %}
+    <h2>{{ label }}</h2>
+    {% endif %}
+  </div>
+
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+  {% if order.status != 'cancelled' %}
+  <ol class="steps">
+    {% for s in steps %}
+    <li class="step {{ s.state }}"{% if s.state == 'now' %} aria-current="step"{% endif %}><span class="label">{{ s.label }}</span><span class="state">{{ 'Done' if s.state == 'done' else ('Now' if s.state == 'now' else '') }}</span></li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+
+  <div class="card">
+    {% for item in order['items'] %}
+    <div class="row"><span>{{ item.quantity }} × {{ item.name }}</span><span>{{ item.line_rwf|rwf }}</span></div>
+    {% endfor %}
+    <div class="row"><span>Delivery</span><span>{{ order.delivery_rwf|rwf }}</span></div>
+    <div class="row"><span>Tip</span><span>{{ order.tip_rwf|rwf }}</span></div>
+    <div class="row total"><span>Total</span><span>{{ order.total_rwf|rwf }}</span></div>
+  </div>
+  <p class="caption">Delivering to {{ order.address }}</p>
+
+  {% if order.status == 'delivered' %}
+  {% if stars %}
+  <p class="card strong" role="status">You rated this order {{ stars }} star{{ '' if stars == 1 else 's' }}.</p>
+  {% else %}
+  <form class="card stack" method="post" action="/app/orders/{{ order.id }}/review">
+    <h3>Rate your order</h3>
+    <fieldset class="stars"><legend class="visually-hidden">Stars, 1 to 5</legend>
+      {% for n in (1, 2, 3, 4, 5) %}<label class="star"><input type="radio" name="stars" value="{{ n }}" required><span>{{ n }}</span></label>{% endfor %}
+    </fieldset>
+    <button class="btn btn-pill" type="submit">Send rating</button>
+  </form>
+  {% endif %}
+  {% endif %}
+
+  {% if can_cancel %}
+  <form method="post" action="/app/orders/{{ order.id }}/cancel"><button class="btn btn-destructive btn-pill" type="submit">Cancel order</button></form>
+  {% endif %}
+  <a class="btn btn-secondary btn-pill" href="/app/orders">Back to orders</a>
+</div>
+{% endblock %}

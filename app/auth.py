@@ -1,0 +1,349 @@
+"""Phone sign-in: one-time codes and signed session tokens.
+
+Flow: request_code sends a short code by SMS; verify_code checks it and, if
+right, returns a session token (creating a customer account on first sign-in).
+authenticate turns a token back into the signed-in user, reading the role from
+the database every time so role changes and suspensions take effect at once.
+
+Rules:
+- Codes are single use, expire, and are stored only as a keyed hash.
+- Too many wrong tries block the number for a while: no new code, and even the
+  right code is refused.
+- Every limit comes from config/auth.json, never from constants here.
+- Tokens are HMAC-signed with a secret (KE_AUTH_SECRET, at least 32 bytes) and
+  carry only user id, issue time and expiry.
+
+Sign-in attempts are written to auth_events (see app/audit.py record_auth_event): requests, refusals, wrong
+codes, the lock-out, sign-ins and sign-outs. The phone number is stored there, never put in a log line.
+
+IMPORTANT for callers: verify_code *returns* a failure instead of raising, so
+the wrong-try counter is committed along with the rest of the request. Never
+roll the transaction back because a sign-in failed, or the counter is lost.
+
+SMS delivery goes through a sender object with send(phone, code). Only a
+simulated sender exists; a real SMS gateway drops in later.
+"""
+import base64
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import uuid
+from dataclasses import dataclass, fields
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / 'config' / 'auth.json'
+ENV_CONFIG_PATH = 'KE_AUTH_CONFIG'
+ENV_SECRET = 'KE_AUTH_SECRET'
+MIN_SECRET_BYTES = 32
+_TOKEN_ID = re.compile(r'^[0-9a-f]{32}$')
+NEW_USER_ROLE = 'customer'
+
+# Rwandan mobile numbers: 072/073 and 078/079 followed by seven digits.
+_LOCAL_NUMBER = re.compile(r'^7[2389][0-9]{7}$')
+
+
+def text(sql):
+    # Imported lazily so phone, token and config code works without SQLAlchemy installed.
+    from sqlalchemy import text as sql_text
+    return sql_text(sql)
+
+
+class AuthError(Exception):
+    """Sign-in or session problem."""
+
+
+class PhoneLocked(AuthError):
+    """Too many wrong codes; this number is blocked for now."""
+
+
+class RateLimited(AuthError):
+    """Too many codes requested for this number."""
+
+
+@dataclass(frozen=True)
+class AuthConfig:
+    code_length: int
+    code_ttl_seconds: int
+    max_attempts: int
+    lockout_seconds: int
+    max_code_requests_per_hour: int
+    session_ttl_seconds: int
+
+    def __post_init__(self):
+        for f in fields(self):
+            value = getattr(self, f.name)
+            if type(value) is not int:
+                raise ValueError(f'{f.name} must be a whole number, got {value!r}')
+            if value < 1:
+                raise ValueError(f'{f.name} must be at least 1, got {value}')
+        if not 4 <= self.code_length <= 10:
+            raise ValueError('code_length must be between 4 and 10')
+
+
+def load_auth_config(path=None):
+    """Read limits from `path`, else $KE_AUTH_CONFIG, else config/auth.json."""
+    path = Path(path or os.environ.get(ENV_CONFIG_PATH) or DEFAULT_CONFIG_PATH)
+    data = json.loads(path.read_text(encoding='utf-8'))
+    expected = {f.name for f in fields(AuthConfig)}
+    if not isinstance(data, dict) or set(data) != expected:
+        raise ValueError(f'{path}: keys must be exactly {sorted(expected)}')
+    return AuthConfig(**data)
+
+
+def secret_from_env():
+    value = os.environ.get(ENV_SECRET)
+    if not value:
+        raise RuntimeError(f'Set {ENV_SECRET} to a random secret of at least {MIN_SECRET_BYTES} bytes')
+    return value.encode()
+
+
+def normalize_phone(raw):
+    """Return the number as +2507xxxxxxxx, or raise ValueError."""
+    if not isinstance(raw, str):
+        raise ValueError('Phone number must be text')
+    cleaned = raw.strip().replace(' ', '').replace('-', '')
+    for prefix in ('+250', '250', '0', ''):
+        if cleaned.startswith(prefix) and _LOCAL_NUMBER.match(cleaned[len(prefix):]):
+            return '+250' + cleaned[len(prefix):]
+    raise ValueError('Enter a Rwandan mobile number such as 0788 123 456')
+
+
+def generate_code(length):
+    return str(secrets.randbelow(10 ** length)).zfill(length)
+
+
+def _b64(data):
+    return base64.urlsafe_b64encode(data).rstrip(b'=').decode()
+
+
+def _unb64(text_):
+    return base64.urlsafe_b64decode(text_ + '=' * (-len(text_) % 4))
+
+
+def _aware(now):
+    if now is None:
+        return datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        raise ValueError('now must be timezone-aware')
+    return now
+
+
+class SimulatedCodeSender:
+    """Development stand-in for SMS: remembers codes instead of sending them."""
+
+    def __init__(self):
+        self.sent = []
+
+    def send(self, phone, code):
+        self.sent.append((phone, code))
+
+
+@dataclass(frozen=True)
+class VerifyResult:
+    ok: bool
+    reason: str = None      # 'invalid' or 'locked' when not ok
+    user_id: str = None
+    token: str = None
+
+
+class AuthService:
+    def __init__(self, cfg, secret, sender):
+        if not isinstance(secret, bytes) or len(secret) < MIN_SECRET_BYTES:
+            raise ValueError(f'Secret must be bytes, at least {MIN_SECRET_BYTES} long')
+        self.cfg, self._secret, self.sender = cfg, secret, sender
+
+    # --- tokens ---------------------------------------------------------------
+    def _sign(self, payload_b64):
+        return _b64(hmac.new(self._secret, payload_b64.encode(), hashlib.sha256).digest())
+
+    def create_token(self, user_id, now=None, generation=0):
+        """A session token. `generation` is the user's session generation when it is issued (see sign_out_everywhere)."""
+        now = _aware(now)
+        issued = int(now.timestamp())
+        payload = json.dumps({'sub': user_id, 'iat': issued, 'jti': uuid.uuid4().hex, 'gen': generation,
+                              'exp': issued + self.cfg.session_ttl_seconds},
+                             sort_keys=True, separators=(',', ':'))
+        body = _b64(payload.encode())
+        return f'{body}.{self._sign(body)}'
+
+    def _read(self, token):
+        """The claims of a genuinely signed, well-formed token (expiry is not looked at), or AuthError."""
+        try:
+            body, signature = token.split('.')
+            if not hmac.compare_digest(signature.encode('ascii'), self._sign(body).encode()):
+                raise AuthError('Bad token')
+            claims = json.loads(_unb64(body))
+            user_id, expires, jti = claims['sub'], claims['exp'], claims['jti']
+        except AuthError:
+            raise
+        except Exception as exc:  # malformed in any way
+            raise AuthError('Bad token') from exc
+        if type(expires) is not int or not isinstance(user_id, str):
+            raise AuthError('Bad token')
+        if not isinstance(jti, str) or not _TOKEN_ID.match(jti):  # also refuses tokens issued before ids existed
+            raise AuthError('Bad token')
+        if type(claims.get('gen')) is not int or claims['gen'] < 0:  # and before generations existed
+            raise AuthError('Bad token')
+        return claims
+
+    def _claims(self, token, now):
+        claims = self._read(token)
+        if int(_aware(now).timestamp()) >= claims['exp']:
+            raise AuthError('Session expired')
+        return claims
+
+    def verify_token(self, token, now=None):
+        """Return the user id in a valid, unexpired token, or raise AuthError."""
+        return self._claims(token, now)['sub']
+
+    def token_id(self, token):
+        """The id of a genuinely signed token, or AuthError."""
+        return self._read(token)['jti']
+
+    def authenticate(self, conn, token, now=None):
+        """The signed-in user for a token: {'id', 'role', 'phone'}. Role is read fresh.
+
+        A token that was signed out (revoke_token), or issued before the person last signed out everywhere,
+        is refused, whatever device still holds it."""
+        claims = self._claims(token, now)
+        if conn.execute(text('SELECT 1 FROM revoked_tokens WHERE jti = :j'), {'j': claims['jti']}).first():
+            raise AuthError('Signed out')
+        row = conn.execute(text('SELECT id, role, phone, session_generation FROM users WHERE id = :i'),
+                           {'i': claims['sub']}).mappings().first()
+        if row is None:
+            raise AuthError('Unknown user')
+        if row['session_generation'] != claims['gen']:
+            raise AuthError('Signed out')
+        return {'id': row['id'], 'role': row['role'], 'phone': row['phone']}
+
+    def revoke_token(self, conn, token, now=None):
+        """Sign out: end this one session. Quietly does nothing for a token that is not genuine, already
+        expired or already revoked, so signing out always works. Returns True when a session was ended."""
+        now = _aware(now)
+        try:
+            claims = self._read(token)
+        except AuthError:
+            return False
+        expires = datetime.fromtimestamp(claims['exp'], timezone.utc)
+        conn.execute(text('DELETE FROM revoked_tokens WHERE expires_at <= :now'), {'now': now})  # past their use
+        if expires <= now:
+            return False
+        ended = conn.execute(text(
+            'INSERT INTO revoked_tokens (jti, user_id, revoked_at, expires_at) '
+            'SELECT CAST(:j AS text), id, CAST(:now AS timestamptz), CAST(:e AS timestamptz) FROM users WHERE id = :u '
+            'ON CONFLICT (jti) DO NOTHING'),
+            {'j': claims['jti'], 'u': claims['sub'], 'now': now, 'e': expires})
+        if ended.rowcount != 1:
+            return False
+        from app import audit
+        phone = conn.execute(text('SELECT phone FROM users WHERE id = :u'), {'u': claims['sub']}).scalar()
+        audit.record_auth_event(conn, 'signed_out', phone, claims['sub'], now)
+        return True
+
+    def sign_out_everywhere(self, conn, user_id, now=None):
+        """End every session this person has, on every device, the current one included: their session
+        generation goes up by one and tokens of an earlier generation are refused from then on. Signing in
+        again afterwards works at once. Returns False when there is no such user."""
+        now = _aware(now)
+        row = conn.execute(text(
+            'UPDATE users SET session_generation = session_generation + 1 WHERE id = :u RETURNING phone'),
+            {'u': user_id}).first()
+        if row is None:
+            return False
+        from app import audit
+        audit.record_auth_event(conn, 'signed_out_everywhere', row[0], user_id, now)
+        return True
+
+    # --- codes ----------------------------------------------------------------
+    def _hash(self, phone, code):
+        return hmac.new(self._secret, f'{phone}:{code}'.encode(), hashlib.sha256).hexdigest()
+
+    def request_code(self, conn, phone, now=None):
+        """Send a new code. Raises ValueError (bad number), PhoneLocked or RateLimited."""
+        now = _aware(now)
+        phone = normalize_phone(phone)
+        # One request per number at a time, so the hourly cap cannot be beaten by racing.
+        conn.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))'),
+                     {'k': f'auth:{phone}'})
+        locked = conn.execute(text(
+            'SELECT 1 FROM auth_codes WHERE phone = :p AND blocked_at > :since LIMIT 1'),
+            {'p': phone, 'since': now - timedelta(seconds=self.cfg.lockout_seconds)}).first()
+        if locked:
+            self._record_refusal(conn, 'code_request_blocked', phone, now)
+            raise PhoneLocked('Too many wrong codes. Try again later.')
+        recent = conn.execute(text(
+            'SELECT COUNT(*) FROM auth_codes WHERE phone = :p AND created_at > :since'),
+            {'p': phone, 'since': now - timedelta(hours=1)}).scalar()
+        if recent >= self.cfg.max_code_requests_per_hour:
+            self._record_refusal(conn, 'code_request_limited', phone, now)
+            raise RateLimited('Too many codes requested. Try again later.')
+        code = generate_code(self.cfg.code_length)
+        conn.execute(text(
+            'INSERT INTO auth_codes (phone, code_hash, created_at, expires_at) '
+            'VALUES (:p, :h, :c, :e)'),
+            {'p': phone, 'h': self._hash(phone, code), 'c': now,
+             'e': now + timedelta(seconds=self.cfg.code_ttl_seconds)})
+        from app import audit
+        audit.record_auth_event(conn, 'code_requested', phone, None, now)
+        # Sent before commit: if sending fails, the whole request rolls back and no code exists.
+        self.sender.send(phone, code)
+
+    @staticmethod
+    def _record_refusal(conn, event, phone, now):
+        """A refused request rolls its own transaction back, so the refusal is written in a transaction of its
+        own and survives. The same refusal straight after itself is not written again."""
+        from app import audit
+        with conn.engine.begin() as separate:
+            audit.record_auth_event(separate, event, phone, None, now, once=True)
+
+    def verify_code(self, conn, phone, code, now=None):
+        """Check a code. Returns a VerifyResult; never raises for a wrong code."""
+        now = _aware(now)
+        invalid = VerifyResult(False, 'invalid')
+        try:
+            phone = normalize_phone(phone)
+        except ValueError:
+            return invalid
+        if not isinstance(code, str) or not re.fullmatch(rf'[0-9]{{{self.cfg.code_length}}}', code):
+            return invalid
+        # Lock the newest code row so concurrent guesses are counted one at a time.
+        row = conn.execute(text(
+            'SELECT id, code_hash, expires_at, attempts, consumed_at, blocked_at '
+            'FROM auth_codes WHERE phone = :p ORDER BY id DESC LIMIT 1 FOR UPDATE'),
+            {'p': phone}).mappings().first()
+        if row is None:
+            return invalid
+        from app import audit
+        lockout = timedelta(seconds=self.cfg.lockout_seconds)
+        if row['blocked_at'] is not None:
+            if now < row['blocked_at'] + lockout:
+                audit.record_auth_event(conn, 'sign_in_blocked', phone, None, now, once=True)
+                return VerifyResult(False, 'locked')
+            return invalid
+        if row['consumed_at'] is not None or now >= row['expires_at']:
+            audit.record_auth_event(conn, 'code_rejected', phone, None, now, once=True)
+            return invalid
+        if row['attempts'] >= self.cfg.max_attempts:  # defensive; blocked_at should be set
+            audit.record_auth_event(conn, 'sign_in_blocked', phone, None, now, once=True)
+            return VerifyResult(False, 'locked')
+        if not hmac.compare_digest(row['code_hash'], self._hash(phone, code)):
+            attempts = row['attempts'] + 1
+            blocked = now if attempts >= self.cfg.max_attempts else None
+            conn.execute(text('UPDATE auth_codes SET attempts = :a, blocked_at = :b WHERE id = :i'),
+                         {'a': attempts, 'b': blocked, 'i': row['id']})
+            audit.record_auth_event(conn, 'wrong_code' if blocked is None else 'locked_out', phone, None, now)
+            return invalid
+        conn.execute(text('UPDATE auth_codes SET consumed_at = :n WHERE id = :i'),
+                     {'n': now, 'i': row['id']})
+        conn.execute(text(
+            'INSERT INTO users (id, role, phone) VALUES (:i, :r, :p) ON CONFLICT (phone) DO NOTHING'),
+            {'i': 'u-' + uuid.uuid4().hex, 'r': NEW_USER_ROLE, 'p': phone})
+        user_id, generation = conn.execute(text('SELECT id, session_generation FROM users WHERE phone = :p'),
+                                           {'p': phone}).one()
+        audit.record_auth_event(conn, 'signed_in', phone, user_id, now)
+        return VerifyResult(True, None, user_id, self.create_token(user_id, now, generation))

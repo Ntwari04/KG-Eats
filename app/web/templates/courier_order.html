@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Delivery{% endblock %}
+{% block body %}
+<div class="pad stack">
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if order.status == 'ready' %}
+  <span class="caption">Step 1 of 2</span>
+  <h2>Collect at {{ order.restaurant_name }}</h2>
+  <div class="card">
+    <p class="strong">Order #{{ order.short }}</p>
+    <p class="muted">Check that the bag is sealed before you leave.</p>
+  </div>
+  <div class="card earn">
+    <p class="caption">You earn</p>
+    <p class="stat">{{ order.earn_rwf|rwf }}</p>
+  </div>
+  <form method="post" action="/app/courier/orders/{{ order.id }}/picked-up"><button class="btn btn-pill" type="submit">Picked up</button></form>
+  {% elif order.status == 'picked_up' %}
+  <span class="caption">Step 2 of 2</span>
+  <h2>Deliver to the customer</h2>
+  <div class="card">
+    <p class="caption">Address and landmark</p>
+    <p class="strong">{{ order.address }}</p>
+    <p class="caption" style="margin-top:8px">{{ order.distance_m|km }} · Order #{{ order.short }}</p>
+  </div>
+  <div class="card earn">
+    <p class="caption">You earn</p>
+    <p class="stat">{{ order.earn_rwf|rwf }}</p>
+    <p class="caption">No cash to collect. Any tip is all yours.</p>
+  </div>
+  <form method="post" action="/app/courier/orders/{{ order.id }}/delivered"><button class="btn btn-pill" type="submit">Mark delivered</button></form>
+  {% elif order.status == 'delivered' %}
+  <h2>Delivered</h2>
+  <div class="card">
+    <p class="caption">You earned</p>
+    <p class="stat">{{ order.earn_rwf|rwf }}</p>
+    <p class="caption">Order #{{ order.short }} · {{ order.restaurant_name }}</p>
+  </div>
+  <a class="btn btn-pill" href="/app/courier/offers">Back to orders</a>
+  {% else %}
+  <h2>This order was cancelled</h2>
+  <a class="btn btn-pill" href="/app/courier/offers">Back to orders</a>
+  {% endif %}
+</div>
+{% endblock %}

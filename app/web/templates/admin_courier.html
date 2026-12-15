@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Review courier{% endblock %}
+{% block body %}
+<div class="pad stack">
+  <a class="link" href="/app/admin/couriers?status={{ c.status }}">Back to the queue</a>
+  <h2>{{ c.full_name }}</h2>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <div class="card">
+    <div class="row"><span class="caption">Status</span><span class="badge">{{ c.status|capitalize }}</span></div>
+    <div class="row"><span class="caption">Sign-in phone</span><span class="strong">{{ c.phone|phone }}</span></div>
+    <div class="row"><span class="caption">Vehicle</span><span class="strong">{{ c.vehicle_label }}</span></div>
+    <div class="row"><span class="caption">Payout number</span><span class="strong">{{ c.payout_phone|phone }}</span></div>
+    <div class="row"><span class="caption">Submitted</span><span class="strong">{{ c.submitted }}</span></div>
+    {% if c.decision_reason %}<div class="row"><span class="caption">Reason on file</span><span class="strong">{{ c.decision_reason }}</span></div>{% endif %}
+  </div>
+  <h3>Documents</h3>
+  <div class="card">
+    {% for label, kind, ref in c.docs %}
+    {% if ref.startswith('upload:') %}
+    <div class="stack"><span class="caption">{{ label }}</span><img class="doc-photo" src="/app/admin/couriers/{{ c.user_id }}/documents/{{ kind }}" alt="{{ label }}"></div>
+    {% else %}
+    <div class="row"><span class="caption">{{ label }}</span><span class="strong">{{ ref }}</span></div>
+    {% endif %}
+    {% endfor %}
+  </div>
+  {% if c.has_typed_refs %}<p class="caption">This is an older application with typed file references, not photos. Check those files where they are stored.</p>{% endif %}
+  {% if c.status == 'pending' %}
+  <form method="post" action="/app/admin/couriers/{{ c.user_id }}/approve"><button class="btn" type="submit">Approve</button></form>
+  <form method="post" action="/app/admin/couriers/{{ c.user_id }}/reject" class="stack">
+    <label>Reason for rejecting (the applicant sees it)
+      <input name="reason" maxlength="300" required>
+    </label>
+    <button class="btn btn-destructive" type="submit">Reject</button>
+  </form>
+  {% elif c.status == 'approved' %}
+  <form method="post" action="/app/admin/couriers/{{ c.user_id }}/suspend" class="stack">
+    <label>Reason for suspending
+      <input name="reason" maxlength="300" required>
+    </label>
+    <button class="btn btn-destructive" type="submit">Suspend</button>
+  </form>
+  <p class="caption">A suspended courier gets no new offers. Orders claimed but not yet picked up go back on offer.</p>
+  {% elif c.status == 'suspended' %}
+  <form method="post" action="/app/admin/couriers/{{ c.user_id }}/reinstate"><button class="btn" type="submit">Reinstate</button></form>
+  {% else %}
+  <p class="muted">This application was rejected. The applicant can apply again.</p>
+  {% endif %}
+</div>
+{% endblock %}

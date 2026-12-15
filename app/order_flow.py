@@ -1,0 +1,139 @@
+"""Reading and moving orders on Postgres, with the right person checks.
+
+Ported from backend_lab/service.get_order and transition. The pure rules (which
+status may follow which, and which role may make each move) live in orders.py;
+this module adds the database and the "is this your order?" checks:
+
+- A customer sees their own orders, a restaurant owner their restaurant's,
+  a courier the one they claimed, an admin any. Anyone else gets "not found",
+  the same answer as for an order that does not exist.
+- Each role is shown only the fields it needs. A customer never sees the
+  commission or the platform's take; a restaurant never sees the delivery
+  address; a courier never sees the food total.
+
+- A restaurant sees an order only once it is paid (or has been paid and then
+  cancelled), so it never prepares food nobody has paid for.
+- Cancelling a paid order marks the payment refund_pending: the money is owed
+  back. Paying the refund out is not built yet.
+
+Every function runs in the caller's transaction and raises before writing.
+"""
+from app import orders
+from app.audit import record_order_event
+from app.auth import text
+
+
+class OrderNotFound(LookupError):
+    """No such order, or not yours. Deliberately the same answer for both."""
+
+
+_LOAD = ('SELECT o.*, r.owner_id, r.name AS restaurant_name FROM orders o '
+         'JOIN restaurants r ON r.id = o.restaurant_id WHERE o.id = :id')
+
+
+def _actor_role(conn, actor_id):
+    return conn.execute(text('SELECT role FROM users WHERE id = :i'), {'i': actor_id}).scalar()
+
+
+PAID_STATES = ('paid', 'refund_pending', 'refunded')
+
+
+def _is_party(role, actor_id, row):
+    return (role == 'admin'
+            or (role == 'customer' and row['customer_id'] == actor_id)
+            or (role == 'restaurant' and row['owner_id'] == actor_id
+                and row['payment_status'] in PAID_STATES)
+            or (role == 'courier' and row['courier_id'] == actor_id))
+
+
+def _load(conn, actor_id, order_id, lock=False):
+    role = _actor_role(conn, actor_id)
+    row = conn.execute(text(_LOAD + (' FOR UPDATE OF o' if lock else '')),
+                       {'id': order_id}).mappings().first()
+    if role is None or row is None or not _is_party(role, actor_id, row):
+        raise OrderNotFound('Order not found')
+    return role, row
+
+
+def _items(conn, order_id):
+    rows = conn.execute(text('SELECT name_snapshot, unit_price_rwf, quantity, unit_price_rwf * quantity FROM order_items '
+                             'WHERE order_id = :o ORDER BY item_id'), {'o': order_id}).all()
+    return [{'name': n, 'unit_price_rwf': p, 'quantity': q, 'line_rwf': line} for n, p, q, line in rows]
+
+
+def _view(conn, role, row):
+    base = {'id': row['id'], 'status': row['status'], 'created_at': row['created_at']}
+    if role == 'customer':
+        return {**base, 'payment_status': row['payment_status'], 'restaurant_id': row['restaurant_id'],
+                'restaurant_name': row['restaurant_name'], 'address': row['address'],
+                'subtotal_rwf': row['subtotal_rwf'], 'delivery_rwf': row['delivery_rwf'],
+                'tip_rwf': row['tip_rwf'], 'total_rwf': row['total_rwf'],
+                'items': _items(conn, row['id'])}
+    if role == 'restaurant':
+        return {**base, 'subtotal_rwf': row['subtotal_rwf'], 'commission_rwf': row['commission_rwf'],
+                'restaurant_receives_rwf': row['subtotal_rwf'] - row['commission_rwf'],
+                'items': _items(conn, row['id'])}
+    if role == 'courier':
+        return {**base, 'restaurant_name': row['restaurant_name'], 'address': row['address'],
+                'distance_m': row['distance_m'], 'courier_pay_rwf': row['courier_pay_rwf'],
+                'tip_rwf': row['tip_rwf']}
+    return {**dict(row), 'items': _items(conn, row['id'])}  # admin sees everything
+
+
+def get_order(conn, actor_id, order_id):
+    role, row = _load(conn, actor_id, order_id)
+    return _view(conn, role, row)
+
+
+def move_order(conn, actor_id, order_id, target):
+    """Move an order to `target` if this actor may. Returns the actor's view of it.
+
+    Raises OrderNotFound (not your order), InvalidTransition (no such move from
+    here) or RoleNotAllowed (the move exists, but not for your role).
+    """
+    role, row = _load(conn, actor_id, order_id, lock=True)
+    orders.require_transition(row['status'], target, role)
+    conn.execute(text('UPDATE orders SET status = :t WHERE id = :id'), {'t': target, 'id': order_id})
+    if target == 'cancelled' and row['payment_status'] == 'paid':
+        conn.execute(text("UPDATE orders SET payment_status = 'refund_pending' WHERE id = :id"), {'id': order_id})
+    record_order_event(conn, order_id, actor_id, target)
+    return _view(conn, role, {**row, 'status': target})
+
+
+def list_restaurant_orders(conn, owner_id, status=None):
+    """Orders for every restaurant this user owns, oldest first (the kitchen board)."""
+    if _actor_role(conn, owner_id) != 'restaurant':
+        raise PermissionError('Restaurant owners only')
+    if status is not None and status not in orders.STATUSES:
+        raise ValueError(f'Unknown status: {status!r}')
+    rows = conn.execute(text(
+        'SELECT o.*, r.owner_id, r.name AS restaurant_name FROM orders o '
+        'JOIN restaurants r ON r.id = o.restaurant_id '
+        "WHERE r.owner_id = :u AND o.payment_status IN ('paid','refund_pending','refunded') "
+        'AND (CAST(:s AS text) IS NULL OR o.status = :s) '
+        'ORDER BY o.created_at, o.id'), {'u': owner_id, 's': status}).mappings().all()
+    return [_view(conn, 'restaurant', r) for r in rows]
+
+
+def list_courier_orders(conn, courier_id):
+    """Orders this courier has claimed and not yet delivered, oldest first (the "current delivery")."""
+    if _actor_role(conn, courier_id) != 'courier':
+        raise PermissionError('Couriers only')
+    rows = conn.execute(text(
+        'SELECT o.*, r.owner_id, r.name AS restaurant_name FROM orders o '
+        'JOIN restaurants r ON r.id = o.restaurant_id '
+        "WHERE o.courier_id = :c AND o.status IN ('ready', 'picked_up') ORDER BY o.created_at, o.id"),
+        {'c': courier_id}).mappings().all()
+    return [_view(conn, 'courier', r) for r in rows]
+
+
+def list_customer_orders(conn, customer_id):
+    """This customer's orders, newest first, each with the few facts the orders screen shows."""
+    if _actor_role(conn, customer_id) != 'customer':
+        raise PermissionError('Customers only')
+    rows = conn.execute(text(
+        'SELECT o.id, r.name AS restaurant_name, o.status, o.payment_status, o.total_rwf, o.created_at, '
+        '(SELECT COALESCE(SUM(quantity), 0) FROM order_items i WHERE i.order_id = o.id) AS item_count '
+        'FROM orders o JOIN restaurants r ON r.id = o.restaurant_id WHERE o.customer_id = :c '
+        'ORDER BY o.created_at DESC, o.id DESC'), {'c': customer_id}).mappings().all()
+    return [{**dict(r), 'item_count': int(r['item_count'])} for r in rows]

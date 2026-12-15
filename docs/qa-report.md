@@ -1,0 +1,116 @@
+# QA report: version 1 against docs/build-plan.md
+
+Date: 2026-12-04. Scope: everything built so far, checked against the requirements in the build plan.
+Method: read each requirement, find the code and the test that proves it, then probe the running API with inputs
+the tests do not use (bad numbers, other people's orders, retries, many requests at once).
+
+Baseline: 480 tests passed (484 after the D1 fix, 493 after the D4 fix, 496 after the D2 fix, 497 after the D3 fix, 501 after the D5 fix, 503 after the D6 fix, 539 after the D7 fix, 564 after the admin stats, 580 after the online switch, 586 after adding uvicorn, 600 after the payment sweep, 615 after sign-out revocation, 633 after the sign-in audit, 650 after the admin sign-in trail, 665 after sign out everywhere, 668 after its last gaps were closed, 683 after the server-side payment sweep, 709 after trail retention, 714 after the decisions sheet, 736 after courier photo retention, 761 after the sweep warning, 788 after the sign-in address, 820 after photo virus scanning, 830 after the address filter, 839 after the scanner status, 840 after the order-page fix, 852 after the demo-payments setting, 861 after the hover and motion rules, 865 after the pressed-button feedback, 870 after the welcome screen, 875 after the home and menu cards, 880 after the cart and checkout, 884 after the bottom navigation, 888 after the orders and tracking screens, 894 after the courier screens, 898 after the account page and apply form, 903 after the UI-kit Home screen, 941 after Food Details, 943 after the UI-kit Shopping Cart, 944 after the UI-kit Checkout, 952 after the UI-kit dish discovery, 957 after mutation-checking the five kit screens, 959 after switching the whole app to the kit palette) with Postgres (`.venv`, KE_TEST_DATABASE_URL); 480 run, 361 skipped, 0 failed on plain
+Python. The probe script found 1 crash and 5 other issues, listed under Defects. Nothing here was run against real
+payment, SMS or map services: none exist yet.
+
+## 1. In version 1
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| Customer: browse restaurants with distance-based fee | Pass | test_api `test_nearby_restaurants_and_menu`; test_web home/restaurant screens |
+| Cart, checkout with tip, tracking | Pass | test_web cart, checkout and tracking tests; presets 0/500/1000 from config/web.json |
+| Restaurant: accept/reject, preparing, ready, commission on every order | Pass | test_api `test_full_order_loop`, `test_restaurant_sees_only_its_own_orders`; test_web board and earnings |
+| Courier: sign up with ID, selfie, vehicle | Pass | test_kyc, test_web courier apply; photos are uploaded and an admin can view them (D7 fixed) |
+| Courier sees pay before accepting | Pass | test_web offers show pay and tip, no address |
+| Courier accepts, picks up, delivers; one winner | Pass | test_claims (many couriers, one winner), test_api loop |
+| Tier 1 only | Pass | no other tier exists |
+| Admin KYC review, approve or suspend | Pass | test_kyc, test_web admin screens, test_api matrix |
+| Simulated money: success, failure, timeout | Pass | test_payments; test_api `test_failure_and_timeout_leave_the_order_placed_and_payable_again`, duplicate callback test |
+
+## 2. Left out of version 1 (confirm it really is absent)
+
+| Item | Status |
+|---|---|
+| Real MTN/Airtel, cards, cash | Absent. Only `SimulatedProvider`; `/payments/simulated/...` and the demo-approve button exist only when switched on (tested). A started server switches them on only with `KE_SIMULATED_PAYMENTS=1` (off by default, a typo stops the start, a warning is logged; test_demo_mode) |
+| Tier 2/3, batching | Absent. A courier holds one job at a time (D4 fixed) |
+| Native apps, push, other cities | Absent |
+| Road routing | Absent: straight line plus a 30% margin (placeholder, still to confirm) |
+
+## 3. Behaviour added after the wireframes
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| Courier statuses pending/approved/rejected/suspended | Pass | test_kyc state table |
+| Suspended courier gets no offers; open claim is released; job in progress is finished | Pass | test_kyc, test_api `test_suspended_courier_loses_offers_but_finishes_the_job_underway`, test_audit release test |
+| Menu edit: 100 RWF step, 500 floor, sold out | Pass | test_menu, test_api menu tests (floats, strings, bools, other owner all refused) |
+| Sold-out refused by the server on quote and order | Pass | 409 on both (test_api) |
+| Sold-out dish removed from carts | Pass (after fix) | D5 fixed: the cart page and restaurant page drop it from the cart with a notice; checkout sends the customer back to the cart page; an order placed from a stale page is still refused with 409 |
+| Admin stats (delivered, food sales, platform earnings) | BUILT after this pass | `GET /admin/stats` and board A02 `/app/admin/operations` |
+| Courier online/offline (`PATCH /courier/online`) | BUILT after this pass | offers page switch; offline means no offers and no new claim |
+
+## 4. API table
+
+All endpoints in the plan exist (`GET /admin/stats` and `PATCH /courier/online` were added after this pass). Extra endpoints that
+exist: `/me`, `/auth/*`, `/orders` list, `/orders/{id}/pay`, `/restaurant/menu`, `/restaurant/earnings`,
+`/courier/earnings`, `/admin/reconciliation`, `/health`. Every route has a role rule that is tested
+(`test_every_route_has_a_role_rule`, `test_wrong_role_gets_403_on_every_route`).
+
+## 5. Money rules
+
+| Rule | Status | Evidence |
+|---|---|---|
+| Whole RWF integers, basis points, no floats | Pass | JSON floats and strings refused with 422 (quote, order, price edit); pricing vectors in test_pricing |
+| Rates only from config | Pass | pricing.json, delivery.json, menu.json, web.json, demo.json; config-change test in test_order_placement |
+| Server prices everything | Pass | clients sending `total_rwf`, `delivery_fee_rwf`, `distance_m`, `price` get 422 |
+| Snapshot on each order | Pass | test_order_placement |
+| Split adds up to what the customer paid | Pass | test_reconciliation, demo `check_money` |
+| Tip is limited | Pass (after fix) | D1 fixed: `max_tip_rwf` in config/delivery.json |
+
+## 6. Rules in CLAUDE.md
+
+| Rule | Status | Note |
+|---|---|---|
+| Order states and separate payment status | Pass | |
+| Idempotency-Key on every order call | Pass | same key twice gives one order; 8 simultaneous calls gave 1 row, one 201 and seven 200; same key with a changed body gives 400; keys are per customer |
+| Atomic claim | Pass | |
+| PaymentProvider | Pass | |
+| Role `courier`, not `driver` | Pass | `driver` appears only in the lab migration and the migration that renames it, and in the migration test |
+| Design rules | Pass for what is built | DesignRuleTests scan every template and the CSS: palette, error colour, fonts, 44 px, hover/focus/disabled, no money maths in templates |
+
+## 7. Probes beyond the tests
+
+| Probe | Result |
+|---|---|
+| Another customer, another owner or an unrelated courier reads, cancels, pays or accepts someone's order | 404 every time (no leak of existence) |
+| Cancel a ready, preparing, picked-up or delivered order; cancel twice; pay a cancelled order | 409 |
+| Pay an already-paid order; 6 simultaneous pay calls | 200 each, still one payment row |
+| Deliver before pick-up; pick up twice; deliver twice; claim twice | 409 |
+| Quantity 0, -1, 10^6, 10^12, 10^30; empty list; duplicate item; item from another restaurant | 400 or 409, nothing written |
+| Address empty or 20,000 characters; latitude "NaN" | 400 |
+| HTML in the address | Stored as text; the Jinja screens escape it (autoescape on) |
+| SQL text in the phone field; letters; wrong length | 400 |
+| Empty, wrong-scheme and tampered tokens | 401 |
+| Payment outcome failure/timeout/success sent for an already delivered order | 200, order unchanged |
+| Application with no documents; unknown vehicle name | 400 |
+
+## 8. Defects
+
+| ID | Severity | Defect | Status |
+|---|---|---|---|
+| D1 | High | `POST /orders` with a tip of 1,000,000,000,000 crashes with a database "integer out of range" error (a 500). A tip of 10,000,000 RWF is accepted. There is no upper limit on a tip. | FIXED 2026-12-04. New config value `max_tip_rwf` (50,000 RWF, a placeholder for the team to confirm; 0 means no tips; the file may not set it above 10,000,000). Quotes, orders and the checkout page refuse a bigger tip with 400 and an error message, and write nothing |
+| D2 | Low | `claim_order` and `list_offers` check `status = 'ready'` but not `payment_status = 'paid'`. Unreachable through the API today because a restaurant cannot see an unpaid order, but it only takes one future route to make it possible. | FIXED 2026-12-04. Both queries now require `payment_status = 'paid'`; a refused claim is a 409. The test fixtures that inserted unpaid ready orders now mark them paid. |
+| D3 | Low | `POST /admin/couriers/{id}/approve` for a user who does not exist returns 409; the screens return 404 for the same case. | FIXED 2026-12-04. New `ApplicationNotFound` error (still a `KycStateError`); approve, reject, suspend and reinstate all return 404 for anyone who never applied. |
+| D4 | Medium | A courier can claim several jobs at once (two claims both returned 200). Batching is out of version 1. | FIXED 2026-12-04. One active job per courier, from claim (ready) until delivered or cancelled. Enforced by a partial unique index (migration 0009), so simultaneous claims also get exactly one. The second claim gets 409 "Finish your current delivery before taking another". |
+| D5 | Low | A sold-out dish stays in an existing cart (flagged, unpaid for, blocks checkout) rather than being removed as the plan says. | FIXED 2026-12-04. The dish is removed from the cart cookie when the cart or restaurant page is opened, with a notice naming it (shown once). Opening checkout sends the customer to the cart page first. |
+| D6 | Low | `/docs` and `/openapi.json` are open to anyone. | FIXED 2026-12-04. Off by default (404 on `/docs`, `/redoc`, `/openapi.json`); `create_app(docs_enabled=True)` or `KE_API_DOCS=1` turns them on for development. |
+| D7 | Low | Courier documents are text references; nothing is uploaded or checked, so an admin cannot see a photo. | FIXED 2026-12-04. Photos are uploaded (API `POST /courier/documents/{kind}`, file boxes on the sign-up screen), checked by their bytes (JPEG, PNG or WebP only), limited in size and number (config/documents.json), stored in the database (migration 0010) and shown to admins only, on the applicant page and at `GET /admin/couriers/{id}/documents/{kind}`. Applications from the API and screens must use their own uploads. |
+| D8 | Low | The customer's order page showed the unit price for a line, not quantity times price (2 x a 4,500 RWF dish was shown as 4,500), so the lines did not add up to the total. The total itself was right. Found 2026-12-14 by walking the app end to end in a browser. | FIXED 2026-12-14. The server now sends `line_rwf` for each item (as the cart already did) and the page shows it. Test: `test_the_order_page_shows_each_line_as_quantity_times_price_and_the_lines_add_up`. |
+
+Not defects, but still open from earlier work: every number in config/ shipped as a stand-in and still needs the
+team's decision (delivery margin, 8,000 m limit, minimum order, price step and floor, area coordinates, alert
+thresholds, payment timeout, the 180-day sign-in retention, and more). docs/open-decisions.md lists each one with its
+current value, what it controls and what is needed to settle it.
+
+## 9. Plan items checked
+
+- Courier status values and suspension re-dispatch (plan line 45): done and tested.
+- Admin stats (line 46): built after this pass, with tests; the alert thresholds are placeholders.
+- Screen checks (line 47): done for every screen built (checked by the design tests). Board A02 is built.
+- Kit palette on the admin screens: looked at Live operations, Courier verification and Sign-in trail at 375x812 after the recolour (2026-12-15). Orange appears only as the current-tab bar, nothing overflows sideways, and every control is at least 44 px. No change was needed.
+- Kit fidelity pass (2026-12-15): put the five kit screens side by side with the reference image at 390x844 and corrected the differences. Home: #FAFAFA page, 18px greeting, address line as the link to the area picker, frosted bar on the restaurant photo, Dishes as the last pill. Food Details: frosted light glass panel with a handle, bare back arrow. Cart: each dish on a white card with its x-quantity tag, price in ink, uppercase labels on the black panel. Checkout: address text above an inset map, chip drawings on the payment cards, uppercase order-information labels. Discovery: the round photo sits inside the white card. Not matched on purpose: discount badges, the avatar photo, a real map, ratings (the app has no data for them); small text stays ink, never orange. 962 tests pass with Postgres.
+- Demo dishes: every dish in config/demo.json now has a description and an ingredient list (the file is checked with the same limits as an owner's edit and a dish without them is refused), so each dish's details screen is full. Only new databases get them; seeding never overwrites a dish that already exists. 963 tests pass with Postgres.

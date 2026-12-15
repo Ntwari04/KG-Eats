@@ -1,0 +1,5 @@
+{
+  "max_bytes": 8000000,
+  "max_files_per_user": 12,
+  "allowed_types": ["image/jpeg", "image/png", "image/webp"]
+}

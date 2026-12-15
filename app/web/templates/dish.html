@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ dish.name }}{% endblock %}
+{% block body %}
+<section class="food">
+  {% if photo %}<img class="food-photo" src="/app/static/food/{{ photo }}" alt="{{ alt }}" width="800" height="1000">{% endif %}
+  <span class="food-scrim"></span>
+  <a class="food-back" href="/app/restaurants/{{ dish.restaurant_id }}" aria-label="Back to {{ dish.restaurant_name }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
+  <div class="food-body">
+    <div class="food-head">
+      <div>
+        <h1 class="food-name">{{ dish.name }}</h1>
+        <p class="food-cat">{{ dish.restaurant_name }}</p>
+        <p class="food-price">{{ dish.price_rwf|rwf }}</p>
+      </div>
+      <div class="food-qty" role="group" aria-label="Quantity">
+        {% if quantity > 1 %}<a class="food-step" href="{{ base }}?qty={{ quantity - 1 }}" aria-label="One fewer">&minus;</a>{% else %}<span class="food-step" aria-disabled="true" aria-label="One fewer">&minus;</span>{% endif %}
+        <span class="food-qty-value" aria-live="polite">{{ quantity }}</span>
+        {% if quantity < max_quantity %}<a class="food-step" href="{{ base }}?qty={{ quantity + 1 }}" aria-label="One more">+</a>{% else %}<span class="food-step" aria-disabled="true" aria-label="One more">+</span>{% endif %}
+      </div>
+    </div>
+    <div class="food-pills">
+      <span class="food-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>{{ dish.prep_time_minutes }} min</span>
+      {% if rating %}
+      <span class="food-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/></svg>{{ rating }} ({{ reviews }} review{{ '' if reviews == 1 else 's' }})</span>
+      {% else %}
+      <span class="food-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/></svg>No reviews yet</span>
+      {% endif %}
+      {% if info %}<span class="food-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>{{ info.distance_m|km }}</span>{% endif %}
+    </div>
+    {% if dish.description %}<p class="food-desc">{{ dish.description }}</p>{% endif %}
+    {% if ingredients %}
+    <h2 class="food-h">Ingredients</h2>
+    <ul class="ings">
+      {% for i in ingredients %}<li class="ing"><span class="ing-art" aria-hidden="true">{% if i.photo %}<img src="/app/static/food/{{ i.photo }}" alt="" width="64" height="64" loading="lazy">{% else %}{{ i.name[:1]|upper }}{% endif %}</span><span class="visually-hidden">{{ i.name }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <form class="food-buy" method="post" action="/app/cart/add">
+      <input type="hidden" name="restaurant_id" value="{{ dish.restaurant_id }}">
+      <input type="hidden" name="item_id" value="{{ dish.id }}">
+      <input type="hidden" name="quantity" value="{{ quantity }}">
+      <div>
+        <p class="food-total-label">Total</p>
+        <p class="food-total">{{ total_rwf|rwf }}</p>
+      </div>
+      {% if not dish.available %}<button class="food-add" type="submit" disabled>Sold out</button>
+      {% elif not info %}<button class="food-add" type="submit" disabled>Too far to deliver</button>
+      {% else %}<button class="food-add" type="submit">Add to cart</button>{% endif %}
+    </form>
+  </div>
+</section>
+{% endblock %}

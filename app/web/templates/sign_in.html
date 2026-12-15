@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Kigali Eats: welcome{% endblock %}
+{% block body %}
+<div class="pad" style="padding-top:72px">
+  <h1>Kigali Eats</h1>
+  <p class="muted" style="margin-top:8px">Order from nearby restaurants. Delivered by independent couriers.</p>
+</div>
+<form class="pad stack" method="post" action="/app/sign-in" style="padding-top:44px">
+  <label>Phone number
+    <input type="tel" name="phone" value="{{ phone or '' }}" placeholder="+250 7XX XXX XXX" autocomplete="tel" required>
+  </label>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <button class="btn" type="submit">Continue</button>
+  <p class="caption">We will text you a code. By continuing you accept the terms and privacy policy.</p>
+</form>
+<div class="pad">
+  <span class="link muted">Deliver with us · coming soon</span><br>
+  <span class="link muted">Add your restaurant · coming soon</span>
+</div>
+{% endblock %}

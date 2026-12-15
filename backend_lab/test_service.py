@@ -54,20 +54,20 @@ class OrderTests(unittest.TestCase):
         self.db.execute("UPDATE menu_items SET price_rwf=1 WHERE id='m1'")
         self.assertEqual(get_order(self.db,'customer-1',o['id'])['subtotal_rwf'],9000)
         self.assertEqual(self.db.execute('SELECT unit_price_rwf FROM order_items').fetchone()[0],4500)
-    def test_assigned_driver_only(self):
-        o=self.order();self.ready(o);claim_delivery(self.db,'driver-1',o['id'])
-        with self.assertRaises(PermissionError): transition(self.db,'driver-2',o['id'],'picked_up')
+    def test_assigned_courier_only(self):
+        o=self.order();self.ready(o);claim_delivery(self.db,'courier-1',o['id'])
+        with self.assertRaises(PermissionError): transition(self.db,'courier-2',o['id'],'picked_up')
     def test_full_flow_and_payment_separation(self):
-        o=self.order();self.ready(o);claim_delivery(self.db,'driver-1',o['id'])
-        transition(self.db,'driver-1',o['id'],'picked_up')
-        result=transition(self.db,'driver-1',o['id'],'delivered')
+        o=self.order();self.ready(o);claim_delivery(self.db,'courier-1',o['id'])
+        transition(self.db,'courier-1',o['id'],'picked_up')
+        result=transition(self.db,'courier-1',o['id'],'delivered')
         self.assertEqual(result['payment_status'],'unpaid')
         self.assertEqual(result['status'],'delivered')
     def test_failed_order_rolls_back(self):
         with self.assertRaises(ValueError):
             self.order(items=[{'item_id':'m1','quantity':1},{'item_id':'missing','quantity':1}])
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM orders').fetchone()[0],0)
-    def test_two_drivers_only_one_wins(self):
+    def test_two_couriers_only_one_wins(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=str(Path(tmp)/'race.db')
             db=connect(path);seed(db)
@@ -83,7 +83,7 @@ class OrderTests(unittest.TestCase):
                 finally:
                     connection.close()
             with ThreadPoolExecutor(max_workers=2) as pool:
-                results=list(pool.map(claim,['driver-1','driver-2']))
+                results=list(pool.map(claim,['courier-1','courier-2']))
             self.assertEqual(sum(results),1)
 
 if __name__=='__main__': unittest.main()

@@ -1,0 +1,5 @@
+{
+  "auth_events_days": 180,
+  "rejected_photos_days": 30,
+  "unused_photos_days": 7
+}

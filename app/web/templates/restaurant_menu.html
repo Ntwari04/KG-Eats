@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Menu{% endblock %}
+{% block body %}
+<div class="pad">
+  <h2>Menu and availability</h2>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% for key, dishes in groups.items() %}
+  <h3 style="margin-top:24px">{{ key[1] }}</h3>
+  <form class="row" method="post" action="/app/restaurant/{{ key[0] }}/prep-time" style="margin-top:8px">
+    <label class="grow">Prep time (minutes)
+      <input type="number" name="minutes" min="5" max="180" inputmode="numeric" value="{{ prep[key[0]] }}" required>
+    </label>
+    <button class="btn btn-secondary" type="submit" style="width:auto">Save</button>
+  </form>
+  <div style="margin-top:12px">
+    {% for d in dishes %}
+    <article class="card">
+      <div class="row">
+        <div>
+          <span class="strong" style="display:block">{{ d.name }}</span>
+          <span class="strong" style="display:block">{{ d.price_rwf|rwf }}</span>
+        </div>
+        <span class="badge">{{ 'Available' if d.available else 'Sold out' }}</span>
+      </div>
+      <form class="row" method="post" action="/app/restaurant/menu/{{ d.id }}" style="margin-top:12px">
+        <input type="number" name="price" min="{{ rules.min_price_rwf }}" step="{{ rules.price_step_rwf }}" inputmode="numeric" placeholder="New price" aria-label="New price for {{ d.name }} in RWF">
+        <button class="btn btn-secondary" type="submit" style="width:auto">Save price</button>
+      </form>
+      <form method="post" action="/app/restaurant/menu/{{ d.id }}" style="margin-top:8px">
+        <input type="hidden" name="available" value="{{ 'false' if d.available else 'true' }}">
+        <button class="btn btn-secondary" type="submit">{{ 'Mark sold out' if d.available else 'Make available' }}</button>
+      </form>
+      <form class="stack" method="post" action="/app/restaurant/menu/{{ d.id }}/details" style="margin-top:12px">
+        <label>Description
+          <textarea name="description" maxlength="400" rows="3">{{ written[d.id][0] }}</textarea>
+        </label>
+        <label>Ingredients, separated by commas
+          <input type="text" name="ingredients" value="{{ written[d.id][1] }}" maxlength="400">
+        </label>
+        <label>Category, for example Chicken or Fast Food
+          <input type="text" name="category" value="{{ categories[d.id] }}" maxlength="30" required>
+        </label>
+        <button class="btn btn-secondary" type="submit">Save details</button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted" style="margin-top:12px">You have no dishes yet.</p>
+  {% endfor %}
+  <p class="caption" style="margin-top:16px">Turning off availability hides the dish from customers at once.</p>
+</div>
+{% endblock %}

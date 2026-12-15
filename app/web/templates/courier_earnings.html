@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Earnings{% endblock %}
+{% block body %}
+<div class="pad">
+  <h2>Earnings</h2>
+  <div class="card earn-today" data-today="{{ report.today_rwf }}" style="margin-top:12px"><p class="caption">Today</p><p class="stat">{{ report.today_rwf|rwf }}</p></div>
+  <div class="earn-pair">
+    <div class="card" data-week="{{ report.week_rwf }}"><p class="caption">Last 7 days</p><p class="stat">{{ report.week_rwf|rwf }}</p></div>
+    <div class="card" data-total="{{ report.total_rwf }}"><p class="caption">All time</p><p class="stat">{{ report.total_rwf|rwf }}</p></div>
+  </div>
+  <h3 style="margin-top:24px">Deliveries</h3>
+  {% if report.deliveries %}
+  <ul class="deliveries">
+    {% for d in report.deliveries %}
+    <li class="delivery">
+      <div class="card-row">
+        <span class="dish-art" aria-hidden="true">{{ d.restaurant_name[:1] }}</span>
+        <div class="dish-body">
+          <span class="strong" style="display:block">{{ d.restaurant_name }}</span>
+          <span class="caption">Order #{{ d.short }} · {{ d.when }}</span>
+        </div>
+        <span class="strong">{{ d.earned_rwf|rwf }}</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted" style="margin-top:12px">No deliveries yet. What you earn shows here.</p>
+  {% endif %}
+  <p class="caption" style="margin-top:16px">Pay plus tip for each delivered order. Tips are all yours. Paying money out to couriers is not set up yet.</p>
+</div>
+{% endblock %}

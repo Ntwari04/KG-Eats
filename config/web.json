@@ -1,0 +1,11 @@
+{
+  "areas": [
+    {"name": "Kimironko", "lat": -1.9490, "lng": 30.1260},
+    {"name": "Remera", "lat": -1.9560, "lng": 30.1130},
+    {"name": "Kacyiru", "lat": -1.9350, "lng": 30.0900},
+    {"name": "City centre", "lat": -1.9441, "lng": 30.0619},
+    {"name": "Nyamirambo", "lat": -1.9770, "lng": 30.0440}
+  ],
+  "tip_presets_rwf": [0, 500, 1000],
+  "utc_offset_minutes": 120
+}

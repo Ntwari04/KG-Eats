@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Payment failed' if failed else 'Waiting for mobile money' }}{% endblock %}
+{% block refresh %}{% if not failed %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block body %}
+<div class="pad stack" style="padding-top:48px">
+  {% if failed %}
+  <h2>Payment failed</h2>
+  <p class="muted">The payment of {{ order.total_rwf|rwf }} did not go through. You have not been charged. Try again, or cancel the order.</p>
+  <form method="post" action="/app/orders/{{ order.id }}/pay"><button class="btn" type="submit">Try again</button></form>
+  {% else %}
+  <h2>Waiting for mobile money</h2>
+  <p class="muted">Approve the payment of {{ order.total_rwf|rwf }} on your phone with your PIN.</p>
+  <div class="card">
+    <div class="row"><span class="muted">To</span><span>Kigali Eats</span></div>
+    <div class="row"><span class="muted">Amount</span><span class="strong">{{ order.total_rwf|rwf }}</span></div>
+    <div class="row"><span class="muted">Method</span><span>MTN or Airtel</span></div>
+  </div>
+  {% endif %}
+  <form method="post" action="/app/orders/{{ order.id }}/cancel"><button class="btn btn-secondary" type="submit">Cancel payment</button></form>
+  {% if demo and not failed %}
+  <form method="post" action="/app/orders/{{ order.id }}/demo-approve"><button class="btn btn-secondary" type="submit">Demo: approve the payment</button></form>
+  {% endif %}
+  {% if not failed %}<p class="caption">If you do not approve, the restaurant never sees this order and you are not charged.</p>{% endif %}
+</div>
+{% endblock %}

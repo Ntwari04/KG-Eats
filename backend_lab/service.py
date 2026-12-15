@@ -38,7 +38,7 @@ def seed(db):
         db.executemany('INSERT OR IGNORE INTO users VALUES (?,?)', [
             ('customer-1','customer'), ('customer-2','customer'),
             ('owner-1','restaurant'), ('owner-2','restaurant'),
-            ('driver-1','driver'), ('driver-2','driver'), ('admin-1','admin')])
+            ('courier-1','courier'), ('courier-2','courier'), ('admin-1','admin')])
         db.executemany('INSERT OR IGNORE INTO restaurants VALUES (?,?,?,?)', [
             ('r1','owner-1','Imizi Kitchen',1500),
             ('r2','owner-2','Moto Burger',1500)])
@@ -61,7 +61,7 @@ def get_order(db, actor_id, order_id):
     if row is None or actor is None:
         raise PermissionError('Order unavailable')
     allowed = actor['role']=='admin' or actor_id in (
-        row['customer_id'],row['owner_id'],row['driver_id'])
+        row['customer_id'],row['owner_id'],row['courier_id'])
     if not allowed:
         raise PermissionError('Order unavailable')
     # In a real API, serialize only the fields each role needs.
@@ -130,15 +130,15 @@ def create_order(db, actor_id, restaurant_id, items, address, key):
 
 
 def claim_delivery(db, actor_id, order_id):
-    require_role(db, actor_id, 'driver')
+    require_role(db, actor_id, 'courier')
     with transaction(db):
-        changed = db.execute('''UPDATE orders SET driver_id=?
-            WHERE id=? AND status='ready' AND driver_id IS NULL''',
+        changed = db.execute('''UPDATE orders SET courier_id=?
+            WHERE id=? AND status='ready' AND courier_id IS NULL''',
             (actor_id,order_id)).rowcount
         if changed != 1:
             raise ValueError('Delivery unavailable or already claimed')
         db.execute('INSERT INTO order_events(order_id,actor_id,event) VALUES (?,?,?)',
-                   (order_id,actor_id,'driver_assigned'))
+                   (order_id,actor_id,'courier_assigned'))
     return get_order(db, actor_id, order_id)
 
 
@@ -147,8 +147,8 @@ def transition(db, actor_id, order_id, target):
         ('placed','accepted'):'restaurant',
         ('accepted','preparing'):'restaurant',
         ('preparing','ready'):'restaurant',
-        ('ready','picked_up'):'driver',
-        ('picked_up','delivered'):'driver',
+        ('ready','picked_up'):'courier',
+        ('picked_up','delivered'):'courier',
     }
     with transaction(db):
         order = get_order(db, actor_id, order_id)
@@ -158,7 +158,7 @@ def transition(db, actor_id, order_id, target):
         require_role(db, actor_id, role)
         if role=='restaurant' and actor_id != order['owner_id']:
             raise PermissionError('Not your restaurant')
-        if role=='driver' and actor_id != order['driver_id']:
+        if role=='courier' and actor_id != order['courier_id']:
             raise PermissionError('Not your delivery')
         db.execute('UPDATE orders SET status=? WHERE id=?',(target,order_id))
         db.execute('INSERT INTO order_events(order_id,actor_id,event) VALUES (?,?,?)',

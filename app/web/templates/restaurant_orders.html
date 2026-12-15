@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Orders{% endblock %}
+{% block refresh %}<meta http-equiv="refresh" content="15">{% endblock %}
+{% block body %}
+<div class="pad">
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if not any_orders %}<p class="muted">No orders yet. Paid orders appear here.</p>{% endif %}
+  <div class="board">
+    {% for name, orders in columns.items() %}
+    <section>
+      <h3>{{ name }} ({{ orders|length }})</h3>
+      <div style="margin-top:12px">
+        {% for o in orders %}
+        <article class="card">
+          <p class="strong">Order #{{ o.short }}</p>
+          <p class="caption">{{ o.count }} item{{ '' if o.count == 1 else 's' }} · {{ o.subtotal_rwf|rwf }} food</p>
+          <ul class="dishes">
+            {% for i in o['items'] %}<li>{{ i.quantity }} × {{ i.name }}</li>{% endfor %}
+          </ul>
+          <p class="caption">Paid by mobile money</p>
+          <p class="caption">Commission {{ o.commission_rwf|rwf }}</p>
+          <p class="strong">You receive {{ o.restaurant_receives_rwf|rwf }}</p>
+          {% if o.status == 'placed' %}
+          <div class="actions">
+            <form method="post" action="/app/restaurant/orders/{{ o.id }}/reject"><button class="btn btn-destructive" type="submit">Reject</button></form>
+            <form method="post" action="/app/restaurant/orders/{{ o.id }}/accept"><button class="btn" type="submit">Accept</button></form>
+          </div>
+          {% elif o.status == 'accepted' %}
+          <form method="post" action="/app/restaurant/orders/{{ o.id }}/preparing"><button class="btn" type="submit">Start preparing</button></form>
+          {% elif o.status == 'preparing' %}
+          <form method="post" action="/app/restaurant/orders/{{ o.id }}/ready"><button class="btn" type="submit">Mark ready</button></form>
+          {% elif o.status == 'ready' %}
+          <p class="muted">Waiting for a courier</p>
+          {% else %}
+          <p class="muted">Picked up</p>
+          {% endif %}
+        </article>
+        {% else %}
+        <p class="muted">Nothing here.</p>
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+  <p class="caption" style="margin-top:16px">Commission is shown on every order, so you always see what you receive.</p>
+</div>
+{% endblock %}

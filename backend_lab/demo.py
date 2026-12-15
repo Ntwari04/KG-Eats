@@ -13,9 +13,9 @@ print('Restaurant commission:', order['commission_rwf'], 'RWF')
 for status in ('accepted','preparing','ready'):
     transition(db,'owner-1',order['id'],status)
     print('Restaurant:',status)
-claim_delivery(db,'driver-1',order['id'])
+claim_delivery(db,'courier-1',order['id'])
 for status in ('picked_up','delivered'):
-    order = transition(db,'driver-1',order['id'],status)
-    print('Driver:',status)
+    order = transition(db,'courier-1',order['id'],status)
+    print('Courier:',status)
 print('Payment:', order['payment_status'], '(no payment integration)')
 db.close()

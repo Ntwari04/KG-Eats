@@ -1,0 +1,150 @@
+"""Place an order on Postgres and snapshot its price.
+
+Ported from backend_lab/service.create_order. Same validation, idempotency and
+item snapshots, plus distance, tip and the money figures from pricing.py.
+
+Every figure is calculated here, on the server, and copied onto the order row:
+delivery fee, courier pay, commission, platform take. Nothing is recalculated
+when the order is read, so later changes to config, commission or menu prices
+never alter an existing order.
+
+place_order runs inside the caller's transaction. The caller supplies a trusted
+customer_id (from authentication) and a distance_m worked out by the server;
+neither is ever a client-chosen price.
+"""
+import hashlib
+import json
+import uuid
+
+from sqlalchemy import text
+
+from app.audit import record_order_event
+from app.delivery import check_point
+from app.pricing import order_split
+
+CUSTOMER_ROLE = 'customer'
+
+
+class ItemUnavailable(ValueError):
+    """A dish is sold out, does not exist, or belongs to another restaurant."""
+
+
+class BelowMinimumOrder(ValueError):
+    """The food total is under the minimum order."""
+
+
+def normalize_items(items):
+    """Check the cart and return it sorted. Only item_id and quantity are accepted."""
+    if not isinstance(items, list) or not 1 <= len(items) <= 30:
+        raise ValueError('Choose 1 to 30 distinct items')
+    normalized, seen = [], set()
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {'item_id', 'quantity'}:
+            raise ValueError('Expected only item_id and quantity')
+        item_id, qty = item['item_id'], item['quantity']
+        if not isinstance(item_id, str) or type(qty) is not int or not 1 <= qty <= 20:
+            raise ValueError('Invalid item or quantity')
+        if item_id in seen:
+            raise ValueError('Duplicate item; combine quantities')
+        seen.add(item_id)
+        normalized.append({'item_id': item_id, 'quantity': qty})
+    normalized.sort(key=lambda x: x['item_id'])
+    return normalized
+
+
+def check_tip(tip_rwf, max_tip_rwf=None):
+    """A tip is whole RWF, 0 or more, and at most max_tip_rwf (from config/delivery.json) when one is given."""
+    if type(tip_rwf) is not int or tip_rwf < 0:
+        raise ValueError('Tip must be a whole number of RWF, 0 or more')
+    if max_tip_rwf is not None and tip_rwf > max_tip_rwf:
+        raise ValueError(f'The tip can be at most {max_tip_rwf} RWF')
+
+
+def _validate(address, key, items, tip_rwf, distance_m, max_tip_rwf=None):
+    if not isinstance(address, str) or not 5 <= len(address.strip()) <= 300:
+        raise ValueError('Address must be 5 to 300 characters')
+    if not isinstance(key, str) or not 8 <= len(key) <= 100:
+        raise ValueError('Idempotency key must be 8 to 100 characters')
+    check_tip(tip_rwf, max_tip_rwf)
+    if type(distance_m) is not int or distance_m < 0:
+        raise ValueError('Distance must be whole metres, 0 or more')
+    return normalize_items(items)
+
+
+def price_items(conn, restaurant_id, normalized):
+    """Look the dishes up and return (lines, food_total). Prices come from the menu, never the client.
+
+    Raises ItemUnavailable for a sold-out, unknown or other restaurant's dish."""
+    lines, subtotal = [], 0
+    for item in normalized:
+        row = conn.execute(text('SELECT id, restaurant_id, name, price_rwf, available '
+                                'FROM menu_items WHERE id = :id'),
+                           {'id': item['item_id']}).mappings().first()
+        if row is None or row['restaurant_id'] != restaurant_id or not row['available']:
+            raise ItemUnavailable('Item unavailable for this restaurant')
+        subtotal += row['price_rwf'] * item['quantity']
+        lines.append((row['id'], row['name'], row['price_rwf'], item['quantity']))
+    return lines, subtotal
+
+
+def check_minimum(food_rwf, min_order_rwf):
+    if food_rwf < min_order_rwf:
+        raise BelowMinimumOrder(f'The minimum order is {min_order_rwf} RWF of food')
+
+
+def place_order(conn, customer_id, restaurant_id, items, address, distance_m, tip_rwf, key, cfg,
+                dropoff=None, min_order_rwf=0, max_tip_rwf=None):
+    """items = [{'item_id': 'm1', 'quantity': 2}]. Returns the order row as a dict.
+
+    dropoff is the customer's (lat, lng) pin; it is validated, stored and part of the
+    request hash, so retrying with a moved pin is refused."""
+    role = conn.execute(text('SELECT role FROM users WHERE id = :id'), {'id': customer_id}).scalar()
+    if role != CUSTOMER_ROLE:
+        raise PermissionError('Role not permitted')
+    normalized = _validate(address, key, items, tip_rwf, distance_m, max_tip_rwf)
+    address = address.strip()
+    pin = check_point(*dropoff) if dropoff is not None else (None, None)
+    request_hash = hashlib.sha256(json.dumps(
+        [restaurant_id, normalized, address, tip_rwf] + ([list(pin)] if dropoff is not None else []),
+        sort_keys=True).encode()).hexdigest()
+
+    # Serialise retries of the same request: a second transaction with the same
+    # key waits here, then finds the first one's order.
+    conn.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))'),
+                 {'k': f'order:{customer_id}:{key}'})
+    existing = conn.execute(text(
+        'SELECT * FROM orders WHERE customer_id = :c AND idempotency_key = :k'),
+        {'c': customer_id, 'k': key}).mappings().first()
+    if existing:
+        if existing['request_hash'] != request_hash:
+            raise ValueError('Idempotency key reused for different order')
+        return dict(existing)
+
+    restaurant = conn.execute(text('SELECT id, commission_bps FROM restaurants WHERE id = :id'),
+                              {'id': restaurant_id}).mappings().first()
+    if restaurant is None:
+        raise ValueError('Unknown restaurant')
+
+    lines, subtotal = price_items(conn, restaurant_id, normalized)
+    check_minimum(subtotal, min_order_rwf)
+
+    split = order_split(subtotal, distance_m, tip_rwf, restaurant['commission_bps'], cfg)
+    order_id = str(uuid.uuid4())
+    conn.execute(text(
+        'INSERT INTO orders (id, customer_id, restaurant_id, address, subtotal_rwf, delivery_rwf, '
+        'commission_rwf, total_rwf, status, idempotency_key, request_hash, '
+        'tip_rwf, courier_pay_rwf, platform_take_rwf, distance_m, dropoff_lat, dropoff_lng) VALUES '
+        "(:id, :customer, :restaurant, :address, :subtotal, :delivery, :commission, :total, 'placed', "
+        ':key, :hash, :tip, :pay, :take, :distance, :dlat, :dlng)'),
+        {'id': order_id, 'customer': customer_id, 'restaurant': restaurant_id, 'address': address,
+         'subtotal': split.food_rwf, 'delivery': split.delivery_fee_rwf,
+         'commission': split.commission_rwf, 'total': split.total_rwf, 'key': key,
+         'hash': request_hash, 'tip': split.tip_rwf, 'pay': split.courier_pay_rwf,
+         'take': split.platform_take_rwf, 'distance': distance_m, 'dlat': pin[0], 'dlng': pin[1]})
+    for item_id, name, price, qty in lines:
+        conn.execute(text('INSERT INTO order_items (order_id, item_id, name_snapshot, '
+                          'unit_price_rwf, quantity) VALUES (:o, :i, :n, :p, :q)'),
+                     {'o': order_id, 'i': item_id, 'n': name, 'p': price, 'q': qty})
+    record_order_event(conn, order_id, customer_id, 'placed')
+    return dict(conn.execute(text('SELECT * FROM orders WHERE id = :id'),
+                             {'id': order_id}).mappings().one())

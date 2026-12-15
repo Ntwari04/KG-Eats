@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Orders{% endblock %}
+{% block body %}
+<div class="pad"><h2>Orders</h2></div>
+{% if not active and not past %}
+<div class="pad"><p class="muted">No orders yet. Your orders will show here.</p></div>
+{% endif %}
+{% if active %}
+<div class="pad">
+  <h3>Active</h3>
+  <div style="margin-top:12px">
+    {% for o in active %}
+    <div class="card order-card">
+      <div class="card-row">
+        <span class="dish-art" aria-hidden="true">{{ o.restaurant_name[:1] }}</span>
+        <div class="dish-body">
+          <span class="strong" style="display:block">{{ o.restaurant_name }}</span>
+          <span class="caption" style="display:block">{{ o.item_count }} item{{ '' if o.item_count == 1 else 's' }} · {{ o.total_rwf|rwf }}</span>
+          <span class="badge badge-live" style="margin-top:6px">{{ labels[o.status] }}</span>
+        </div>
+      </div>
+      <a class="btn btn-pill" style="margin-top:12px" href="/app/orders/{{ o.id }}">Track order</a>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% if past %}
+<div class="pad">
+  <h3>Past orders</h3>
+  <div style="margin-top:12px">
+    {% for o in past %}
+    <a class="card card-row order-past" href="/app/orders/{{ o.id }}">
+      <span class="dish-art" aria-hidden="true">{{ o.restaurant_name[:1] }}</span>
+      <span class="dish-body">
+        <span class="strong" style="display:block">{{ o.restaurant_name }}</span>
+        <span class="caption" style="display:block">{{ o.item_count }} item{{ '' if o.item_count == 1 else 's' }} · {{ o.total_rwf|rwf }} · {{ labels[o.status]|lower }}</span>
+      </span>
+    </a>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}
