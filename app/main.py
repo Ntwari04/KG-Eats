@@ -13,6 +13,9 @@ KE_CLAMD          host:port of a ClamAV daemon (clamd) that scans every courier 
 KE_SIMULATED_PAYMENTS  set to 1 to run in DEMO MODE: the pay page gets a "Demo: approve the payment" button and
                   nobody pays any money. For trying the app out only; never switch it on for real customers. Off by
                   default; the server logs a warning when it is on. See app/demo_mode.py.
+KE_SMS_PROVIDER   africastalking, to send sign-in codes by SMS through Africa's Talking (then KE_AT_USERNAME and
+                  KE_AT_API_KEY are required; KE_AT_SENDER_ID, KE_AT_SANDBOX and KE_AT_TIMEOUT are optional). Unset
+                  means SIMULATED SMS: codes are NOT delivered, so nobody can sign in. See app/sms.py.
 KE_SWEEP_EVERY    seconds between the server's own payment sweeps (default 60; 0 or off to switch it off, for
                   example when `python -m app.sweep` runs from a scheduler instead). See app/sweep.py.
 
@@ -31,7 +34,7 @@ from app.audit import configure_logging
 from app.auth import AuthService, SimulatedCodeSender, load_auth_config, secret_from_env
 import logging
 
-from app import client_ip, demo_mode, scanner, sweep
+from app import client_ip, demo_mode, scanner, sms, sweep
 
 
 def create():
@@ -39,16 +42,20 @@ def create():
     url = os.environ.get('KE_DATABASE_URL')
     if not url:
         raise RuntimeError('Set KE_DATABASE_URL, e.g. postgresql+psycopg://user:pass@host/db')
-    # Simulated SMS until a real gateway is chosen: codes are NOT delivered to phones.
-    auth = AuthService(load_auth_config(), secret_from_env(), SimulatedCodeSender())
     try:
+        sender = sms.from_env(os.environ)
         every = sweep.interval_from_env(os.environ)
         hops = client_ip.hops_from_env(os.environ)
         virus_scanner = scanner.from_env(os.environ)
         demo = demo_mode.enabled_from_env(os.environ)
     except ValueError as exc:
         raise RuntimeError(str(exc)) from None
+    auth = AuthService(load_auth_config(), secret_from_env(), sender or SimulatedCodeSender())
     engine = create_engine(url, pool_pre_ping=True)
+    if sender is None:
+        logging.getLogger('kigali_eats').warning(
+            'SIMULATED SMS: sign-in codes are NOT delivered to phones, so nobody can sign in. '
+            'Set KE_SMS_PROVIDER (see app/sms.py) to send them.')
     if virus_scanner is None:
         logging.getLogger('kigali_eats').warning('courier photo virus scanning is OFF: set KE_CLAMD to turn it on')
     if demo:

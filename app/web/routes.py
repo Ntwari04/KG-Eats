@@ -27,7 +27,7 @@ from fastapi.templating import Jinja2Templates
 from pathlib import Path
 
 from app import scanner as scanning
-from app import auth_trail, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, quoting, restaurants, stats
+from app import auth_trail, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, quoting, restaurants, sms, stats
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
 from app.orders import InvalidTransition, RoleNotAllowed
@@ -326,6 +326,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                 app.state.auth.request_code(conn, number, now())
         except (PhoneLocked, RateLimited) as exc:
             return page(request, 'sign_in.html', 429, error=str(exc), phone=phone)
+        except sms.SmsError as exc:  # the request rolled back: no code was kept, no hourly request was used up
+            return page(request, 'sign_in.html', 503, error=str(exc), phone=phone)
         except ValueError as exc:
             return page(request, 'sign_in.html', 400, error=str(exc), phone=phone)
         return page(request, 'code.html', phone=number)

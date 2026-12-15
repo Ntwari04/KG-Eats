@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt
 
 from app import scanner as scanning
-from app import audit, client_ip, delivery, documents, earnings, kyc, menu, order_flow, quoting, restaurants
+from app import audit, client_ip, delivery, documents, earnings, kyc, menu, order_flow, quoting, restaurants, sms
 from app.auth import AuthError, PhoneLocked, RateLimited
 from app.claims import ClaimUnavailable, claim_order
 from app.orders import InvalidTransition
@@ -461,6 +461,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     app.add_exception_handler(documents.UnsupportedType, problem(415))
     app.add_exception_handler(documents.VirusFound, problem(422))
     app.add_exception_handler(documents.ScanFailed, problem(503))
+    app.add_exception_handler(sms.SmsError, problem(503))
     app.add_exception_handler(ItemUnavailable, problem(409))
     app.add_exception_handler(BelowMinimumOrder, problem(422))
     app.add_exception_handler(delivery.OutOfDeliveryRange, problem(422))

@@ -54,7 +54,29 @@ A later migration that adds a table must lock it too (`ALTER TABLE ... ENABLE RO
 
 ## 5. Known limits
 
-- Real sign-in needs an SMS provider, and none is built yet: `app.main.create` uses a sender that shows codes
-  nowhere. Until one exists, a Supabase-backed copy cannot let anyone sign in.
+- Real sign-in needs SMS. Without `KE_SMS_PROVIDER` the app uses a sender that shows codes nowhere, so nobody can
+  sign in. See "SMS sign-in codes" below.
 - Payments run on the simulated provider only. Never set `KE_SIMULATED_PAYMENTS` on a copy that real people can reach.
 - Courier photos are stored in the database, so they count against the Supabase plan's storage and backups.
+
+## SMS sign-in codes (Africa's Talking)
+
+The app sends codes through Africa's Talking when these are set in the same terminal window, next to
+`KE_DATABASE_URL`. Type the key yourself, as for the database password: never paste it into the repo or into chat.
+
+```powershell
+$env:KE_SMS_PROVIDER = "africastalking"
+$env:KE_AT_USERNAME = "sandbox"
+$env:KE_AT_API_KEY = (Read-Host "Africa's Talking API key")
+$env:KE_AT_SANDBOX = "on"
+```
+
+Start with the sandbox (`KE_AT_USERNAME` is `sandbox`, `KE_AT_SANDBOX` is `on`): no real SMS is sent, and the message
+appears in the simulator in your Africa's Talking dashboard. For real SMS use your live username, the live key and
+`KE_AT_SANDBOX=off`. Optional: `KE_AT_SENDER_ID` (up to 11 letters or digits, if one is approved for your account) and
+`KE_AT_TIMEOUT` (seconds, 1 to 120). Details in `app/sms.py`.
+
+If a send fails, the visitor sees "The code could not be sent." (HTTP 503 on the API) and no code is kept, so a
+failure does not use up one of the five hourly requests. A wrong or half-set setting stops the server from starting.
+Each SMS costs money and sends the phone number and code to Africa's Talking, so name them in the privacy notice
+before real customers use the app. Not tested against the real service yet: try the sandbox first.
