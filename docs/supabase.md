@@ -1,0 +1,60 @@
+# Connecting Kigali Eats to Supabase
+
+The app needs only a Postgres connection string in `KE_DATABASE_URL`. Supabase is Postgres, so nothing in the code
+changes. Migrations stay with Alembic (`migrations/versions/`); Supabase's own migration folder is not used, so leave
+the GitHub integration's "Deploy to production" switch off.
+
+Not tested against a real Supabase project yet. Try it on a new, empty project first, never on one with data you need.
+
+## 1. Pick the right connection string (Supabase dashboard, Connect)
+
+- Use the **Direct connection** (port 5432) or the **Session pooler** (port 5432). Both work.
+- Do **not** use the Transaction pooler (port 6543): the Postgres driver here (psycopg 3) uses prepared statements,
+  which that mode does not support.
+- Write it as `postgresql+psycopg://postgres:PASSWORD@HOST:5432/postgres?sslmode=require`. Supabase gives the
+  prefix as `postgresql://`; add `+psycopg` after `postgresql`.
+
+## 2. Keep the secrets out of the repo and out of chat
+
+The database password and the `KE_AUTH_SECRET` belong in your own environment, never in a file that is committed and
+never pasted into a chat. In PowerShell, this reads the password without showing or saving it:
+
+```powershell
+$pw = Read-Host "Supabase database password" -AsSecureString
+$env:KE_DATABASE_URL = "postgresql+psycopg://postgres:" + [System.Net.NetworkCredential]::new('', $pw).Password + "@HOST:5432/postgres?sslmode=require"
+$env:KE_AUTH_SECRET = -join ((48..57 + 97..102) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
+```
+
+Replace `HOST` with the host from the dashboard (`db.<project>.supabase.co`, or the pooler host). Keep the same
+`KE_AUTH_SECRET` between restarts, or everybody is signed out.
+
+## 3. Create the tables
+
+```powershell
+.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+This applies migrations 0001 to 0021 to the Supabase database. Do not run `run_demo.py` against it: that script drops
+and recreates its own local database, and it only talks to the local Docker container.
+
+## 4. Row security (done by migration 0021)
+
+Supabase exposes every table in the `public` schema through a REST API that anyone holding the project's public
+`anon` key can call. Migration 0021 switches row security on for every table, with no policies, so that API returns
+nothing. The app connects as the `postgres` role, which row security does not apply to, so the app is unchanged.
+There is nothing extra to run: step 3 already did it. Check in the SQL editor if you like:
+
+```sql
+SELECT relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity;  -- should return no rows
+```
+
+A later migration that adds a table must lock it too (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY`).
+`backend_lab/test_migrations.py` fails until it does. The tables hold phone numbers, sign-in records and courier ID photos.
+
+## 5. Known limits
+
+- Real sign-in needs an SMS provider, and none is built yet: `app.main.create` uses a sender that shows codes
+  nowhere. Until one exists, a Supabase-backed copy cannot let anyone sign in.
+- Payments run on the simulated provider only. Never set `KE_SIMULATED_PAYMENTS` on a copy that real people can reach.
+- Courier photos are stored in the database, so they count against the Supabase plan's storage and backups.

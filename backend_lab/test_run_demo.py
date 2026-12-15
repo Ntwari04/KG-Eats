@@ -37,5 +37,22 @@ class PortCheckTests(unittest.TestCase):
         self.assertIn('already in use', str(stopped.exception))
 
 
+class RequestLogTests(unittest.TestCase):
+    def test_requests_are_logged_by_default_so_a_bounce_back_to_sign_in_can_be_seen(self):
+        self.assertEqual(run_demo.log_level({}), 'info')
+
+    def test_the_log_can_be_switched_off_or_left_on_explicitly(self):
+        for off in ('0', 'off', 'false', 'no', 'OFF'):
+            self.assertEqual(run_demo.log_level({'KE_DEMO_LOG': off}), 'warning', off)
+        for on in ('1', 'on', 'true', 'yes'):
+            self.assertEqual(run_demo.log_level({'KE_DEMO_LOG': on}), 'info', on)
+
+    def test_a_typo_is_refused_instead_of_guessed(self):
+        with self.assertRaises(SystemExit) as stopped:
+            run_demo.log_level({'KE_DEMO_LOG': 'maybe'})
+        self.assertIn('KE_DEMO_LOG', str(stopped.exception))
+        self.assertNotIn('maybe', str(stopped.exception))  # never echo what was typed
+
+
 if __name__ == '__main__':
     unittest.main()

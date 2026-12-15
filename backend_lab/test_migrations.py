@@ -133,6 +133,38 @@ class MigrationTests(unittest.TestCase):
                 with eng.begin() as c:
                     c.execute(stmt)
 
+    # --- row security (Supabase exposes public tables through a REST API; with no policy it sees nothing) ---
+    def tables_without_row_security(self):
+        with self.engine().connect() as c:
+            rows = c.execute(sa.text(
+                "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity ORDER BY 1"))
+            return [r[0] for r in rows]
+
+    def test_7_every_table_has_row_security_so_the_public_api_sees_nothing(self):
+        # A new migration that adds a table must also lock it: add `ENABLE ROW LEVEL SECURITY` for it.
+        self.assertEqual(self.tables_without_row_security(), [])
+        eng = self.engine()
+        with eng.begin() as c:
+            self.assertGreaterEqual(c.execute(sa.text('SELECT count(*) FROM users')).scalar(), 1)  # the owner still reads
+            c.execute(sa.text('DROP ROLE IF EXISTS ke_rls_probe'))
+            c.execute(sa.text('CREATE ROLE ke_rls_probe NOLOGIN NOBYPASSRLS'))  # like the API's anon role
+            c.execute(sa.text('GRANT SELECT ON users TO ke_rls_probe'))
+        try:
+            with eng.begin() as c:
+                c.execute(sa.text('SET LOCAL ROLE ke_rls_probe'))
+                self.assertEqual(c.execute(sa.text('SELECT count(*) FROM users')).scalar(), 0)
+        finally:
+            with eng.begin() as c:
+                c.execute(sa.text('DROP OWNED BY ke_rls_probe'))
+                c.execute(sa.text('DROP ROLE ke_rls_probe'))
+
+    def test_8_downgrade_unlocks_and_upgrade_locks_again(self):
+        command.downgrade(self.config(), '0020')
+        self.assertNotEqual(self.tables_without_row_security(), [])
+        command.upgrade(self.config(), 'head')
+        self.assertEqual(self.tables_without_row_security(), [])
+
 
 @unittest.skipUnless(sa is not None, 'sqlalchemy/alembic not installed')
 @unittest.skipUnless(SERVER_URL, 'KE_TEST_DATABASE_URL not set')

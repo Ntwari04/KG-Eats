@@ -229,3 +229,4 @@ A task is done when its check passes, the whole test suite is green, no price is
 Sources: the requirements draft, the risk analysis, the unit-economics sheet and the wireframes, plus the existing Kigali_Eats_Developer_Package folder.
 - Kit fidelity pass: the five kit screens were compared with the reference image and corrected (see docs/qa-report.md). The page background is #FAFAFA with white cards, as in the kit.
 - config/demo.json: each dish carries a description and ingredients; seed.py validates them with the dish_details rules.
+- Migration 0021: row security on every public table, for Supabase. See docs/supabase.md.

@@ -9,7 +9,7 @@ What it does, in order:
   4. Prints every sign-in code in this terminal, because no SMS is sent.
 
 It deletes and recreates the ke_demo database each time. Never use it for real customers.
-Stop it with Ctrl+C.
+Every request is printed in the terminal (set KE_DEMO_LOG=off to silence that). Stop it with Ctrl+C.
 """
 import os
 import secrets
@@ -34,6 +34,17 @@ def port_is_free(port):
         except OSError:
             return False
     return True
+
+
+def log_level(env=None):
+    """Each request is printed in the terminal (method, path, status) unless KE_DEMO_LOG is 0/off/false/no.
+    Form fields are never printed, so sign-in codes and phone numbers stay out of it."""
+    value = (os.environ if env is None else env).get('KE_DEMO_LOG', 'on').strip().lower()
+    if value in ('1', 'on', 'true', 'yes'):
+        return 'info'
+    if value in ('0', 'off', 'false', 'no'):
+        return 'warning'
+    sys.exit('KE_DEMO_LOG must be on or off.')
 
 
 def container_password():
@@ -90,7 +101,7 @@ def main():
     print(f'\nKigali Eats demo is running: http://127.0.0.1:{PORT}/app/sign-in')
     print('Demo phones: admin 0788000001, customer 0788000002, courier 0788000003, owners 0788000004 and 0788000005.')
     print('Sign-in codes appear here. Press Ctrl+C to stop.\n', flush=True)
-    uvicorn.run(app, host='127.0.0.1', port=PORT, log_level='warning')
+    uvicorn.run(app, host='127.0.0.1', port=PORT, log_level=log_level())
 
 
 if __name__ == '__main__':
