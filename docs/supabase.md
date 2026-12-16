@@ -21,12 +21,24 @@ never pasted into a chat. In PowerShell, this reads the password without showing
 
 ```powershell
 $pw = Read-Host "Supabase database password" -AsSecureString
-$env:KE_DATABASE_URL = "postgresql+psycopg://postgres:" + [System.Net.NetworkCredential]::new('', $pw).Password + "@HOST:5432/postgres?sslmode=require"
+$env:KE_DATABASE_URL = "postgresql+psycopg://postgres:" + [uri]::EscapeDataString([System.Net.NetworkCredential]::new('', $pw).Password) + "@HOST:5432/postgres?sslmode=require"
 $env:KE_AUTH_SECRET = -join ((48..57 + 97..102) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
 ```
 
 Replace `HOST` with the host from the dashboard (`db.<project>.supabase.co`, or the pooler host). Keep the same
 `KE_AUTH_SECRET` between restarts, or everybody is signed out.
+
+Things that went wrong the first time, so they need not go wrong again:
+- **Type only the password at the hidden prompt.** The text in quotes after `Read-Host` is just a label, and anything
+  typed there is shown on screen.
+- **`[uri]::EscapeDataString(...)` is needed** when the password has characters such as `@`, `#`, `/` or `:`. Without it
+  an `@` splits the string in the wrong place, and the error is "failed to resolve host" with the end of the password in
+  it. Even so, prefer a password of letters and digits only.
+- **The direct host needs IPv6.** If it says "connection timeout expired", use the **Session pooler** instead. Its user
+  name is `postgres.<project reference>`, and its host depends on your project's region and cluster (for example
+  `aws-1-eu-central-2.pooler.supabase.com`): copy it from the Connect screen, because a neighbouring region answers
+  "tenant or user not found".
+- A free project that has been idle may be **paused**; restore it on the dashboard first.
 
 ## 3. Create the tables
 
@@ -80,3 +92,9 @@ If a send fails, the visitor sees "The code could not be sent." (HTTP 503 on the
 failure does not use up one of the five hourly requests. A wrong or half-set setting stops the server from starting.
 Each SMS costs money and sends the phone number and code to Africa's Talking, so name them in the privacy notice
 before real customers use the app. Not tested against the real service yet: try the sandbox first.
+
+### Trying the sandbox on your own computer
+
+With the four variables set (and the Docker database running), `run_demo.py` uses the real SMS sender instead of
+printing the codes. Open the Africa's Talking sandbox's SMS simulator, launch a handset with a demo phone number such
+as +250788000002, sign in with that number, and read the code in the simulator. Nothing is printed in the terminal.

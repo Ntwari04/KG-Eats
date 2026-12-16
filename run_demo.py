@@ -10,6 +10,9 @@ What it does, in order:
 
 It deletes and recreates the ke_demo database each time. Never use it for real customers.
 Every request is printed in the terminal (set KE_DEMO_LOG=off to silence that). Stop it with Ctrl+C.
+
+To try Africa's Talking's sandbox instead of printing the codes, set KE_SMS_PROVIDER and the KE_AT_* settings first
+(see app/sms.py and docs/supabase.md); the codes are then sent as SMS and never printed.
 """
 import os
 import secrets
@@ -47,6 +50,16 @@ def log_level(env=None):
     sys.exit('KE_DEMO_LOG must be on or off.')
 
 
+def sms_sender(env=None):
+    """The real SMS sender when KE_SMS_PROVIDER and KE_AT_* are set (to try Africa's Talking's sandbox), else None:
+    then the codes are printed in this terminal. A wrong setting stops the demo with a message that never repeats it."""
+    from app import sms
+    try:
+        return sms.from_env(os.environ if env is None else env)
+    except ValueError as exc:
+        sys.exit(str(exc))
+
+
 def container_password():
     out = subprocess.run(['docker', 'exec', 'kigali-eats-pg', 'printenv', 'POSTGRES_PASSWORD'],
                          capture_output=True, text=True)
@@ -80,6 +93,7 @@ def main():
     if not port_is_free(PORT):
         sys.exit(f'Port {PORT} is already in use, probably by another copy of this demo. Stop that one first '
                  f'(Ctrl+C in its terminal), or pick another port: $env:KE_DEMO_PORT = "{PORT + 1}"')
+    real_sms = sms_sender()  # before the database is touched: a typo must not cost you the demo data
     # Heavy imports come after the check, so it can be tested with the standard library alone.
     import sqlalchemy as sa
     import uvicorn
@@ -95,12 +109,16 @@ def main():
             print(f'\n  >>> Sign-in code for {phone}: {code}\n', flush=True)
 
     engine = sa.create_engine(url, pool_pre_ping=True)
-    service = auth.AuthService(auth.load_auth_config(), auth.secret_from_env(), PrintingSender())
+    service = auth.AuthService(auth.load_auth_config(), auth.secret_from_env(), real_sms or PrintingSender())
     app = api.create_app(engine, service, simulated_payments=True)
     app.state.sweep = sweep.attach(app, engine, 60, retention_cfg=app.state.retention)
     print(f'\nKigali Eats demo is running: http://127.0.0.1:{PORT}/app/sign-in')
     print('Demo phones: admin 0788000001, customer 0788000002, courier 0788000003, owners 0788000004 and 0788000005.')
-    print('Sign-in codes appear here. Press Ctrl+C to stop.\n', flush=True)
+    if real_sms:
+        print(f"Sign-in codes are sent by SMS through Africa's Talking ({'SANDBOX' if real_sms.sandbox else 'LIVE'}); "
+              'they are not printed here. Press Ctrl+C to stop.\n', flush=True)
+    else:
+        print('Sign-in codes appear here. Press Ctrl+C to stop.\n', flush=True)
     uvicorn.run(app, host='127.0.0.1', port=PORT, log_level=log_level())
 
 

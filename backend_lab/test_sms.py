@@ -169,6 +169,48 @@ class SenderTests(unittest.TestCase):
         s2.send(PHONE, CODE)
         self.assertEqual(wire2.timeouts, [sms.DEFAULT_TIMEOUT])
 
+    def reason_logged(self, reply):
+        s, _ = sender(reply)
+        with self.assertLogs('kigali_eats', 'WARNING') as logged, self.assertRaises(sms.SmsError):
+            s.send(PHONE, CODE)
+        (line,) = logged.output
+        for secret in (CODE, PHONE, KEY, '250788', 'Failed', 'RWF', 'gateway'):
+            self.assertNotIn(secret, line)  # only fixed words and numbers
+        return line
+
+    def test_a_failed_send_logs_a_short_safe_reason_so_the_cause_can_be_found(self):
+        cases = [
+            (urllib.error.HTTPError('https://x', 401, 'no', {}, io.BytesIO(b'bad key ' + KEY.encode())), 'http-401'),
+            (urllib.error.HTTPError('https://x', 503, 'down', {}, io.BytesIO(b'')), 'http-503'),
+            (answer(101, status=500), 'http-500'),
+            (answer(403), 'provider-status-403'),
+            (answer(101, 405), 'provider-status-405'),
+            (answer(), 'no-recipients'),
+            (FakeResponse(b'<html>gateway</html>'), 'unreadable-reply'),
+            (FakeResponse({'nope': 1}), 'unexpected-reply'),
+            (urllib.error.URLError(f'{PHONE} {CODE}'), 'network'),
+            (socket.timeout('slow'), 'network'),
+            (answer(10000), 'unexpected-reply'),  # a number outside the provider's range is not trusted into the log
+            (answer(10 ** 40), 'unexpected-reply'),
+            (urllib.error.HTTPError('https://x', 700, 'odd', {}, io.BytesIO(b'')), 'unexpected-reply'),
+            (answer(101, status=99999), 'unexpected-reply'),
+        ]
+        for reply, reason in cases:
+            with self.subTest(reason):
+                self.assertTrue(self.reason_logged(reply).endswith(f'sms not sent: {reason}'), reason)
+
+    def test_the_reason_is_also_on_the_error_object_but_never_in_what_the_visitor_sees(self):
+        s, _ = sender(answer(403))
+        with self.assertLogs('kigali_eats', 'WARNING'), self.assertRaises(sms.SmsError) as err:
+            s.send(PHONE, CODE)
+        self.assertEqual(err.exception.reason, 'provider-status-403')
+        self.assertEqual(str(err.exception), 'The code could not be sent.')
+
+    def test_a_good_send_logs_nothing(self):
+        s, _ = sender(answer(101))
+        with self.assertNoLogs('kigali_eats', 'WARNING'):
+            s.send(PHONE, CODE)
+
     def test_the_key_is_not_shown_when_the_sender_is_printed(self):
         s, _ = sender(answer(101))
         self.assertNotIn(KEY, repr(s) + str(s))

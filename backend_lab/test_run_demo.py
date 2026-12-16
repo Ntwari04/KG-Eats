@@ -4,6 +4,7 @@ import socket
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import run_demo  # noqa: E402
@@ -52,6 +53,39 @@ class RequestLogTests(unittest.TestCase):
             run_demo.log_level({'KE_DEMO_LOG': 'maybe'})
         self.assertIn('KE_DEMO_LOG', str(stopped.exception))
         self.assertNotIn('maybe', str(stopped.exception))  # never echo what was typed
+
+
+AT = {'KE_SMS_PROVIDER': 'africastalking', 'KE_AT_USERNAME': 'sandbox', 'KE_AT_API_KEY': 'atsk_test_0123456789'}
+
+
+class SmsChoiceTests(unittest.TestCase):
+    def test_without_settings_codes_are_printed_in_the_terminal_as_before(self):
+        self.assertIsNone(run_demo.sms_sender({}))
+
+    def test_with_settings_the_real_sms_sender_is_used_so_the_sandbox_can_be_tried(self):
+        from app import sms
+        sender = run_demo.sms_sender(AT)
+        self.assertIsInstance(sender, sms.AfricasTalkingSender)
+        self.assertEqual(sender.username, 'sandbox')
+
+    def test_a_wrong_setting_stops_the_demo_without_echoing_the_value(self):
+        with self.assertRaises(SystemExit) as stopped:
+            run_demo.sms_sender({**AT, 'KE_AT_SANDBOX': 'sometimes'})
+        self.assertIn('KE_AT_SANDBOX', str(stopped.exception))
+        self.assertNotIn('sometimes', str(stopped.exception))
+
+    def test_main_checks_the_sms_settings_before_it_touches_the_database(self):
+        calls = []
+        original = (run_demo.port_is_free, run_demo.container_password, run_demo.fresh_database)
+        run_demo.port_is_free = lambda port: True
+        run_demo.container_password = lambda: calls.append('password') or 'x'
+        run_demo.fresh_database = lambda server: calls.append('reset') or 'url'
+        try:
+            with mock.patch.dict('os.environ', {'KE_SMS_PROVIDER': 'twilio'}), self.assertRaises(SystemExit):
+                run_demo.main()
+        finally:
+            run_demo.port_is_free, run_demo.container_password, run_demo.fresh_database = original
+        self.assertEqual(calls, [], 'a typo in the SMS settings must not cost you the demo database')
 
 
 if __name__ == '__main__':

@@ -234,3 +234,4 @@ Sources: the requirements draft, the risk analysis, the unit-economics sheet and
 - /app/privacy: draft privacy notice; open points in docs/open-decisions.md section 5.
 - Fonts: Bricolage Grotesque and Inter are served from app/web/static/fonts (see fonts/README.txt for source and licence).
 - .woff2 files get Cache-Control public, max-age 30 days; a replaced font needs a new file name (fonts/README.txt).
+- app/sms.py logs a safe failure reason; run_demo.py can use the real SMS sender (sandbox testing).

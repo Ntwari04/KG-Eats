@@ -8,6 +8,8 @@ Rules:
 - Only a clear "sent" or "queued" answer (status 100, 101 or 102) for every recipient counts as sent. Anything else,
   and any network trouble, raises SmsError. The code is stored in the same transaction as the send, so a failed send
   keeps no code and uses up none of the hourly requests.
+- The server log gets one line saying why a send failed ("sms not sent: http-401", "provider-status-403", "network"),
+  made only of fixed words and numbers, so a failure can be traced without leaking anything.
 - An error carries a fixed message only. It never holds the code, the number, the API key or anything the provider or
   the network said, and it is raised outside the except block so no chained error carries them either.
 - The API key goes in a header, never in the address or the body, and is not shown when the sender is printed.
@@ -23,7 +25,9 @@ The phone number and the code are sent to Africa's Talking: that is how SMS work
 named in the privacy notice before real customers use the app.
 """
 import json
+import logging
 import re
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -37,10 +41,14 @@ _FAILED = 'The code could not be sent.'
 
 
 class SmsError(Exception):
-    """The code could not be sent. The message is fixed on purpose."""
+    """The code could not be sent. The message is fixed on purpose.
 
-    def __init__(self, message=_FAILED):
+    `reason` is for the operator's log only: a fixed word or a number, such as http-401 or provider-status-403.
+    It never holds the code, the number, the key or anything the provider or the network said."""
+
+    def __init__(self, message=_FAILED, reason=None):
         super().__init__(message)
+        self.reason = reason
 
 
 class AfricasTalkingSender:
@@ -65,23 +73,44 @@ class AfricasTalkingSender:
             SANDBOX_URL if self.sandbox else URL, data=urllib.parse.urlencode(fields).encode(), method='POST',
             headers={'apiKey': self._api_key, 'Accept': 'application/json',
                      'Content-Type': 'application/x-www-form-urlencoded'})
-        sent = False
+        reason = 'network'
         try:
             with self._opener(request, timeout=self.timeout) as reply:
-                if getattr(reply, 'status', 201) in (200, 201):
-                    sent = _all_sent(json.loads(reply.read(_MAX_REPLY).decode('utf-8')))
-        except Exception:  # noqa: BLE001  any failure is "not sent"; the details are deliberately dropped
-            sent = False
-        if not sent:
-            raise SmsError()  # outside the except block: no chained error holds the number, code or key
+                status = getattr(reply, 'status', 201)
+                if status in (200, 201):
+                    reason = _verdict(json.loads(reply.read(_MAX_REPLY).decode('utf-8')))
+                else:
+                    reason = _http(status)
+        except urllib.error.HTTPError as err:
+            reason = _http(err.code)
+        except ValueError:  # the reply was not valid JSON text
+            reason = 'unreadable-reply'
+        except Exception:  # noqa: BLE001  any other failure is "not sent"; the details are deliberately dropped
+            reason = 'network'
+        if reason is not None:
+            logging.getLogger('kigali_eats').warning('sms not sent: %s', reason)  # a fixed word or a number only
+            raise SmsError(reason=reason)  # outside the except block: no chained error holds the number, code or key
 
 
-def _all_sent(data):
-    recipients = data['SMSMessageData']['Recipients'] if isinstance(data, dict) else None
-    if not isinstance(recipients, list) or not recipients:
-        return False
-    return all(isinstance(r, dict) and type(r.get('statusCode')) is int and r['statusCode'] in SENT
-               for r in recipients)
+def _http(status):
+    return f'http-{status}' if type(status) is int and 100 <= status <= 599 else 'unexpected-reply'
+
+
+def _verdict(data):
+    """None when every recipient was sent or queued, else a short reason made of fixed words and a number."""
+    message = data.get('SMSMessageData') if isinstance(data, dict) else None
+    recipients = message.get('Recipients') if isinstance(message, dict) else None
+    if not isinstance(recipients, list):
+        return 'unexpected-reply'
+    if not recipients:
+        return 'no-recipients'
+    for r in recipients:
+        code = r.get('statusCode') if isinstance(r, dict) else None
+        if type(code) is not int or not 0 <= code <= 9999:
+            return 'unexpected-reply'
+        if code not in SENT:
+            return f'provider-status-{code}'
+    return None
 
 
 _OWN = ('KE_AT_USERNAME', 'KE_AT_API_KEY', 'KE_AT_SENDER_ID', 'KE_AT_SANDBOX', 'KE_AT_TIMEOUT')
