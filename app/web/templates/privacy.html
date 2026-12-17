@@ -43,7 +43,7 @@
   <h2>Cookies</h2>
   <p>A few small cookies that the app needs to work. There are no advertising or tracking cookies.</p>
   <ul>
-    <li><code>ke_session</code> keeps you signed in, for up to {{ days(session_days) }}.</li>
+    <li><code>{{ session_cookie }}</code> keeps you signed in, for up to {{ days(session_days) }}.</li>
     <li><code>ke_cart</code> remembers your cart.</li>
     <li><code>ke_loc</code> remembers the area or pin you chose, for {{ days(location_days) }}.</li>
     <li><code>ke_lang</code> remembers your language, for up to a year.</li>

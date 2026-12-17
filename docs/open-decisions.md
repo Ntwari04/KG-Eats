@@ -143,3 +143,20 @@ Built in the More menu, with these still to confirm before real customers use it
   and gives the contact email and WhatsApp number from `web.json` (a personal email and phone given "for now": replace
   them with company ones). The page still carries its "Draft" label until the team says to remove it. The wallet
   lines describe data kept once the wallet is switched on.
+
+## 8. Separate sites per role (engineering and operations)
+
+Built 17 Dec 2026 (`app/surfaces.py`, `run_sites.py`). Still to decide before real use:
+
+- **Addresses.** Which web address each site gets (for example `admin.`, `courier.`, `restaurant.` in front of your
+  domain). The refusal message cannot name the other site until these exist: it only says to use the site for your
+  account type.
+- **Admin exposure.** The admin site has the sign-in trail and courier photos. Recommended: reachable only from a VPN
+  or an allow-list of addresses, which the hosting setup would provide, not the app.
+- **One number, one role.** An account has one role. Approving a courier turns that number into a courier account, so
+  it can no longer order on the customer site (this was already true before the split). Decide whether the same
+  person may be both, or must use another number.
+- **Sign-in trail wording.** A correct code on the wrong site is recorded as a normal sign-in, then the session is
+  ended at once. The trail does not yet say it was turned away.
+- **Who runs the payment sweep.** Exactly one process should (the admin site, in `run_sites.py`). A real deployment
+  needs the same rule written into its setup.

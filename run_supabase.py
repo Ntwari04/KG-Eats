@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'backend_lab'))
 
 import run_demo  # noqa: E402  (its helpers: port check, request log level, SMS choice)
+from app import surfaces  # noqa: E402
 
 HOST = '127.0.0.1'
 
@@ -42,6 +43,11 @@ def parse_args(argv):
     p.add_argument('--simulated-payments', action='store_true',
                    help='let a signed-in customer mark their own order as paid (a look around on your own computer only)')
     p.add_argument('--port', type=int, default=int(os.environ.get('KE_DEMO_PORT', '8000')))
+    p.add_argument('--surface', choices=surfaces.SURFACES, default='all',
+                   help='which site to be: customer, restaurant, courier or admin serve only that audience (see '
+                        'run_sites.py to start all four); the default serves every screen')
+    p.add_argument('--no-sweep', action='store_true',
+                   help='do not run the payment sweep in this process (when another process runs it)')
     return p.parse_args(argv)
 
 
@@ -157,11 +163,13 @@ def main(argv=None, env=None):
             print(f'\n  >>> Sign-in code for {phone_}: {code}\n', flush=True)
 
     service = auth.AuthService(auth.load_auth_config(), secret.encode(), real_sms or PrintingSender())
-    app = api.create_app(engine, service, simulated_payments=args.simulated_payments)
-    app.state.sweep = sweep.attach(app, engine, 60, retention_cfg=app.state.retention)
-    print(f'\nKigali Eats is running on your database: http://{HOST}:{args.port}/app/sign-in  (this computer only)')
-    print('Payments are SIMULATED: any signed-in customer can mark an order as paid.' if args.simulated_payments
-          else 'Payments are not simulated, so an order cannot be paid until a real provider exists.')
+    app = api.create_app(engine, service, simulated_payments=args.simulated_payments, surface=args.surface)
+    app.state.sweep = None if args.no_sweep else sweep.attach(app, engine, 60, retention_cfg=app.state.retention)
+    site = 'Kigali Eats' if args.surface == 'all' else f'Kigali Eats {args.surface} site'
+    print(f'\n{site} is running on your database: http://{HOST}:{args.port}/app/sign-in  (this computer only)')
+    if args.surface in ('all', 'customer'):  # payments are the customer site's business
+        print('Payments are SIMULATED: any signed-in customer can mark an order as paid.' if args.simulated_payments
+              else 'Payments are not simulated, so an order cannot be paid until a real provider exists.')
     print("Sign-in codes are sent by SMS through Africa's Talking." if real_sms
           else 'Sign-in codes appear here. Press Ctrl+C to stop.')
     if generated:

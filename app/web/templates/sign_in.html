@@ -2,8 +2,19 @@
 {% block title %}Kigali Eats: welcome{% endblock %}
 {% block body %}
 <div class="pad" style="padding-top:72px">
+  {% if surface == 'restaurant' %}
+  <h1>Kigali Eats for restaurants</h1>
+  <p class="muted" style="margin-top:8px">Sign in to see your orders, your menu and your payouts.</p>
+  {% elif surface == 'courier' %}
+  <h1>Kigali Eats for couriers</h1>
+  <p class="muted" style="margin-top:8px">Sign in to find deliveries, or to apply to become a courier.</p>
+  {% elif surface == 'admin' %}
+  <h1>Kigali Eats admin</h1>
+  <p class="muted" style="margin-top:8px">For Kigali Eats staff only.</p>
+  {% else %}
   <h1>Kigali Eats</h1>
   <p class="muted" style="margin-top:8px">Order from nearby restaurants. Delivered by independent couriers.</p>
+  {% endif %}
 </div>
 <form class="pad stack" method="post" action="/app/sign-in" style="padding-top:44px">
   <label>Phone number
@@ -14,8 +25,10 @@
   <p class="caption">We will text you a code.</p>
   <a class="link" href="/app/privacy">How we use your phone number: privacy notice</a>
 </form>
+{% if surface in ('all', 'customer') %}
 <div class="pad">
   <span class="link muted">Deliver with us · coming soon</span><br>
   <span class="link muted">Add your restaurant · coming soon</span>
 </div>
+{% endif %}
 {% endblock %}

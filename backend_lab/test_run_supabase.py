@@ -84,6 +84,17 @@ class SettingsTests(unittest.TestCase):
         self.assertFalse(args.simulated_payments)  # nobody can mark an order as paid unless it is asked for
         self.assertEqual(args.port, 8000)
 
+    def test_it_runs_every_screen_unless_told_which_site_to_be(self):
+        args = run_supabase.parse_args([])
+        self.assertEqual(args.surface, 'all')
+        self.assertFalse(args.no_sweep)
+
+    def test_each_site_can_be_chosen_and_nothing_else(self):
+        for site in ('customer', 'restaurant', 'courier', 'admin', 'all'):
+            self.assertEqual(run_supabase.parse_args(['--surface', site]).surface, site)
+        with self_quiet(), self.assertRaises(SystemExit):
+            run_supabase.parse_args(['--surface', 'staff'])
+
     def test_it_listens_on_this_computer_only(self):
         self.assertEqual(run_supabase.HOST, '127.0.0.1')
         try:
@@ -257,6 +268,39 @@ class DatabaseTests(unittest.TestCase):
         self.assertIsInstance(self.served[-1][0].state.auth.sender, sms.AfricasTalkingSender)
         self.assertIn('Africa', out.getvalue())
         self.assertNotIn('atsk_', out.getvalue())
+
+    # --- one site per audience ---------------------------------------------------------------------------------
+    def test_the_chosen_site_is_the_one_that_runs(self):
+        for site in ('customer', 'restaurant', 'courier', 'admin'):
+            with self.subTest(site=site):
+                self.run_main('--admin', ADMIN, '--surface', site)
+                app = self.served[-1][0]
+                self.assertEqual((app.state.surface, app.state.session_cookie), (site, f'ke_session_{site}'))
+
+    def test_with_no_choice_every_screen_runs_as_before(self):
+        self.run_main('--admin', ADMIN)
+        self.assertEqual(self.served[-1][0].state.surface, 'all')
+
+    def test_the_payment_sweep_runs_unless_switched_off_for_this_site(self):
+        self.run_main('--admin', ADMIN)
+        self.assertIsNotNone(self.served[-1][0].state.sweep)
+        self.run_main('--surface', 'customer', '--no-sweep')
+        self.assertIsNone(self.served[-1][0].state.sweep)
+
+    def test_only_the_customer_and_all_banners_talk_about_payments(self):
+        for site, talks in (('all', True), ('customer', True), ('restaurant', False), ('courier', False), ('admin', False)):
+            with self.subTest(site=site):
+                out = io.StringIO()
+                with redirect_stdout(out), redirect_stderr(io.StringIO()):
+                    run_supabase.main(['--admin', ADMIN, '--surface', site], self.env)
+                self.assertEqual('Payments' in out.getvalue(), talks)
+
+    def test_the_banner_names_the_site(self):
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            run_supabase.main(['--admin', ADMIN, '--surface', 'courier', '--port', '8012'], self.env)
+        self.assertIn('courier site', out.getvalue())
+        self.assertIn('http://127.0.0.1:8012/app/sign-in', out.getvalue())
 
     def test_a_start_that_fails_part_way_keeps_nothing_it_had_begun(self):
         def fails(conn, now, phone):

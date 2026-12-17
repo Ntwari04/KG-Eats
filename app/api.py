@@ -25,6 +25,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt
 
 from app import scanner as scanning
+from app import surfaces
 from app import audit, client_ip, delivery, documents, earnings, kyc, menu, order_flow, quoting, restaurants, sms, wallet
 from app.auth import AuthError, PhoneLocked, RateLimited
 from app.claims import ClaimUnavailable, claim_order
@@ -139,13 +140,18 @@ def roles(*allowed):
 def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simulated_payments=False,
                delivery_cfg=None, pricing_cfg=None, menu_cfg=None, web_cfg=None, docs_enabled=False,
                documents_cfg=None, operations_cfg=None, retention_cfg=None, forwarded_hops=0,
-               scanner=None, wallet_cfg=None):
+               scanner=None, wallet_cfg=None, surface='all'):
     """simulated_payments=True adds the test-only route that forces a payment outcome.
     Leave it off anywhere real customers could reach.
 
-    docs_enabled=True serves /docs, /redoc and /openapi.json, which list every route. Off by default."""
+    docs_enabled=True serves /docs, /redoc and /openapi.json, which list every route. Off by default.
+
+    surface picks the site this server is: 'customer', 'restaurant', 'courier' or 'admin' serves only that audience's
+    pages and routes, with its own sign-in cookie (see app/surfaces.py). The default, 'all', serves everything."""
     app = FastAPI(title='Kigali Eats API', docs_url='/docs' if docs_enabled else None,
                   redoc_url='/redoc' if docs_enabled else None, openapi_url='/openapi.json' if docs_enabled else None)
+    app.state.surface = surfaces.parse(surface)
+    app.state.session_cookie = surfaces.session_cookie(surface)
     app.state.engine = engine
     audit.install(engine)  # event log lines are written when their transaction commits
     app.state.auth = auth
@@ -169,6 +175,16 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
 
     documents_cfg = documents_cfg or documents.load_documents_config()
     body_limit = documents_cfg.max_bytes + 64 * 1024  # a photo plus the form around it; nothing else is this big
+
+    if surface != 'all':
+        @app.middleware('http')
+        async def only_this_site(request: Request, call_next):
+            """The other sites' pages and routes do not exist here: a plain 404, before anything else runs."""
+            if surfaces.allows(surface, request.method, request.url.path):
+                return await call_next(request)
+            if request.url.path.startswith('/app') and hasattr(app.state, 'error_page'):
+                return app.state.error_page(request, 404, 'That page is on another Kigali Eats site.')
+            return JSONResponse(status_code=404, content={'detail': 'Not found'})
 
     @app.middleware('http')
     async def limit_body(request: Request, call_next):

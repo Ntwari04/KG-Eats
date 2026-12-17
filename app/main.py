@@ -16,6 +16,9 @@ KE_SIMULATED_PAYMENTS  set to 1 to run in DEMO MODE: the pay page gets a "Demo: 
 KE_SMS_PROVIDER   africastalking, to send sign-in codes by SMS through Africa's Talking (then KE_AT_USERNAME and
                   KE_AT_API_KEY are required; KE_AT_SENDER_ID, KE_AT_SANDBOX and KE_AT_TIMEOUT are optional). Unset
                   means SIMULATED SMS: codes are NOT delivered, so nobody can sign in. See app/sms.py.
+KE_SURFACE        which site this server is: customer, restaurant, courier or admin. It serves only that audience's
+                  pages and routes, keeps its own sign-in cookie and signs in only its own accounts. Unset (or all)
+                  serves everything. Run one server per site, all on the same database. See app/surfaces.py.
 KE_SWEEP_EVERY    seconds between the server's own payment sweeps (default 60; 0 or off to switch it off, for
                   example when `python -m app.sweep` runs from a scheduler instead). See app/sweep.py.
 
@@ -34,7 +37,7 @@ from app.audit import configure_logging
 from app.auth import AuthService, SimulatedCodeSender, load_auth_config, secret_from_env
 import logging
 
-from app import client_ip, demo_mode, scanner, sms, sweep
+from app import client_ip, demo_mode, scanner, sms, surfaces, sweep
 
 
 def create():
@@ -48,6 +51,7 @@ def create():
         hops = client_ip.hops_from_env(os.environ)
         virus_scanner = scanner.from_env(os.environ)
         demo = demo_mode.enabled_from_env(os.environ)
+        surface = surfaces.from_env(os.environ)
     except ValueError as exc:
         raise RuntimeError(str(exc)) from None
     auth = AuthService(load_auth_config(), secret_from_env(), sender or SimulatedCodeSender())
@@ -63,6 +67,6 @@ def create():
             'SIMULATED PAYMENTS are ON (KE_SIMULATED_PAYMENTS): customers can mark their own orders paid and no real '
             'money moves. Never run this for real customers.')
     app = create_app(engine, auth, docs_enabled=os.environ.get('KE_API_DOCS') == '1', forwarded_hops=hops,
-                     scanner=virus_scanner, simulated_payments=demo)
+                     scanner=virus_scanner, simulated_payments=demo, surface=surface)
     app.state.sweep = sweep.attach(app, engine, every, retention_cfg=app.state.retention) if every else None  # unpaid payments time out by themselves
     return app

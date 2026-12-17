@@ -27,6 +27,7 @@ from fastapi.templating import Jinja2Templates
 from pathlib import Path
 
 from app import scanner as scanning
+from app import surfaces
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -37,7 +38,7 @@ from app.web import format as fmt
 from app.web import more
 
 HERE = Path(__file__).resolve().parent
-SESSION_COOKIE, CART_COOKIE, LOCATION_COOKIE = 'ke_session', 'ke_cart', 'ke_loc'
+CART_COOKIE, LOCATION_COOKIE = 'ke_cart', 'ke_loc'
 WALLET_LOCKED = 'Too many wrong PINs. Try again later, or reset your PIN with a text-message code.'
 LOCATION_COOKIE_DAYS = 30
 MAX_QUANTITY = 20
@@ -63,7 +64,6 @@ STATUS_LABEL = {'placed': 'Order placed', 'accepted': 'Restaurant accepted', 'pr
                 'ready': 'Being prepared', 'picked_up': 'On the way', 'delivered': 'Delivered',
                 'cancelled': 'Cancelled'}
 FINISHED = ('delivered', 'cancelled')
-LANDING = {'restaurant': '/app/restaurant/orders', 'courier': '/app/courier/offers', 'admin': '/app/admin/couriers'}
 KYC_TABS = {'pending': 'Pending', 'approved': 'Approved', 'suspended': 'Suspended', 'rejected': 'Rejected'}
 DOCUMENT_LABEL = {'id': 'National ID photo', 'selfie': 'Selfie', 'licence': 'Driving licence'}
 PHOTO_NAME = {'id': 'national ID', 'selfie': 'face (a selfie)', 'licence': 'driving licence'}
@@ -99,10 +99,10 @@ def web_roles(*allowed):
     allowed = frozenset(allowed)
 
     def guard(request: Request) -> dict:
-        token = request.cookies.get(SESSION_COOKIE)
+        state = request.app.state
+        token = request.cookies.get(state.session_cookie)  # each site keeps its own sign-in (app/surfaces.py)
         if not token:
             raise WebRedirect('/app/sign-in')
-        state = request.app.state
         try:
             with state.engine.begin() as conn:
                 user = state.auth.authenticate(conn, token, state.clock())
@@ -274,12 +274,14 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
           operations_cfg, payments_cfg, wallet_cfg):
     def language_context(request):  # every page can say t('phrase') in the visitor's language (cookie ke_lang)
         lang = i18n.normalize(request.cookies.get(i18n.COOKIE))
-        return {'lang': lang, 't': i18n.translator(lang)}
+        return {'lang': lang, 't': i18n.translator(lang), 'surface': surface,
+                'home': surfaces.home(surface)}
 
     templates = Jinja2Templates(directory=str(HERE / 'templates'), context_processors=[language_context])
     templates.env.filters.update(rwf=fmt.rwf, km=fmt.km, phone=fmt.phone, percent=fmt.percent)
     router = Prefixed(app, '/app')
     engine = app.state.engine
+    surface, session_cookie = app.state.surface, app.state.session_cookie
     pin_secret = app.state.auth.pin_secret()
 
     def now():
@@ -313,13 +315,13 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         return error_page(request, exc.status, exc.message)
 
     @app.get('/', include_in_schema=False)
-    def root():
-        return RedirectResponse('/app/welcome', status_code=303)
+    def root():  # the staff sites have no welcome page: they open on sign-in
+        return RedirectResponse('/app/welcome' if surface in ('all', 'customer') else '/app/sign-in', status_code=303)
 
     # --- front door: a first look for new visitors; people who are already signed in go straight to their home ----
     @router.get('/welcome')
     def welcome_page(request: Request):
-        token = request.cookies.get(SESSION_COOKIE)
+        token = request.cookies.get(session_cookie)
         if token:
             with db() as conn:
                 try:
@@ -327,13 +329,13 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                 except AuthError:  # a dead or junk cookie is just a visitor
                     user = None
             if user:
-                return RedirectResponse(LANDING.get(user['role'], '/app/'), status_code=303)
+                return RedirectResponse(surfaces.landing(surface, user['role']), status_code=303)
         return page(request, 'welcome.html')
 
     # --- the privacy notice: public, and every number on it comes from config ---------------------------------
     @router.get('/privacy')
     def privacy_page(request: Request):
-        return page(request, 'privacy.html', retention=app.state.retention, company=web_cfg.company_name,
+        return page(request, 'privacy.html', session_cookie=session_cookie, retention=app.state.retention, company=web_cfg.company_name,
                     contact_email=web_cfg.contact_email, contact_phone=web_cfg.support_whatsapp,
                     session_days=max(1, app.state.auth.cfg.session_ttl_seconds // 86400),
                     location_days=LOCATION_COOKIE_DAYS)
@@ -343,10 +345,20 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     def sign_in_page(request: Request):
         return page(request, 'sign_in.html')
 
+    def may_start_here(number):
+        """The staff sites only talk to accounts they serve: no text is sent to a stranger, and none is made."""
+        if surfaces.creates_accounts(surface):
+            return True
+        with db() as conn:
+            role = conn.execute(text('SELECT role FROM users WHERE phone = :p'), {'p': number}).scalar()
+        return role in surfaces.sign_in_roles(surface)
+
     @router.post('/sign-in', dependencies=[Depends(same_origin)])
     def send_code(request: Request, phone: str = Form('')):
         try:
             number = normalize_phone(phone)
+            if not may_start_here(number):  # looks the same, sends nothing
+                return page(request, 'code.html', phone=number)
             with db() as conn:
                 app.state.auth.request_code(conn, number, now())
         except (PhoneLocked, RateLimited) as exc:
@@ -359,6 +371,12 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
 
     @router.post('/verify', dependencies=[Depends(same_origin)])
     def verify(request: Request, phone: str = Form(''), code: str = Form('')):
+        try:
+            number = normalize_phone(phone)
+        except ValueError:
+            number = None
+        if number is None or not may_start_here(number):  # a stranger on a staff site: the same answer as a wrong code
+            return page(request, 'code.html', 401, phone=phone, error='Invalid or expired code')
         with db() as conn:  # a wrong code is returned, not raised, so the attempt counter commits
             result = app.state.auth.verify_code(conn, phone, code, now())
             role = conn.execute(text('SELECT role FROM users WHERE id = :i'), {'i': result.user_id}).scalar() \
@@ -370,8 +388,14 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             locked = result.reason == 'locked'
             message = 'Too many wrong codes. Try again later.' if locked else 'Invalid or expired code'
             return page(request, 'code.html', 429 if locked else 401, phone=phone, error=message)
-        response = RedirectResponse(LANDING.get(role, '/app/'), status_code=303)
-        response.set_cookie(SESSION_COOKIE, result.token, httponly=True, samesite='lax',
+        allowed = surfaces.sign_in_roles(surface)
+        if allowed is not None and role not in allowed:  # the code was right, but this account belongs on another site
+            with db() as conn:
+                app.state.auth.revoke_token(conn, result.token, now())
+            return page(request, 'sign_in.html', 403,
+                        error='This account cannot sign in here. Use the Kigali Eats site for your account type.')
+        response = RedirectResponse(surfaces.landing(surface, role), status_code=303)
+        response.set_cookie(session_cookie, result.token, httponly=True, samesite='lax',
                             secure=request.url.scheme == 'https', max_age=app.state.auth.cfg.session_ttl_seconds)
         if default and read_location(request) is None:  # a new device starts at the person's default address
             write_location(request, response, default['lat'], default['lng'], default['label'])
@@ -384,17 +408,17 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
 
     @router.post('/sign-out', dependencies=[Depends(same_origin)])
     def sign_out(request: Request):
-        token = request.cookies.get(SESSION_COOKIE)
+        token = request.cookies.get(session_cookie)
         if token:  # end the session itself, not just this browser's copy of the cookie
             with db() as conn:
                 app.state.auth.revoke_token(conn, token, now())
         response = RedirectResponse('/app/sign-in', status_code=303)
-        response.delete_cookie(SESSION_COOKIE)
+        response.delete_cookie(session_cookie)
         return response
 
     @router.post('/sign-out-everywhere', dependencies=[Depends(same_origin)])
     def sign_out_everywhere(request: Request):
-        token = request.cookies.get(SESSION_COOKIE)
+        token = request.cookies.get(session_cookie)
         if token:
             with db() as conn:
                 try:
@@ -404,7 +428,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                 if user:
                     app.state.auth.sign_out_everywhere(conn, user['id'], now())
         response = RedirectResponse('/app/sign-in', status_code=303)
-        response.delete_cookie(SESSION_COOKIE)
+        response.delete_cookie(session_cookie)
         return response
 
     # --- location ---------------------------------------------------------------------------------------
@@ -844,7 +868,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
 
     # --- C13: more (was account) ------------------------------------------------------------------------------------
     def set_session(request, response, token):
-        response.set_cookie(SESSION_COOKIE, token, httponly=True, samesite='lax',
+        response.set_cookie(session_cookie, token, httponly=True, samesite='lax',
                             secure=request.url.scheme == 'https', max_age=app.state.auth.cfg.session_ttl_seconds)
 
     more.mount(router, app, page=page, go=go, db=db, now=now, customer=customer, same_origin=same_origin,

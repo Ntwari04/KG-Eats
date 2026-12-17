@@ -88,6 +88,41 @@ everybody is signed out):
 
 Open http://127.0.0.1:8000/app/sign-in, enter your own number and use the code printed in the terminal.
 
+### One site per audience (customer, restaurant, courier, admin)
+
+`run_sites.py` runs the four sites side by side, each its own server on its own port, all on the same database:
+
+```powershell
+.venv\Scripts\python.exe run_sites.py --admin 0788123456 --load-demo --simulated-payments
+```
+
+| Site | Address | Who signs in |
+|---|---|---|
+| customer | http://127.0.0.1:8010/app/sign-in | customers (a new number becomes a customer) |
+| restaurant | http://127.0.0.1:8011/app/sign-in | restaurant owners |
+| courier | http://127.0.0.1:8012/app/sign-in | couriers, and customers who want to apply |
+| admin | http://127.0.0.1:8013/app/sign-in | admins |
+
+- **Why separate:** each site serves only its own audience's pages and API routes. The admin screens do not exist on
+  the customer site (a plain "That page is on another Kigali Eats site" 404), and the other way round. Each site also
+  keeps its sign-in in its own cookie (`ke_session_customer`, `ke_session_admin` and so on). A browser shares cookies
+  between ports on one host, so before this, signing in on one port signed you out of the next. Now you can be an
+  admin, a restaurant, a courier and a customer in four tabs at once.
+- **Order of starting:** the admin site starts first, alone, because only it makes the first admin (`--admin`) and
+  loads the demo (`--load-demo`). The others start when it answers. Only the admin site runs the payment sweep, and
+  only the customer site gets `--simulated-payments`. Ctrl+C once stops all four. Each line printed is marked with its
+  site's name. `--base-port 9000` moves all four ports.
+- **Signing in on the wrong site:** a code for a number whose account belongs on another site is checked, then refused
+  with "This account cannot sign in here. Use the Kigali Eats site for your account type.", and the session is ended
+  at once. The restaurant and admin sites never make accounts and never send a text to a number that is not one of
+  theirs: a stranger sees the same code page and a wrong-code answer, so they learn nothing about who has an account.
+- **One site alone:** `run_supabase.py --surface courier --port 8012` (customer, restaurant, courier or admin). With no
+  `--surface` the app serves every screen on one port, as before, and keeps the old `ke_session` cookie.
+- **On a real server:** start one server per site with `KE_SURFACE=customer` (and so on), all on the same
+  `KE_DATABASE_URL`, each behind its own address such as `admin.example.com`. Run the payment sweep in exactly one
+  of them, or from a scheduler, and give the others `KE_SWEEP_EVERY=0`. Keep the admin site off the public internet if
+  you can (a VPN or an address allow-list in front of it).
+
 ## 6. Known limits
 
 - Real sign-in needs SMS. Without `KE_SMS_PROVIDER` the app uses a sender that shows codes nowhere, so nobody can
