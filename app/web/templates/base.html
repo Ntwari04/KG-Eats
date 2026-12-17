@@ -33,7 +33,7 @@
 <header class="shopbar">
   <div>
     <h3>Kigali Eats admin</h3>
-    <p class="caption">{% if atab == 'operations' %}Live view of orders. This page refreshes by itself.{% elif atab == 'sign_ins' %}Who tried to sign in, and what happened.{% else %}Review courier applications.{% endif %}</p>
+    <p class="caption">{% if atab == 'operations' %}Live view of orders. This page refreshes by itself.{% elif atab == 'sign_ins' %}Who tried to sign in, and what happened.{% elif atab == 'map' %}Where the active couriers are right now.{% else %}Review courier applications.{% endif %}</p>
   </div>
   <div class="bar-actions">
     <form method="post" action="/app/sign-out"><button class="btn btn-secondary btn-small" type="submit">Sign out</button></form>
@@ -42,6 +42,7 @@
 </header>
 <nav class="tabs" aria-label="Admin">
   <a href="/app/admin/operations"{% if atab == 'operations' %} aria-current="page"{% endif %}>Live operations</a>
+  <a href="/app/admin/map"{% if atab == 'map' %} aria-current="page"{% endif %}>Courier map</a>
   <a href="/app/admin/couriers"{% if atab == 'couriers' %} aria-current="page"{% endif %}>Courier verification</a>
   <a href="/app/admin/sign-ins"{% if atab == 'sign_ins' %} aria-current="page"{% endif %}>Sign-in trail</a>
 </nav>

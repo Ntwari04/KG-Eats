@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Courier map · Kigali Eats{% endblock %}
+{% block body %}
+<link rel="stylesheet" href="/app/static/vendor/leaflet/leaflet.css">
+<div class="pad stack">
+  <h2>Courier map</h2>
+  <section class="card stack" aria-labelledby="admin-map-title">
+    <h3 id="admin-map-title">Active couriers</h3>
+    <div id="courier-map" class="live-map live-map-tall" role="img" aria-label="Map of every online courier and every courier on a delivery"
+         data-feed="/app/admin/map/positions" data-poll="10" data-admin="1"
+         data-empty="No courier is sharing a location right now."></div>
+    <p id="track-note" class="caption" role="status" aria-live="polite">Loading the map.</p>
+    <noscript><p class="caption">The live map needs JavaScript.</p></noscript>
+  </section>
+  <p class="caption">Every courier who is online or on a delivery appears while their phone is sending its location. Orange is a courier on a delivery, dark is a courier waiting for an order, and grey has not been heard from for a couple of minutes. Tap a courier for details. A courier who goes offline disappears at once.</p>
+</div>
+<script src="/app/static/vendor/leaflet/leaflet.js"></script>
+<script src="/app/static/tracking-map.js"></script>
+{% endblock %}

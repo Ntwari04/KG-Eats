@@ -275,7 +275,7 @@ class PhotoRetentionTests(unittest.TestCase):
             c.execute(sa.text("INSERT INTO auth_events (phone, event, created_at) VALUES ('+250788600001','signed_in', :t)"),
                       {'t': NOW - days(400)})
         self.assertEqual(retention.run_all(self.engine, NOW, CFG),
-                         {'auth_events': 1, 'rejected_photos': 3, 'unused_photos': 0})
+                         {'auth_events': 1, 'rejected_photos': 3, 'unused_photos': 0, 'courier_positions': 0})
         self.applicant('rejected', NOW - days(60))
         with mock.patch.object(retention, 'purge_auth_events', side_effect=RuntimeError('boom')):
             with self.assertRaises(RuntimeError):

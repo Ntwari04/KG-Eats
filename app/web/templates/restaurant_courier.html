@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Courier for order {{ short }}{% endblock %}
+{% block body %}
+<link rel="stylesheet" href="/app/static/vendor/leaflet/leaflet.css">
+<div class="pad stack">
+  <a class="link" href="/app/restaurant/orders">Back to orders</a>
+  <h2>Courier for order #{{ short }}</h2>
+  <section class="card stack" aria-labelledby="courier-map-title">
+    <h3 id="courier-map-title">Live map</h3>
+    <div id="courier-map" class="live-map" role="img" aria-label="Map showing your restaurant, the delivery spot and the courier"
+         data-feed="/app/restaurant/orders/{{ order.id }}/courier-position" data-poll="10"
+         data-empty="The courier's location has not arrived yet." data-empty-on-way="The courier is on the way to the customer. Their location has not arrived yet."></div>
+    <p id="track-note" class="caption" role="status" aria-live="polite">The courier's location appears here once their phone sends it.</p>
+    <noscript><p class="caption">The live map needs JavaScript.</p></noscript>
+  </section>
+  <p class="caption">The map updates by itself every few seconds. A courier's phone can only send its location while their delivery page is open.</p>
+</div>
+<script src="/app/static/vendor/leaflet/leaflet.js"></script>
+<script src="/app/static/tracking-map.js"></script>
+{% endblock %}

@@ -61,24 +61,29 @@ class RetentionConfigTests(unittest.TestCase):
         self.assertGreaterEqual(cfg.auth_events_days, 1)
 
     def test_a_file_can_be_chosen_by_environment_variable(self):
-        path = self.write({'auth_events_days': 45, 'rejected_photos_days': 20, 'unused_photos_days': 3})
+        path = self.write({'auth_events_days': 45, 'rejected_photos_days': 20, 'unused_photos_days': 3,
+                           'courier_positions_hours': 12})
         with mock.patch.dict(os.environ, {'KE_RETENTION_CONFIG': str(path)}):
             cfg = retention.load_retention_config()
-        self.assertEqual((cfg.auth_events_days, cfg.rejected_photos_days, cfg.unused_photos_days), (45, 20, 3))
+        self.assertEqual((cfg.auth_events_days, cfg.rejected_photos_days, cfg.unused_photos_days,
+                          cfg.courier_positions_hours), (45, 20, 3, 12))
 
     def test_bad_files_are_refused(self):
-        good = {'auth_events_days': 30, 'rejected_photos_days': 30, 'unused_photos_days': 7}
+        good = {'auth_events_days': 30, 'rejected_photos_days': 30, 'unused_photos_days': 7,
+                'courier_positions_hours': 24}
+        longest = {key: 3650 for key in good}
+        longest['courier_positions_hours'] = 168  # a week: a position only matters while a delivery is under way
         bad = {'not an object': '[1]', 'missing everything': {}, 'extra key': {**good, 'x': 1}}
         for key in good:
             bad[f'{key} missing'] = {k: v for k, v in good.items() if k != key}
-            for label, value in {'zero': 0, 'negative': -1, 'over ten years': 3651, 'text': '30', 'boolean': True,
-                                 'fraction': 1.5}.items():
+            for label, value in {'zero': 0, 'negative': -1, 'over the longest': longest[key] + 1, 'text': '30',
+                                 'boolean': True, 'fraction': 1.5}.items():
                 bad[f'{key} {label}'] = {**good, key: value}
         for label, content in bad.items():
             with self.subTest(label), self.assertRaises(ValueError):
                 retention.load_retention_config(self.write(content))
         for key in good:
-            for ok in (1, 3650):
+            for ok in (1, longest[key]):
                 self.assertEqual(getattr(retention.load_retention_config(self.write({**good, key: ok})), key), ok)
 
 

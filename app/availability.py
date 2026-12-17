@@ -5,6 +5,7 @@ touches a delivery already taken, and it costs the courier nothing: couriers als
 Only an approved courier may go online. Going offline is always allowed. A suspension switches the courier
 off (kyc.suspend_courier), and reinstating does not switch them back on.
 """
+from app import tracking
 from app.auth import text
 from app.kyc import may_take_offers
 
@@ -21,4 +22,6 @@ def set_online(conn, courier_id, online, now):
     if row.online != online:  # saying the same thing twice keeps the time of the real change
         conn.execute(text('UPDATE couriers SET online = :o, online_changed_at = :t WHERE user_id = :i'),
                      {'o': online, 't': now, 'i': courier_id})
+    if not online:
+        tracking.release(conn, courier_id)  # offline means no location is kept, unless a delivery needs it
     return {'online': online}

@@ -1,5 +1,6 @@
 {
   "auth_events_days": 180,
   "rejected_photos_days": 30,
-  "unused_photos_days": 7
+  "unused_photos_days": 7,
+  "courier_positions_hours": 24
 }

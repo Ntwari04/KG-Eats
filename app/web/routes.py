@@ -16,18 +16,20 @@ time, search, dish options and notes, courier name/phone/delivery code/live map,
 saved addresses, language, service fee.
 """
 import json
+import re
 import uuid
 from datetime import timedelta
 from urllib.parse import quote, unquote, urlencode, urlparse
 
 from fastapi import Depends, File, Form, Request, UploadFile
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pathlib import Path
 
 from app import scanner as scanning
 from app import surfaces
+from app import tracking as courier_tracking
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -45,6 +47,10 @@ MAX_QUANTITY = 20
 MAX_TIP_DIGITS = 8
 SOLD_OUT_MESSAGE = 'A dish in your cart sold out. Go back to your cart to review it.'
 PINNED = 'Pinned location'
+MAP_WAITING = 'Your courier appears here once they pick up your order.'
+MAP_ON_THE_WAY = 'Your courier is on the way. The map updates by itself.'
+LOCATION_NUMBER = re.compile(r'-?[0-9]{1,3}(\.[0-9]{1,12})?')  # a latitude or longitude as a phone sends it
+LOCATION_WHOLE = re.compile(r'[0-9]{1,6}')
 
 # What each order status means on the tracking screen (board C10): the step it is on.
 STEPS = ('Order placed', 'Restaurant accepted', 'Being prepared', 'On the way', 'Delivered')
@@ -816,9 +822,12 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             steps.append({'label': label, 'state': state})
         with db() as conn:
             stars = dish_details.order_review_of(conn, order['id']) if order['status'] == 'delivered' else None
+            pins = (courier_tracking.order_map(conn, order['id'], now(), show_courier=False)['pins']
+                    if order['status'] not in FINISHED else [])
         return page(request, 'tracking.html', status, order=order, steps=steps, error=error, tab='orders', stars=stars,
                     label=STATUS_LABEL[order['status']], refresh=order['status'] not in FINISHED,
-                    short=order['id'][:8], can_cancel=order['status'] == 'placed')
+                    short=order['id'][:8], can_cancel=order['status'] == 'placed', map=bool(pins),
+                    map_note=MAP_ON_THE_WAY if order['status'] == 'picked_up' else MAP_WAITING)
 
     @router.get('/orders/{order_id}')
     def tracking_page(request: Request, order_id: str, user: dict = Depends(customer)):
@@ -827,6 +836,18 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         if order['status'] != 'cancelled' and order['payment_status'] in ('unpaid', 'pending', 'failed'):
             return go(f'/app/orders/{order_id}/pay')
         return tracking(request, order)
+
+    def location_feed(data):
+        """A map's JSON: never cached, because it is where someone is right now."""
+        return JSONResponse(data, headers={'Cache-Control': 'no-store'})
+
+    @router.get('/orders/{order_id}/courier-position')
+    def courier_position_for_customer(order_id: str, user: dict = Depends(customer)):
+        with db() as conn:
+            order = load_order(conn, user, order_id)
+            data = courier_tracking.order_map(conn, order_id, now(), show_courier=order['status'] == 'picked_up',
+                                              label='Your courier')
+        return location_feed(data)
 
     @router.post('/orders/{order_id}/review', dependencies=[Depends(same_origin)])
     def review(request: Request, order_id: str, stars: str = Form(''), user: dict = Depends(customer)):
@@ -916,6 +937,26 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     for action, target in (('accept', 'accepted'), ('reject', 'cancelled'), ('preparing', 'preparing'),
                            ('ready', 'ready')):
         board_move(action, target)
+
+    def owned_order(user, order_id):
+        try:
+            with db() as conn:
+                return order_flow.get_order(conn, user['id'], order_id)
+        except order_flow.OrderNotFound:
+            raise WebError(404, 'We could not find that order.')
+
+    @router.get('/restaurant/orders/{order_id}/courier-position')
+    def courier_position_for_restaurant(order_id: str, user: dict = Depends(restaurant)):
+        owned_order(user, order_id)
+        with db() as conn:
+            data = courier_tracking.order_map(conn, order_id, now(), show_courier=True)
+        return location_feed(data)
+
+    @router.get('/restaurant/orders/{order_id}/courier')
+    def restaurant_courier_page(request: Request, order_id: str, user: dict = Depends(restaurant)):
+        order = owned_order(user, order_id)
+        return page(request, 'restaurant_courier.html', order=order, short=order_id[:8], rtab='orders',
+                    **shop(request, user=user))
 
     def menu_page_response(request, user, status=200, error=None):
         with db() as conn:
@@ -1142,6 +1183,27 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     courier_move('picked-up', 'picked_up')
     courier_move('delivered', 'delivered')
 
+    def whole_or_none(raw):
+        return int(raw) if LOCATION_WHOLE.fullmatch(raw) else None
+
+    @router.post('/courier/position', dependencies=[Depends(same_origin)])
+    def courier_position(lat: str = Form(''), lng: str = Form(''), accuracy: str = Form(''),
+                         user: dict = Depends(courier)):
+        """The courier's phone sends where it is, while they are online or on a delivery. JSON back, because a
+        script calls this, not a person."""
+        if not (LOCATION_NUMBER.fullmatch(lat) and LOCATION_NUMBER.fullmatch(lng)) or (
+                accuracy and whole_or_none(accuracy) is None):
+            return JSONResponse({'error': 'That is not a valid location.'}, status_code=400)
+        try:
+            with db() as conn:
+                courier_tracking.record_position(conn, user['id'], float(lat), float(lng),
+                                                 whole_or_none(accuracy) if accuracy else None, now())
+        except ValueError:
+            return JSONResponse({'error': 'That is not a valid location.'}, status_code=400)
+        except courier_tracking.NotSharing:
+            return JSONResponse({'error': 'You are offline, so your location is not shared.'}, status_code=409)
+        return JSONResponse({'ok': True}, headers={'Cache-Control': 'no-store'})
+
     @router.get('/courier/earnings')
     def courier_earnings_page(request: Request, user: dict = Depends(courier)):
         offset = web_cfg.utc_offset_minutes
@@ -1167,6 +1229,17 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         report['scanner'] = {'state': scanning.status(app.state.scanner)}
         return page(request, 'admin_operations.html', report=report, labels=BOARD_STATUS_LABEL,
                     alerts=ALERT_LABEL, atab='operations')
+
+    # --- admin: where the couriers are -------------------------------------------------------------------
+    @router.get('/admin/map')
+    def admin_map_page(request: Request, user: dict = Depends(admin)):
+        return page(request, 'admin_map.html', atab='map')
+
+    @router.get('/admin/map/positions')
+    def admin_map_feed(user: dict = Depends(admin)):
+        with db() as conn:
+            data = courier_tracking.live_map(conn, now())
+        return location_feed(data)
 
     # --- admin: the sign-in trail ----------------------------------------------------------------------
     @router.get('/admin/sign-ins')

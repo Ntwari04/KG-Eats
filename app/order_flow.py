@@ -18,7 +18,7 @@ this module adds the database and the "is this your order?" checks:
 
 Every function runs in the caller's transaction and raises before writing.
 """
-from app import orders, wallet
+from app import orders, tracking, wallet
 from app.audit import record_order_event
 from app.auth import text
 
@@ -71,6 +71,7 @@ def _view(conn, role, row):
                 'items': _items(conn, row['id'])}
     if role == 'restaurant':
         return {**base, 'subtotal_rwf': row['subtotal_rwf'], 'commission_rwf': row['commission_rwf'],
+                'courier_assigned': row['courier_id'] is not None,
                 'restaurant_receives_rwf': row['subtotal_rwf'] - row['commission_rwf'],
                 'items': _items(conn, row['id'])}
     if role == 'courier':
@@ -94,6 +95,8 @@ def move_order(conn, actor_id, order_id, target):
     role, row = _load(conn, actor_id, order_id, lock=True)
     orders.require_transition(row['status'], target, role)
     conn.execute(text('UPDATE orders SET status = :t WHERE id = :id'), {'t': target, 'id': order_id})
+    if target in ('delivered', 'cancelled'):
+        tracking.release(conn, row['courier_id'])  # an offline courier's location goes with their last delivery
     if target == 'cancelled' and row['payment_status'] == 'paid':
         conn.execute(text("UPDATE orders SET payment_status = 'refund_pending' WHERE id = :id"), {'id': order_id})
         wallet.refund_wallet_order(conn, order_id)  # paid from the wallet: the money goes straight back

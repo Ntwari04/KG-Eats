@@ -41,5 +41,15 @@
   <h2>This order was cancelled</h2>
   <a class="btn btn-pill" href="/app/courier/offers">Back to orders</a>
   {% endif %}
+  {% if order.status in ('ready', 'picked_up') %}
+  <section class="card stack" id="share-location" data-post="/app/courier/position" aria-labelledby="share-title">
+    <h3 id="share-title">Share your location</h3>
+    <p class="caption">Your location is shared with the restaurant and Kigali Eats staff, and with the customer once you pick up the order, until you mark the order delivered. Keep this page open and your screen on.</p>
+    <button class="btn btn-secondary btn-pill" type="button" hidden>Share my location</button>
+    <p class="caption" data-share-status role="status" aria-live="polite">Allow location in your browser so the customer can follow your delivery.</p>
+    <noscript><p class="caption">Location sharing needs JavaScript.</p></noscript>
+  </section>
+  <script src="/app/static/courier-share.js"></script>
+  {% endif %}
 </div>
 {% endblock %}

@@ -76,6 +76,7 @@ Commission is not in a config file: each restaurant's rate is stored with the re
 | `wallet.json` `pin_max_attempts` | 5 | Wrong wallet PINs before the wallet locks | Same |
 | `wallet.json` `pin_lockout_seconds` | 900 | How long a locked wallet waits (a reset by text-message code unlocks it at once) | Same |
 | `retention.json` `unused_photos_days` | 7 | Days after which an upload that no application points to is deleted | Safe as is; it only clears leftovers |
+| `retention.json` `courier_positions_hours` | 24 | Hours after which a courier's live position that was left behind is deleted (a position is normally removed when the courier goes offline with no delivery, or finishes their last delivery while offline) | The team, on privacy grounds; shorter is safer, and a delivery rarely lasts hours |
 | `documents.json` `max_bytes` | 8000000 | Largest courier photo | Safe as is |
 | `documents.json` `max_files_per_user` | 12 | Photos one person may keep | Safe as is |
 | `documents.json` `allowed_types` | JPEG, PNG, WebP | Accepted photo formats | Safe as is |
@@ -160,3 +161,23 @@ Built 17 Dec 2026 (`app/surfaces.py`, `run_sites.py`). Still to decide before re
   ended at once. The trail does not yet say it was turned away.
 - **Who runs the payment sweep.** Exactly one process should (the admin site, in `run_sites.py`). A real deployment
   needs the same rule written into its setup.
+
+## 9. Courier location (privacy and operations)
+
+Built 18 Dec 2026 (`app/tracking.py`, migration 0023). Still to decide before real couriers use it:
+
+- **Consent.** The courier's browser asks permission, and the offers and delivery pages say who sees the location. The
+  team or a lawyer should confirm that is enough under Rwandan data-protection law, and whether the courier agreement
+  should say it too.
+- **Who sees what.** Admins see every online courier, the restaurant sees the courier from the claim, the customer
+  only once the order is picked up (no name, no photo). Confirm that is the policy; restricting admins to couriers on
+  a delivery is a small change.
+- **How long.** Only the latest position is kept (no history). `retention.json` `courier_positions_hours` (24) is the
+  longest a left-behind one survives. Keeping a trail for disputes would be a new decision with its own retention.
+- **Background tracking.** A browser phone sends its location only while the courier page is open and the screen is on,
+  so the map can go grey (no news for two minutes) mid-delivery. Reliable tracking needs a native app or an installed
+  web app (PWA).
+- **HTTPS.** Browsers allow location only on HTTPS (127.0.0.1 counts as safe for testing). Each public site needs a
+  certificate before couriers can share.
+- **Map tiles.** The maps load tiles from OpenStreetMap's public server, which is meant for light use. A real launch
+  needs a tile provider with a plan, or the team's own tile server, and the privacy notice must name it.

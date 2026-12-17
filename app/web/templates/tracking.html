@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Order {{ short }}{% endblock %}
-{% block refresh %}{% if refresh %}<meta http-equiv="refresh" content="10">{% endif %}{% endblock %}
+{% block refresh %}{% if refresh %}{% if map %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% else %}<meta http-equiv="refresh" content="10">{% endif %}{% endif %}{% endblock %}
 {% block body %}
 <div class="bar"><a class="link" href="/app/orders">Back</a><h3>Order #{{ short }} · {{ order.restaurant_name }}</h3></div>
 <div class="pad stack">
@@ -22,6 +22,18 @@
   </div>
 
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+  {% if map %}
+  <link rel="stylesheet" href="/app/static/vendor/leaflet/leaflet.css">
+  <section class="card stack" aria-labelledby="track-title">
+    <h3 id="track-title">Live map</h3>
+    <div id="track-map" class="live-map" role="img" aria-label="Map showing the restaurant, your delivery spot and your courier"
+         data-feed="/app/orders/{{ order.id }}/courier-position" data-status="{{ order.status }}" data-poll="10"
+         data-empty="{{ map_note }}" data-empty-on-way="Waiting for your courier's location."></div>
+    <p id="track-note" class="caption" role="status" aria-live="polite">{{ map_note }}</p>
+    <noscript><p class="caption">The live map needs JavaScript. This page reloads every 10 seconds instead.</p></noscript>
+  </section>
+  {% endif %}
 
   {% if order.status != 'cancelled' %}
   <ol class="steps">
@@ -60,4 +72,8 @@
   {% endif %}
   <a class="btn btn-secondary btn-pill" href="/app/orders">Back to orders</a>
 </div>
+{% if map %}
+<script src="/app/static/vendor/leaflet/leaflet.js"></script>
+<script src="/app/static/tracking-map.js"></script>
+{% endif %}
 {% endblock %}

@@ -30,9 +30,12 @@
           {% elif o.status == 'preparing' %}
           <form method="post" action="/app/restaurant/orders/{{ o.id }}/ready"><button class="btn" type="submit">Mark ready</button></form>
           {% elif o.status == 'ready' %}
-          <p class="muted">Waiting for a courier</p>
+          <p class="muted">{{ 'Courier on the way to you' if o.courier_assigned else 'Waiting for a courier' }}</p>
           {% else %}
           <p class="muted">Picked up</p>
+          {% endif %}
+          {% if o.courier_assigned and o.status in ('ready', 'picked_up') %}
+          <a class="btn btn-secondary" href="/app/restaurant/orders/{{ o.id }}/courier">Track courier</a>
           {% endif %}
         </article>
         {% else %}

@@ -47,7 +47,8 @@ Things that went wrong the first time, so they need not go wrong again:
 .venv\Scripts\python.exe -m alembic upgrade head
 ```
 
-This applies migrations 0001 to 0021 to the Supabase database. Do not run `run_demo.py` against it: that script drops
+This applies every migration (currently 0001 to 0023) to the Supabase database. 0023 adds `courier_positions`, the live courier
+location (one row per courier, with row security on like every other table). Do not run `run_demo.py` against it: that script drops
 and recreates its own local database, and it only talks to the local Docker container.
 
 ## 4. Row security (done by migration 0021)

@@ -13,6 +13,11 @@ Courier photos (ID, licence, selfie) are personal data too. purge_courier_photos
   replaced application, or never sent in).
 Photos of pending, approved and suspended couriers are never touched: they are the evidence for the decision.
 
+A courier's live position (courier_positions) is removed when its delivery ends. purge_courier_positions is the
+backstop for one that is left behind, for example when an order is never marked delivered: it removes positions
+recorded more than `courier_positions_hours` ago. Positions are not logged one by one, since they are only ever
+the latest point of a delivery in progress.
+
 The windows in the shipped file are placeholders for the team to agree.
 """
 import json
@@ -27,6 +32,7 @@ from app.auth import text
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / 'config' / 'retention.json'
 ENV_CONFIG_PATH = 'KE_RETENTION_CONFIG'
 LONGEST_WINDOW_DAYS = 3650
+LONGEST_POSITION_HOURS = 168  # a week: a position is only useful while a delivery is under way
 DEFAULT_BATCH = 5000
 
 
@@ -35,11 +41,16 @@ class RetentionConfig:
     auth_events_days: int      # sign-in records older than this many days are removed
     rejected_photos_days: int  # photos of a rejected applicant go this many days after the rejection
     unused_photos_days: int    # an upload no application points to goes this many days after it was made
+    courier_positions_hours: int = 24  # a courier's position left behind goes this many hours after it was sent
 
     def __post_init__(self):
         for field in fields(self):
             value = getattr(self, field.name)
-            if type(value) is not int or not 1 <= value <= LONGEST_WINDOW_DAYS:
+            if field.name == 'courier_positions_hours':
+                if type(value) is not int or not 1 <= value <= LONGEST_POSITION_HOURS:
+                    raise ValueError(f'{field.name} must be a whole number of hours from 1 to '
+                                     f'{LONGEST_POSITION_HOURS}, got {value!r}')
+            elif type(value) is not int or not 1 <= value <= LONGEST_WINDOW_DAYS:
                 raise ValueError(f'{field.name} must be a whole number of days from 1 to {LONGEST_WINDOW_DAYS}, '
                                  f'got {value!r}')
 
@@ -123,12 +134,29 @@ def purge_courier_photos(engine, now, cfg, batch=DEFAULT_BATCH):
             'unused_photos': _purge_unused_photos(engine, now, cfg, batch)}
 
 
+def purge_courier_positions(engine, now, cfg, batch=DEFAULT_BATCH):
+    """Remove courier positions recorded before the window. Returns how many were removed."""
+    if type(batch) is not int or batch < 1:
+        raise ValueError('batch must be a whole number of at least 1')
+    cutoff = now - timedelta(hours=cfg.courier_positions_hours)
+    removed = 0
+    while True:
+        with engine.begin() as conn:
+            count = conn.execute(text(
+                'DELETE FROM courier_positions WHERE courier_id IN (SELECT courier_id FROM courier_positions '
+                'WHERE recorded_at < :c ORDER BY recorded_at, courier_id LIMIT :n)'), {'c': cutoff, 'n': batch}).rowcount
+        removed += count
+        if count < batch:
+            return removed
+
+
 def run_all(engine, now, cfg, batch=DEFAULT_BATCH):
-    """Every retention job: {'auth_events': n, 'rejected_photos': n, 'unused_photos': n}. A job that fails does not
-    stop the others; the first failure is raised once they have all run."""
+    """Every retention job: {'auth_events': n, 'rejected_photos': n, 'unused_photos': n, 'courier_positions': n}.
+    A job that fails does not stop the others; the first failure is raised once they have all run."""
     result, failure = {}, None
     jobs = (('auth_events', lambda: {'auth_events': purge_auth_events(engine, now, cfg, batch)}),
-            ('photos', lambda: purge_courier_photos(engine, now, cfg, batch)))
+            ('photos', lambda: purge_courier_photos(engine, now, cfg, batch)),
+            ('positions', lambda: {'courier_positions': purge_courier_positions(engine, now, cfg, batch)}))
     for _name, job in jobs:
         try:
             result.update(job())

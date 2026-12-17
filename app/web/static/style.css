@@ -227,10 +227,11 @@ label input { margin-top: 4px; }
 .shopbar h3 { margin: 0; }
 .bar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .btn-small { width: auto; min-height: 44px; }
-.tabs { display: flex; background: #FFFFFF; border-bottom: 1px solid #E2E2E2; padding: 0 18px; }
-.tabs a { display: flex; align-items: center; min-height: 48px; padding: 0 16px; font-size: 14px; font-weight: 600; color: #595959; text-decoration: none; }
+.tabs { display: flex; background: #FFFFFF; border-bottom: 1px solid #E2E2E2; padding: 0 18px; overflow-x: auto; }
+.tabs a { display: flex; flex: none; align-items: center; min-height: 48px; padding: 0 16px; white-space: nowrap; font-size: 14px; font-weight: 600; color: #595959; text-decoration: none; }
 .tabs a[aria-current="page"] { color: #171717; box-shadow: inset 0 -3px 0 #F4511E; }
 .board { display: grid; gap: 24px; grid-template-columns: 1fr; }
+.board article > .btn { margin-top: 12px; }
 @media (min-width: 720px) { .board { grid-template-columns: repeat(3, 1fr); } }
 .actions { display: flex; gap: 8px; margin-top: 12px; }
 .actions form { flex: 1; }
@@ -407,6 +408,22 @@ label select { margin-top: 4px; }
 .layer-switch button[aria-pressed="true"] { background: #171717; color: #FFFFFF; }
 .map-marker svg { width: 32px; height: 40px; fill: #F4511E; stroke: #FFFFFF; stroke-width: 1.5; }
 .map-marker circle { fill: #FFFFFF; stroke: none; }
+[hidden] { display: none !important; }
+
+/* Live courier map (order tracking, the restaurant's courier page and the admin map). */
+.live-map { height: 280px; border-radius: 16px; overflow: hidden; background: #EDEDED; z-index: 0; }
+.live-map-tall { height: 60vh; min-height: 360px; }
+/* Leaflet's own buttons are 24-30 px; every button here is at least 44 px. */
+.live-map .leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; }
+.live-map .leaflet-popup-content { margin: 14px 44px 14px 16px; }
+.live-map .leaflet-popup-close-button { width: 44px; height: 44px; padding: 0; font-size: 24px; line-height: 44px; text-align: center; }
+.pin { display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 2px solid #FFFFFF; box-shadow: 0 1px 5px rgba(0, 0, 0, .35); }
+.pin svg { width: 22px; height: 22px; fill: none; stroke: #FFFFFF; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pin-shop { background: #171717; }
+.pin-courier { background: #F4511E; }
+.pin-courier.is-stale { background: #999999; }
+.pin-courier.is-idle { background: #171717; }
+.pin-courier:not(.is-stale):not(.is-idle) { box-shadow: 0 0 0 6px rgba(244, 81, 30, .25), 0 1px 5px rgba(0, 0, 0, .35); }
 .check-row { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; font-weight: 400; color: #171717; }
 .check-row input { width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; accent-color: #F4511E; }
 

@@ -19,6 +19,7 @@ Choices made here (open for the team to confirm):
 Every function runs inside the caller's transaction and raises before writing
 anything, so a refused call leaves nothing behind.
 """
+from app import tracking
 from app.audit import record_courier_event, record_order_event
 from app.auth import normalize_phone, text
 
@@ -209,6 +210,7 @@ def suspend_courier(conn, admin_id, courier_id, reason=None, now=None):
         'RETURNING id'), {'c': courier_id}).scalars().all()
     for order_id in sorted(released):
         record_order_event(conn, order_id, admin_id, 'courier_released')
+    tracking.release(conn, courier_id)  # suspended means offline: no location is kept unless a delivery needs it
     return {**result, 'released_order_ids': sorted(released)}
 
 
