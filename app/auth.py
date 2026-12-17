@@ -157,6 +157,11 @@ class AuthService:
             raise ValueError(f'Secret must be bytes, at least {MIN_SECRET_BYTES} long')
         self.cfg, self._secret, self.sender = cfg, secret, sender
 
+    def pin_secret(self):
+        """The key wallet PINs are hashed with: derived from the server secret, so the signing secret itself is
+        never used for anything else."""
+        return hmac.new(self._secret, b'ke-wallet-pin-v1', hashlib.sha256).digest()
+
     # --- tokens ---------------------------------------------------------------
     def _sign(self, payload_b64):
         return _b64(hmac.new(self._secret, payload_b64.encode(), hashlib.sha256).digest())
@@ -301,45 +306,55 @@ class AuthService:
         with conn.engine.begin() as separate:
             audit.record_auth_event(separate, event, phone, None, now, once=True)
 
-    def verify_code(self, conn, phone, code, now=None):
-        """Check a code. Returns a VerifyResult; never raises for a wrong code."""
-        now = _aware(now)
+    def _check_code(self, conn, phone, code, now):
+        """(phone, None) when the code is right, and it is used up by this call; otherwise (None, VerifyResult).
+        The one place that judges a code, so sign-in and confirm_code cannot drift apart: the same lock-out,
+        the same wrong-code count, the same trail."""
         invalid = VerifyResult(False, 'invalid')
         try:
             phone = normalize_phone(phone)
         except ValueError:
-            return invalid
+            return None, invalid
         if not isinstance(code, str) or not re.fullmatch(rf'[0-9]{{{self.cfg.code_length}}}', code):
-            return invalid
+            return None, invalid
         # Lock the newest code row so concurrent guesses are counted one at a time.
         row = conn.execute(text(
             'SELECT id, code_hash, expires_at, attempts, consumed_at, blocked_at '
             'FROM auth_codes WHERE phone = :p ORDER BY id DESC LIMIT 1 FOR UPDATE'),
             {'p': phone}).mappings().first()
         if row is None:
-            return invalid
+            return None, invalid
         from app import audit
         lockout = timedelta(seconds=self.cfg.lockout_seconds)
         if row['blocked_at'] is not None:
             if now < row['blocked_at'] + lockout:
                 audit.record_auth_event(conn, 'sign_in_blocked', phone, None, now, once=True)
-                return VerifyResult(False, 'locked')
-            return invalid
+                return None, VerifyResult(False, 'locked')
+            return None, invalid
         if row['consumed_at'] is not None or now >= row['expires_at']:
             audit.record_auth_event(conn, 'code_rejected', phone, None, now, once=True)
-            return invalid
+            return None, invalid
         if row['attempts'] >= self.cfg.max_attempts:  # defensive; blocked_at should be set
             audit.record_auth_event(conn, 'sign_in_blocked', phone, None, now, once=True)
-            return VerifyResult(False, 'locked')
+            return None, VerifyResult(False, 'locked')
         if not hmac.compare_digest(row['code_hash'], self._hash(phone, code)):
             attempts = row['attempts'] + 1
             blocked = now if attempts >= self.cfg.max_attempts else None
             conn.execute(text('UPDATE auth_codes SET attempts = :a, blocked_at = :b WHERE id = :i'),
                          {'a': attempts, 'b': blocked, 'i': row['id']})
             audit.record_auth_event(conn, 'wrong_code' if blocked is None else 'locked_out', phone, None, now)
-            return invalid
+            return None, invalid
         conn.execute(text('UPDATE auth_codes SET consumed_at = :n WHERE id = :i'),
                      {'n': now, 'i': row['id']})
+        return phone, None
+
+    def verify_code(self, conn, phone, code, now=None):
+        """Check a code and sign in. Returns a VerifyResult; never raises for a wrong code."""
+        now = _aware(now)
+        phone, failure = self._check_code(conn, phone, code, now)
+        if failure:
+            return failure
+        from app import audit
         conn.execute(text(
             'INSERT INTO users (id, role, phone) VALUES (:i, :r, :p) ON CONFLICT (phone) DO NOTHING'),
             {'i': 'u-' + uuid.uuid4().hex, 'r': NEW_USER_ROLE, 'p': phone})
@@ -347,3 +362,42 @@ class AuthService:
                                            {'p': phone}).one()
         audit.record_auth_event(conn, 'signed_in', phone, user_id, now)
         return VerifyResult(True, None, user_id, self.create_token(user_id, now, generation))
+
+    def confirm_code(self, conn, phone, code, now=None, user_id=None):
+        """Check a code without signing anyone in: it proves the person holds that phone right now. Never
+        creates an account and never hands out a session. The code is used up and the trail records
+        'code_confirmed'. Returns a VerifyResult (ok, or reason 'invalid' / 'locked')."""
+        now = _aware(now)
+        phone, failure = self._check_code(conn, phone, code, now)
+        if failure:
+            return failure
+        from app import audit
+        audit.record_auth_event(conn, 'code_confirmed', phone, user_id, now)
+        return VerifyResult(True, None, user_id)
+
+    # --- short-lived signed claims (a step-up, a pending new number) ---------------------------------
+    def sign_claims(self, kind, user_id, now=None, ttl=600, data=None):
+        """A signed token saying `kind` is true of this person for `ttl` seconds, with optional data. It has no
+        session id or generation, so it can never be used as a session, and a session is never read as a claim."""
+        issued = int(_aware(now).timestamp())
+        payload = json.dumps({'typ': kind, 'sub': user_id, 'exp': issued + ttl, 'data': data or {}},
+                             sort_keys=True, separators=(',', ':'))
+        body = _b64(payload.encode())
+        return f'{body}.{self._sign(body)}'
+
+    def read_claims(self, token, kind, user_id, now=None):
+        """The data of a genuine, unexpired claim of this kind for this person (an empty dict when it carries
+        none), or None. Never raises."""
+        try:
+            body, signature = token.split('.')
+            if not hmac.compare_digest(signature.encode('ascii'), self._sign(body).encode()):
+                return None
+            claims = json.loads(_unb64(body))
+            if claims.get('typ') != kind or claims.get('sub') != user_id:
+                return None
+            expires, data = claims['exp'], claims['data']
+        except Exception:
+            return None
+        if type(expires) is not int or int(_aware(now).timestamp()) >= expires or not isinstance(data, dict):
+            return None
+        return data

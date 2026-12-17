@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ t('more.about') }}{% endblock %}
+{% block body %}
+<div class="pad stack personal-head">
+  <a class="link" href="/app/more">{{ t('more.back') }}</a>
+  <h2>{{ t('more.about') }}</h2>
+</div>
+<div class="pad stack">
+  <p>{{ t('about.intro') }}</p>
+  <section class="card stack" aria-labelledby="about-help">
+    <h3 id="about-help">{{ t('about.contact_title') }}</h3>
+    {% if support_link %}
+    <a class="btn btn-pill" href="{{ support_link }}" target="_blank" rel="noopener noreferrer">{{ t('about.contact') }}</a>
+    {% else %}
+    <p class="muted">{{ t('about.none') }}</p>
+    {% endif %}
+  </section>
+  <a class="link" href="/app/privacy">{{ t('about.privacy') }}</a>
+</div>
+{% endblock %}

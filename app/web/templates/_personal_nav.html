@@ -1,0 +1,9 @@
+<div class="pad stack personal-head">
+  <a class="link" href="/app/more">{{ t('more.back') }}</a>
+  <h2>{{ t('more.personal') }}</h2>
+</div>
+<nav class="tabs" aria-label="Personal info">
+  <a href="/app/more/personal"{% if ptab == 'overview' %} aria-current="page"{% endif %}>Overview</a>
+  <a href="/app/more/personal/edit"{% if ptab == 'edit' %} aria-current="page"{% endif %}>Edit details</a>
+  <a href="/app/more/personal/security"{% if ptab == 'security' %} aria-current="page"{% endif %}>Security</a>
+</nav>

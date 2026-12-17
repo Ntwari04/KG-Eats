@@ -22,7 +22,8 @@ never pasted into a chat. In PowerShell, this reads the password without showing
 ```powershell
 $pw = Read-Host "Supabase database password" -AsSecureString
 $env:KE_DATABASE_URL = "postgresql+psycopg://postgres:" + [uri]::EscapeDataString([System.Net.NetworkCredential]::new('', $pw).Password) + "@HOST:5432/postgres?sslmode=require"
-$env:KE_AUTH_SECRET = -join ((48..57 + 97..102) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
+$b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+$env:KE_AUTH_SECRET = [BitConverter]::ToString($b).Replace('-','').ToLower()   # 64 hex characters (at least 32 are required)
 ```
 
 Replace `HOST` with the host from the dashboard (`db.<project>.supabase.co`, or the pooler host). Keep the same
@@ -64,7 +65,30 @@ WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity;  -- sho
 A later migration that adds a table must lock it too (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY`).
 `backend_lab/test_migrations.py` fails until it does. The tables hold phone numbers, sign-in records and courier ID photos.
 
-## 5. Known limits
+## 5. Run the app on it (this computer only)
+
+`run_supabase.py` starts the app on the database in `KE_DATABASE_URL`. It never resets or deletes anything, it
+refuses to start if the database is not fully migrated, and it listens on 127.0.0.1 only, so nobody else can reach it.
+With `KE_DATABASE_URL` and `KE_AUTH_SECRET` set in the window (see step 2; keep the same secret between restarts, or
+everybody is signed out):
+
+```powershell
+.venv\Scripts\python.exe run_supabase.py --admin 0788123456 --load-demo --simulated-payments
+```
+
+- `--admin PHONE` makes your own number an admin. Needed on the first run. It refuses if that number already has a
+  customer, restaurant or courier account, instead of quietly promoting it.
+- `--load-demo` adds the demo restaurants, dishes and accounts, with **your** number as the admin in place of the fake
+  demo admin. Safe to repeat: it adds only what is missing. The demo accounts use made-up phone numbers, so delete the
+  demo data before real people use the database.
+- `--simulated-payments` lets a signed-in customer mark their own order as paid, so you can try ordering. Leave it out
+  anywhere anyone else could reach the app. Without it, an order cannot be paid until a real provider exists.
+- Sign-in codes are printed in the terminal, unless `KE_SMS_PROVIDER` is set (then they go by SMS).
+- `--port 8001` picks another port.
+
+Open http://127.0.0.1:8000/app/sign-in, enter your own number and use the code printed in the terminal.
+
+## 6. Known limits
 
 - Real sign-in needs SMS. Without `KE_SMS_PROVIDER` the app uses a sender that shows codes nowhere, so nobody can
   sign in. See "SMS sign-in codes" below.

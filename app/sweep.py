@@ -26,7 +26,7 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from app import heartbeat, retention
+from app import heartbeat, retention, wallet
 from app.payments.service import apply_outcome, load_payments_config, stale_payment_ids
 
 log = logging.getLogger('kigali_eats')
@@ -45,6 +45,15 @@ def sweep_once(engine, now, cfg):
         except Exception as exc:  # one payment must not stop the rest
             errors += 1
             log.warning('payment sweep: could not time out payment %s (%s)', payment_id, type(exc).__name__)
+    with engine.connect() as conn:  # wallet top-ups wait for the same mobile money, so they time out the same way
+        top_ups = wallet.stale_top_up_ids(conn, now, cfg.payment_timeout_seconds)
+    for top_up_id in top_ups:
+        try:
+            with engine.begin() as conn:
+                wallet.apply_top_up_outcome(conn, top_up_id, 'timed_out', now)
+        except Exception as exc:
+            errors += 1
+            log.warning('payment sweep: could not time out top-up %s (%s)', top_up_id, type(exc).__name__)
     return {'timed_out': timed_out, 'errors': errors}
 
 

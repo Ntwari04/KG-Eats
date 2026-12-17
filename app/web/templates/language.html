@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ t('more.language') }}{% endblock %}
+{% block body %}
+<div class="pad stack personal-head">
+  <a class="link" href="/app/more">{{ t('more.back') }}</a>
+  <h2>{{ t('more.language') }}</h2>
+</div>
+<form class="pad stack" method="post" action="/app/more/language" novalidate>
+  {% if saved %}<p class="notice" role="status">{{ t('language.saved') }}</p>{% endif %}
+  {% if error %}<p class="field-error" role="alert">{{ t('language.error') }}</p>{% endif %}
+  <ul class="pay-options" role="radiogroup" aria-label="{{ t('more.language') }}">
+    {% for code, name in languages.items() %}
+    <li><label class="pay-option"><input type="radio" name="language" value="{{ code }}"{% if code == current %} checked{% endif %}><span><strong>{{ name }}</strong></span></label></li>
+    {% endfor %}
+  </ul>
+  <p class="caption">{{ t('language.note') }}</p>
+  <button class="btn btn-pill" type="submit">{{ t('language.save') }}</button>
+</form>
+{% endblock %}

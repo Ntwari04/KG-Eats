@@ -5,13 +5,16 @@
 <div class="pad stack policy" style="padding-top:24px">
   <a class="link" href="/app/welcome">Back</a>
   <h1>Privacy notice</h1>
-  <p class="notice" role="note"><strong>Draft.</strong> This page describes what the app does today. The Kigali Eats team or a lawyer must check it, and add a contact address, before real customers use the app.</p>
+  <p class="notice" role="note"><strong>Draft.</strong> This page describes what the app does today. The Kigali Eats team or a lawyer must check it{% if not contact_email %}, and add a contact address,{% endif %} before real customers use the app.</p>
+  <p>Kigali Eats is run by <strong>{{ company }}</strong>.</p>
 
   <h2>What we collect</h2>
   <ul>
     <li><strong>Your phone number</strong>, to sign you in with a code by SMS.</li>
     <li><strong>Your delivery location</strong>: the area or pin you choose, a landmark and any delivery instructions, and the addresses you save.</li>
+    <li><strong>Your profile</strong>, only if you add it: name, email address, date of birth, gender and a WhatsApp number, and the language you choose.</li>
     <li><strong>Your orders</strong>: what you ordered, the prices and the status.</li>
+    <li><strong>Your wallet</strong>: the balance, and a history of top-ups, payments and refunds. Your wallet PIN is kept only in scrambled form, and we never text it to you.</li>
     <li><strong>Your payments</strong>: the mobile money number you pay from, the amount and whether it was paid. We never see your PIN.</li>
     <li><strong>Couriers only</strong>: your name, vehicle, payout phone number and photos of your ID, licence and selfie.</li>
     <li><strong>Sign-in records</strong>: your phone number, what happened (a code asked for, signed in, signed out), the time and the network address it came from. Admins can see them to keep accounts safe.</li>
@@ -27,23 +30,27 @@
 
   <h2>Who receives it</h2>
   <ul>
-    <li><strong>Africa's Talking</strong>, our SMS provider, receives your phone number and the sign-in code so it can text you.</li>
-    <li>The <strong>mobile money provider</strong> receives the number you pay from and the amount. In this version payments are simulated, so nothing is sent.</li>
+    <li><strong>Africa's Talking</strong>, our SMS provider, receives your phone number and the code so it can text you: for signing in, and for confirming it is you before you change your details or reset your wallet PIN.</li>
+    <li>The <strong>mobile money provider</strong> receives the number you pay from and the amount, for orders and wallet top-ups. In this version payments are simulated, so nothing is sent.</li>
     <li>The <strong>restaurant</strong> you order from sees your order. The <strong>courier</strong> who delivers it sees your delivery address after they pick the order up.</li>
     <li>Our <strong>database host</strong> stores everything above for us.</li>
-    <li>No third-party services load into the pages: the fonts and everything else the app shows come from us, so nobody else sees which pages you open.</li>
+    <li>No third-party services load into the pages, with one exception. The fonts and everything else the app shows come from us, so nobody else sees which pages you open.</li>
+    <li><strong>The exception is the map on the Add new address screen</strong>, and only there. Its map pictures come from <strong>OpenStreetMap</strong> (Normal) and <strong>Esri</strong> (Satellite and Hybrid), and the place search goes to OpenStreetMap's search service. They see the part of the map you look at, what you search for when you press Search, and your network address. The map's code is served by us. If you would rather not use it, choose an area from the list instead.</li>
+    <li><strong>WhatsApp.</strong> The Contact support button on the About us screen opens a chat in WhatsApp, run by Meta, only when you tap it. We send nothing to it beyond a greeting; from then on the conversation is under WhatsApp's own terms.</li>
     <li>Courier photos are stored by us and are not sent to any other company. Virus checking, when it is switched on, is done by software we run ourselves.</li>
   </ul>
 
   <h2>Cookies</h2>
-  <p>Three small cookies that the app needs to work. There are no advertising or tracking cookies.</p>
+  <p>A few small cookies that the app needs to work. There are no advertising or tracking cookies.</p>
   <ul>
     <li><code>ke_session</code> keeps you signed in, for up to {{ days(session_days) }}.</li>
     <li><code>ke_cart</code> remembers your cart.</li>
     <li><code>ke_loc</code> remembers the area or pin you chose, for {{ days(location_days) }}.</li>
+    <li><code>ke_lang</code> remembers your language, for up to a year.</li>
+    <li><code>ke_stepup</code> and <code>ke_newphone</code> hold, for ten minutes, that you confirmed it is you with a text-message code, and a new phone number you are in the middle of confirming.</li>
   </ul>
 
   <h2>Your choices</h2>
-  <p>You can sign out at any time, and "sign out everywhere" ends every session. To ask us to correct or delete your data, contact the Kigali Eats team. The contact address is still to be added.</p>
+  <p>You can sign out at any time, and "sign out everywhere" ends every session. To ask us to correct or delete your data, contact {{ company }}.{% if contact_email %} Email <a class="link" href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% if contact_phone %}, or message us on WhatsApp on {{ contact_phone|phone }}{% endif %}.{% else %} The contact address is still to be added.{% endif %}</p>
 </div>
 {% endblock %}

@@ -90,6 +90,24 @@ def check_stars(stars):
     return stars
 
 
+MAX_COMMENT = 500
+
+
+def check_comment(comment):
+    """The optional feedback text, tidied: None when empty. Raises ValueError (never repeating the text) when it is too
+    long, not text, or holds control characters."""
+    if comment is None:
+        return None
+    if not isinstance(comment, str):
+        raise ValueError('Write the feedback as text.')
+    comment = comment.replace('\r\n', '\n').replace('\r', '\n').strip()
+    if len(comment) > MAX_COMMENT:
+        raise ValueError(f'Keep the feedback to {MAX_COMMENT} characters or fewer.')
+    if any(ord(c) < 32 and c != '\n' or ord(c) == 127 for c in comment):
+        raise ValueError('The feedback has a character we cannot save.')
+    return comment or None
+
+
 def average_tenths(star_sum, count):
     """The average in tenths, halves rounded up: 13 stars over 3 reviews is 43 (4.3). None with no reviews."""
     if not count:
@@ -152,9 +170,11 @@ def set_prep_time(conn, owner_id, restaurant_id, minutes):
     return minutes
 
 
-def review_order(conn, user_id, order_id, stars):
-    """Record the customer's one review of a delivered order and refresh the restaurant's rating."""
+def review_order(conn, user_id, order_id, stars, comment=None):
+    """Record the customer's one review of a delivered order (stars, and an optional comment) and refresh the
+    restaurant's rating."""
     check_stars(stars)
+    comment = check_comment(comment)
     order = conn.execute(text('SELECT restaurant_id, status FROM orders WHERE id = :o AND customer_id = :u '
                               'FOR UPDATE'), {'o': order_id, 'u': user_id}).mappings().first()
     if order is None or order['status'] != 'delivered':
@@ -162,8 +182,9 @@ def review_order(conn, user_id, order_id, stars):
     restaurant_id = order['restaurant_id']
     conn.execute(text('SELECT id FROM restaurants WHERE id = :r FOR UPDATE'), {'r': restaurant_id})
     inserted = conn.execute(text(
-        'INSERT INTO order_reviews (order_id, restaurant_id, user_id, stars) VALUES (:o, :r, :u, :s) '
-        'ON CONFLICT (order_id) DO NOTHING'), {'o': order_id, 'r': restaurant_id, 'u': user_id, 's': stars}).rowcount
+        'INSERT INTO order_reviews (order_id, restaurant_id, user_id, stars, comment) VALUES (:o, :r, :u, :s, :c) '
+        'ON CONFLICT (order_id) DO NOTHING'),
+        {'o': order_id, 'r': restaurant_id, 'u': user_id, 's': stars, 'c': comment}).rowcount
     if not inserted:
         raise AlreadyReviewed('Order already reviewed')
     total, count = conn.execute(text('SELECT COALESCE(sum(stars), 0), count(*) FROM order_reviews '
@@ -177,6 +198,22 @@ def order_review(conn, user_id, order_id):
     """The stars this customer gave this order, or None."""
     return conn.execute(text('SELECT stars FROM order_reviews WHERE order_id = :o AND user_id = :u'),
                         {'o': order_id, 'u': user_id}).scalar()
+
+
+REVIEW_LIST_LIMIT = 30
+
+
+def delivered_for_review(conn, user_id, limit=None):
+    """The customer's delivered orders, newest first (at most REVIEW_LIST_LIMIT), each with the restaurant's name and
+    their review if they gave one."""
+    limit = REVIEW_LIST_LIMIT if limit is None else limit
+    rows = conn.execute(text(
+        'SELECT o.id, o.created_at, r.name AS restaurant, v.stars, v.comment '
+        'FROM orders o JOIN restaurants r ON r.id = o.restaurant_id '
+        'LEFT JOIN order_reviews v ON v.order_id = o.id '
+        "WHERE o.customer_id = :u AND o.status = 'delivered' ORDER BY o.created_at DESC, o.id LIMIT :n"),
+        {'u': user_id, 'n': limit}).mappings().all()
+    return [dict(r) for r in rows]
 
 
 def order_review_of(conn, order_id):

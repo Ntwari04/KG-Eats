@@ -27,16 +27,18 @@ from fastapi.templating import Jinja2Templates
 from pathlib import Path
 
 from app import scanner as scanning
-from app import auth_trail, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, quoting, restaurants, sms, stats
+from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
 from app.orders import InvalidTransition, RoleNotAllowed
 from app.payments import service as payments
 from app.placement import BelowMinimumOrder, ItemUnavailable
 from app.web import format as fmt
+from app.web import more
 
 HERE = Path(__file__).resolve().parent
 SESSION_COOKIE, CART_COOKIE, LOCATION_COOKIE = 'ke_session', 'ke_cart', 'ke_loc'
+WALLET_LOCKED = 'Too many wrong PINs. Try again later, or reset your PIN with a text-message code.'
 LOCATION_COOKIE_DAYS = 30
 MAX_QUANTITY = 20
 MAX_TIP_DIGITS = 8
@@ -52,7 +54,8 @@ AUTH_EVENT_LABEL = {
     'code_request_limited': 'Code request refused: too many codes', 'wrong_code': 'Wrong code',
     'locked_out': 'Number locked after wrong codes', 'sign_in_blocked': 'Sign-in refused: number locked',
     'code_rejected': 'Code expired or already used', 'signed_in': 'Signed in', 'signed_out': 'Signed out',
-    'signed_out_everywhere': 'Signed out everywhere'}
+    'signed_out_everywhere': 'Signed out everywhere', 'code_confirmed': 'Code confirmed (not a sign-in)',
+    'profile_updated': 'Profile updated', 'phone_changed': 'Phone number changed'}
 ALERT_LABEL = {'no_courier': 'Searching for a courier', 'restaurant_slow': 'Restaurant slow to accept',
                'late': 'Running late'}
 STEP_OF = {'placed': 1, 'accepted': 2, 'preparing': 3, 'ready': 3, 'picked_up': 4, 'delivered': 5}
@@ -268,11 +271,16 @@ class RevalidatedStaticFiles(StaticFiles):
 
 
 def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simulated_payments, documents_cfg,
-          operations_cfg, payments_cfg):
-    templates = Jinja2Templates(directory=str(HERE / 'templates'))
+          operations_cfg, payments_cfg, wallet_cfg):
+    def language_context(request):  # every page can say t('phrase') in the visitor's language (cookie ke_lang)
+        lang = i18n.normalize(request.cookies.get(i18n.COOKIE))
+        return {'lang': lang, 't': i18n.translator(lang)}
+
+    templates = Jinja2Templates(directory=str(HERE / 'templates'), context_processors=[language_context])
     templates.env.filters.update(rwf=fmt.rwf, km=fmt.km, phone=fmt.phone, percent=fmt.percent)
     router = Prefixed(app, '/app')
     engine = app.state.engine
+    pin_secret = app.state.auth.pin_secret()
 
     def now():
         return app.state.clock()
@@ -281,6 +289,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         return engine.begin()
 
     def page(request, template, status=200, **context):
+        if 'tab' in context:  # the customer's bottom bar shows how many items wait in the cart
+            context['cart_count'] = sum(read_cart(request)['i'].values())
         return templates.TemplateResponse(request, template, context, status_code=status)
 
     def go(to, request=None, cart=None):
@@ -323,7 +333,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     # --- the privacy notice: public, and every number on it comes from config ---------------------------------
     @router.get('/privacy')
     def privacy_page(request: Request):
-        return page(request, 'privacy.html', retention=app.state.retention,
+        return page(request, 'privacy.html', retention=app.state.retention, company=web_cfg.company_name,
+                    contact_email=web_cfg.contact_email, contact_phone=web_cfg.support_whatsapp,
                     session_days=max(1, app.state.auth.cfg.session_ttl_seconds // 86400),
                     location_days=LOCATION_COOKIE_DAYS)
 
@@ -352,6 +363,9 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             result = app.state.auth.verify_code(conn, phone, code, now())
             role = conn.execute(text('SELECT role FROM users WHERE id = :i'), {'i': result.user_id}).scalar() \
                 if result.ok else None
+            default = addresses.default_for(conn, result.user_id) if role == 'customer' else None
+            language = conn.execute(text('SELECT language FROM users WHERE id = :i'),
+                                    {'i': result.user_id}).scalar() if role == 'customer' else None
         if not result.ok:
             locked = result.reason == 'locked'
             message = 'Too many wrong codes. Try again later.' if locked else 'Invalid or expired code'
@@ -359,6 +373,13 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         response = RedirectResponse(LANDING.get(role, '/app/'), status_code=303)
         response.set_cookie(SESSION_COOKIE, result.token, httponly=True, samesite='lax',
                             secure=request.url.scheme == 'https', max_age=app.state.auth.cfg.session_ttl_seconds)
+        if default and read_location(request) is None:  # a new device starts at the person's default address
+            write_location(request, response, default['lat'], default['lng'], default['label'])
+        if language and language != i18n.DEFAULT:  # the account's language replaces whatever this device had
+            response.set_cookie(i18n.COOKIE, language, httponly=True, samesite='lax',
+                                secure=request.url.scheme == 'https', max_age=i18n.COOKIE_SECONDS)
+        elif language == i18n.DEFAULT and request.cookies.get(i18n.COOKIE) is not None:
+            response.delete_cookie(i18n.COOKIE)  # an English account must not inherit the last person's language
         return response
 
     @router.post('/sign-out', dependencies=[Depends(same_origin)])
@@ -536,14 +557,14 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     def cart_page(request: Request, user: dict = Depends(customer)):
         cart = read_cart(request)
         if not cart['i']:
-            return page(request, 'cart.html', cart=None, tab='home')
+            return page(request, 'cart.html', cart=None, tab='cart')
         try:
             with db() as conn:
                 priced = quoting.cart_lines(conn, cart['r'], cart_items(cart))
         except quoting.RestaurantNotFound:
-            return page(request, 'cart.html', cart=None, tab='home')
+            return page(request, 'cart.html', cart=None, tab='cart')
         if not priced['lines']:
-            return page(request, 'cart.html', cart=None, tab='home')
+            return page(request, 'cart.html', cart=None, tab='cart')
         cart, removed = without_sold_out(priced, cart)  # a sold-out dish leaves the cart, with a notice
         if removed:
             priced['lines'] = [line for line in priced['lines'] if line['available']]
@@ -555,7 +576,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             with db() as conn:
                 prep = conn.execute(text('SELECT prep_time_minutes FROM restaurants WHERE id = :i'),
                                     {'i': cart['r']}).scalar()
-        response = page(request, 'cart.html', cart=shown, removed=removed, prep=prep, tab='home')
+        response = page(request, 'cart.html', cart=shown, removed=removed, prep=prep, tab='cart')
         if removed:
             write_cart(request, response, cart)
         return response
@@ -594,6 +615,19 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             return None, None, go('/app/location')
         return cart, here, None
 
+    def wallet_choice(conn, user_id, total):
+        """What the checkout and paying pages need to offer the wallet: the balance, whether a PIN exists, and
+        whether the balance covers `total` (None when there is no total to compare with yet)."""
+        if not wallet_cfg.enabled:  # "coming soon": nothing to look up, nothing can be offered
+            return {'enabled': False, 'balance': 0, 'has_pin': False, 'enough': False, 'usable': False}
+        balance, has_pin = wallet.balance(conn, user_id), wallet.has_pin(conn, user_id)
+        enough = total is not None and balance >= total
+        return {'enabled': True, 'balance': balance, 'has_pin': has_pin, 'enough': enough, 'usable': has_pin and enough}
+
+    def checkout_wallet(user_id, context):
+        with db() as conn:
+            return wallet_choice(conn, user_id, context['quote']['total_rwf'] if context['quote'] else None)
+
     @router.get('/checkout')
     def checkout_page(request: Request, tip: str = '0', user: dict = Depends(customer)):
         cart, here, redirect = checkout_inputs(request)
@@ -604,11 +638,13 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             return redirect
         if context.pop('sold_out', False):
             return go('/app/cart')  # the cart page drops the dish and says so
-        return page(request, 'checkout.html', phone=user['phone'], tab='home', **context)
+        return page(request, 'checkout.html', phone=user['phone'], tab='cart', wallet=checkout_wallet(user['id'], context),
+                    method='momo', pin_length=wallet_cfg.pin_length, **context)
 
     @router.post('/checkout', dependencies=[Depends(same_origin)])
     def place_order(request: Request, key: str = Form(''), tip: str = Form('0'), landmark: str = Form(''),
-                    payer_phone: str = Form(''), user: dict = Depends(customer)):
+                    payer_phone: str = Form(''), method: str = Form('momo'), pin: str = Form(''),
+                    user: dict = Depends(customer)):
         cart, here, redirect = checkout_inputs(request)
         if redirect:
             with db() as conn:  # a second tap after the cart was cleared: show the order that tap made
@@ -623,19 +659,43 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                 return again
             context.pop('sold_out', None)
             context['error'] = message
-            return page(request, 'checkout.html', status, phone=user['phone'], tab='home',
-                        landmark=landmark, payer=payer_phone, **context)
+            return page(request, 'checkout.html', status, phone=user['phone'], tab='cart',
+                        landmark=landmark, payer=payer_phone, wallet=checkout_wallet(user['id'], context),
+                        method=method, pin_length=wallet_cfg.pin_length, **context)
 
         if tip_error:
             return refuse(400, tip_error)
+        if method not in (('momo', 'wallet') if wallet_cfg.enabled else ('momo',)):
+            return refuse(400, 'Choose how to pay.')
+        if method == 'wallet':  # the PIN first, in a transaction of its own, so a wrong try is counted
+            with db() as conn:
+                outcome = wallet.check_pin(conn, user['id'], pin, pin_secret, wallet_cfg, now())
+            if outcome == 'unset':
+                return refuse(400, 'Create a wallet PIN first.')
+            if outcome == 'wrong':
+                return refuse(401, 'That PIN is not right.')
+            if outcome == 'locked':
+                return refuse(429, WALLET_LOCKED)
         address = here[2] + (f': {landmark.strip()}' if landmark.strip() else '')
         try:
             with db() as conn:
                 distance = quoting.restaurant_distance_m(conn, cart['r'], here[0], here[1], delivery_cfg)
-                placed = payments.place_and_pay(
-                    conn, provider, user['id'], cart['r'], cart_items(cart), address, distance, tip_value, key,
-                    pricing_cfg, payer_phone, now(), dropoff=(here[0], here[1]),
-                    min_order_rwf=delivery_cfg.min_order_rwf, max_tip_rwf=delivery_cfg.max_tip_rwf)
+                if method == 'wallet':  # the order and its payment are one transaction: no money, no order
+                    order = placement.place_order(
+                        conn, user['id'], cart['r'], cart_items(cart), address, distance, tip_value, key, pricing_cfg,
+                        dropoff=(here[0], here[1]), min_order_rwf=delivery_cfg.min_order_rwf,
+                        max_tip_rwf=delivery_cfg.max_tip_rwf)
+                    payments.pay_with_wallet(conn, user['id'], order['id'], now())
+                    placed = {'order': order}
+                else:
+                    placed = payments.place_and_pay(
+                        conn, provider, user['id'], cart['r'], cart_items(cart), address, distance, tip_value, key,
+                        pricing_cfg, payer_phone, now(), dropoff=(here[0], here[1]),
+                        min_order_rwf=delivery_cfg.min_order_rwf, max_tip_rwf=delivery_cfg.max_tip_rwf)
+        except wallet.InsufficientFunds:
+            return refuse(409, 'Not enough money in your wallet. Add money, or pay by mobile money.')
+        except payments.PaymentStateError as exc:
+            return refuse(409, str(exc))
         except quoting.RestaurantNotFound:
             return go('/app/cart', request, {'r': None, 'i': {}})
         except ItemUnavailable:
@@ -644,7 +704,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             return refuse(422, str(exc))
         except ValueError as exc:
             return refuse(400, str(exc))
-        return go(f'/app/orders/{placed["order"]["id"]}/pay', request, {'r': None, 'i': {}})
+        after = '' if method == 'wallet' else '/pay'  # a wallet order is already paid
+        return go(f'/app/orders/{placed["order"]["id"]}{after}', request, {'r': None, 'i': {}})
 
     # --- C09: paying -------------------------------------------------------------------------------------
     def load_order(conn, user, order_id):
@@ -657,14 +718,47 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         return conn.execute(text('SELECT id, status, payer_phone FROM payments WHERE order_id = :o '
                                  'ORDER BY seq DESC LIMIT 1'), {'o': order_id}).mappings().first()
 
-    @router.get('/orders/{order_id}/pay')
-    def paying_page(request: Request, order_id: str, user: dict = Depends(customer)):
+    def paying_view(request, user, order_id, status=200, error=None):
         with db() as conn:
             order = load_order(conn, user, order_id)
+            choice = wallet_choice(conn, user['id'], order['total_rwf'])
         if order['status'] == 'cancelled' or order['payment_status'] in ('paid', 'refund_pending', 'refunded'):
             return go(f'/app/orders/{order_id}')
-        return page(request, 'paying.html', order=order, failed=order['payment_status'] in ('failed', 'unpaid'),
-                    demo=simulated_payments, tab='orders')
+        return page(request, 'paying.html', status, order=order, failed=order['payment_status'] in ('failed', 'unpaid'),
+                    demo=simulated_payments, tab='orders', wallet=choice, wallet_error=error,
+                    pin_length=wallet_cfg.pin_length)
+
+    @router.get('/orders/{order_id}/pay')
+    def paying_page(request: Request, order_id: str, user: dict = Depends(customer)):
+        return paying_view(request, user, order_id)
+
+    @router.post('/orders/{order_id}/pay-wallet', dependencies=[Depends(same_origin)])
+    def pay_from_wallet(request: Request, order_id: str, pin: str = Form(''), user: dict = Depends(customer)):
+        with db() as conn:
+            load_order(conn, user, order_id)  # somebody else's order is simply not found
+        if not wallet_cfg.enabled:  # "coming soon": the mobile money payment is the only way to pay
+            return go(f'/app/orders/{order_id}/pay')
+        with db() as conn:  # a wrong PIN is counted even though nothing is paid
+            outcome = wallet.check_pin(conn, user['id'], pin, pin_secret, wallet_cfg, now())
+        if outcome == 'unset':
+            return go('/app/more/wallet/verify?next=pin')
+        if outcome == 'wrong':
+            return paying_view(request, user, order_id, 401, 'That PIN is not right.')
+        if outcome == 'locked':
+            return paying_view(request, user, order_id, 429, WALLET_LOCKED)
+        try:
+            with db() as conn:  # one transaction: end a mobile money attempt still waiting, then pay
+                waiting = conn.execute(text("SELECT id FROM payments WHERE order_id = :o AND status = 'pending'"),
+                                       {'o': order_id}).scalar()
+                if waiting:  # timed out, not failed, so a late mobile money success is caught and flagged for refund
+                    payments.apply_outcome(conn, waiting, 'timed_out', now())
+                payments.pay_with_wallet(conn, user['id'], order_id, now())
+        except wallet.InsufficientFunds:  # rolled back: the mobile money attempt is still waiting
+            return paying_view(request, user, order_id, 409,
+                               'Not enough money in your wallet. Add money, or approve the mobile money payment.')
+        except payments.PaymentStateError as exc:
+            return paying_view(request, user, order_id, 409, str(exc))
+        return go(f'/app/orders/{order_id}')
 
     @router.post('/orders/{order_id}/pay', dependencies=[Depends(same_origin)])
     def pay_again(order_id: str, user: dict = Depends(customer)):
@@ -748,10 +842,17 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         past = [r for r in rows if r['status'] in FINISHED]
         return page(request, 'orders.html', active=active, past=past, labels=STATUS_LABEL, tab='orders')
 
-    # --- C13: account ------------------------------------------------------------------------------------
-    @router.get('/account')
-    def account_page(request: Request, user: dict = Depends(customer)):
-        return page(request, 'account.html', user=user, tab='account')
+    # --- C13: more (was account) ------------------------------------------------------------------------------------
+    def set_session(request, response, token):
+        response.set_cookie(SESSION_COOKIE, token, httponly=True, samesite='lax',
+                            secure=request.url.scheme == 'https', max_age=app.state.auth.cfg.session_ttl_seconds)
+
+    more.mount(router, app, page=page, go=go, db=db, now=now, customer=customer, same_origin=same_origin,
+               set_session=set_session, provider=provider, wallet_cfg=wallet_cfg, payments_cfg=payments_cfg,
+               simulated_payments=simulated_payments, web_cfg=web_cfg,
+               web_error=lambda status, message: WebError(status, message), web_redirect=lambda to: WebRedirect(to),
+               read_location=read_location,
+               write_location=write_location)  # the hub and Personal info (app/web/more.py)
 
     # --- restaurant board: R01 orders, R02 menu, R03 payouts, plus location ------------------------
     BOARD = {'New': ('placed',), 'Preparing': ('accepted', 'preparing'), 'Ready': ('ready', 'picked_up')}

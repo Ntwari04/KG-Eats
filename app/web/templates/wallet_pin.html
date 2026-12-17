@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Create PIN' if mode == 'create' else ('Change PIN' if mode == 'change' else 'Reset PIN') }}{% endblock %}
+{% block body %}
+{% with heading=('Create PIN' if mode == 'create' else ('Change PIN' if mode == 'change' else 'Reset PIN')), back='/app/more/wallet', back_label='Back to Wallet' %}{% include "_wallet_head.html" %}{% endwith %}
+<form class="pad stack" method="post" action="/app/more/wallet/pin{{ '/reset' if mode == 'reset' else '' }}" novalidate>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if error and mode == 'change' and 'Too many' in error %}<a class="btn btn-secondary btn-pill" href="/app/more/wallet/pin/reset">Reset PIN</a>{% endif %}
+  {% if mode == 'change' %}
+  <label>Current PIN
+    <input type="password" name="current_pin" inputmode="numeric" maxlength="{{ length }}" autocomplete="current-password" required>
+  </label>
+  {% endif %}
+  <label>{{ 'New PIN' if mode != 'create' else 'PIN' }} ({{ length }} digits)
+    <input type="password" name="pin" inputmode="numeric" maxlength="{{ length }}" autocomplete="new-password" required>
+  </label>
+  <label>Type it again
+    <input type="password" name="pin_again" inputmode="numeric" maxlength="{{ length }}" autocomplete="new-password" required>
+  </label>
+  <p class="caption">Choose {{ length }} digits that are hard to guess: not 1234 or 0000. Never share your PIN. We never text it to you.</p>
+  <button class="btn btn-pill" type="submit">{{ 'Save PIN' if mode == 'create' else ('Change PIN' if mode == 'change' else 'Save new PIN') }}</button>
+  {% if mode == 'change' %}<a class="link" href="/app/more/wallet/pin/reset">Forgot your PIN? Reset it</a>{% endif %}
+</form>
+{% endblock %}

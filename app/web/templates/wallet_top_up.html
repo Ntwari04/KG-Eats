@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Top up{% endblock %}
+{% block body %}
+{% with heading='Top up', back='/app/more/wallet', back_label='Back to Wallet' %}{% include "_wallet_head.html" %}{% endwith %}
+<form class="pad stack" method="post" action="/app/more/wallet/top-up" novalidate>
+  <input type="hidden" name="key" value="{{ key }}">
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <label>Amount (RWF)
+    <input type="text" name="amount" value="{{ form.amount }}" inputmode="numeric" autocomplete="off" placeholder="{{ '{:,}'.format(cfg.min_top_up_rwf) }}" required>
+  </label>
+  <p class="caption">From {{ '{:,}'.format(cfg.min_top_up_rwf) }} to {{ '{:,}'.format(cfg.max_top_up_rwf) }} RWF at a time.</p>
+  <label>Payment method
+    <select name="method" id="method">
+      {% for value, label in methods.items() %}<option value="{{ value }}"{% if form.method == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      <option value="visa" disabled>Visa card &middot; coming soon</option>
+      <option value="mastercard" disabled>Mastercard &middot; coming soon</option>
+    </select>
+  </label>
+  <label>Mobile money number
+    <input type="tel" name="payer_phone" id="payer_phone" value="{{ form.payer_phone }}" autocomplete="tel" placeholder="+250 78X XXX XXX" required>
+  </label>
+  <button class="btn btn-secondary" type="button" id="pick-contact" hidden>Pick from my contacts</button>
+  <p class="caption">You approve the payment on your phone. Nothing is added until you do.</p>
+  <button class="btn btn-pill" type="submit">Continue</button>
+</form>
+<script>
+/* Where the browser can open the phone's contact list, offer it; elsewhere the button stays hidden. */
+(function () {
+  var button = document.getElementById('pick-contact');
+  if (!button || !('contacts' in navigator) || !('ContactsManager' in window)) return;
+  button.hidden = false;
+  button.addEventListener('click', function () {
+    navigator.contacts.select(['tel'], {multiple: false}).then(function (found) {
+      if (found.length && found[0].tel && found[0].tel.length) document.getElementById('payer_phone').value = found[0].tel[0];
+    }).catch(function () {});
+  });
+})();
+</script>
+{% endblock %}

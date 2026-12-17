@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Rating & review{% endblock %}
+{% block body %}
+<div class="pad stack personal-head">
+  <a class="link" href="/app/more">{{ t('more.back') }}</a>
+  <h2>{{ t('more.reviews') }}</h2>
+</div>
+<div class="pad stack">
+  {% if page_error %}<p class="field-error" role="alert">{{ page_error }}</p>{% endif %}
+  {% if saved %}<p class="notice" role="status">Thank you. Your rating helps other customers and the restaurant.</p>{% endif %}
+  <section class="card stack" aria-labelledby="how-rating">
+    <h3 id="how-rating">How rating works</h3>
+    <ul class="how-list">
+      <li>You can rate an order after your order has been delivered.</li>
+      <li>Give 1 to 5 stars, and tell us how you found our service. Both are shared with the restaurant, and the stars make up its rating.</li>
+      <li>Each order can be rated once, so take a moment to get it right.</li>
+    </ul>
+  </section>
+  <h3>Your delivered orders</h3>
+  {% if not rows %}
+  <p class="muted">Nothing to rate yet. Orders you receive will appear here.</p>
+  {% endif %}
+  <ul class="review-list">
+    {% for r in rows %}
+    <li class="card stack">
+      <p class="strong">{{ r.restaurant }}</p>
+      <p class="caption">{{ r.when }}</p>
+      {% if r.stars %}
+      <p class="strong" role="status">{{ r.stars }} star{{ '' if r.stars == 1 else 's' }}</p>
+      {% if r.comment %}<p class="review-comment">{{ r.comment }}</p>{% endif %}
+      {% else %}
+      <form class="stack" method="post" action="/app/more/reviews/{{ r.id }}" novalidate>
+        {% if bad_order == r.id and error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
+        <fieldset class="stars"><legend>Stars, 1 to 5</legend>
+          {% for n in (1, 2, 3, 4, 5) %}<label class="star"><input type="radio" name="stars" value="{{ n }}"{% if bad_order == r.id and form.stars == (n|string) %} checked{% endif %}><span>{{ n }}</span></label>{% endfor %}
+        </fieldset>
+        <label>How did you find our service?
+          <textarea name="comment" rows="3" maxlength="500" placeholder="Tell us what went well or what we can do better">{% if bad_order == r.id %}{{ form.comment }}{% endif %}</textarea>
+        </label>
+        <button class="btn btn-pill" type="submit">Send rating</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

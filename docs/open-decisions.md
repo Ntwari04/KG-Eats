@@ -36,6 +36,9 @@ Commission is not in a config file: each restaurant's rate is stored with the re
 |---|---|---|---|
 | `web.json` `areas` | Kimironko, Remera, Kacyiru, City centre, Nyamirambo, with rough coordinates | The list a customer picks from, and the point used for distance and delivery fees | The real list of areas and a surveyed centre point for each. A wrong point changes the fee |
 | `web.json` `utc_offset_minutes` | 120 | Times shown on screens (Kigali is UTC+2) | Safe as is |
+| `web.json` `support_whatsapp` | 0780865915 (+250 780 865 915), given by the owner on 17 Dec 2026 "for now" | The company's WhatsApp support number: the About us screen's Contact support button opens a chat with it, and the privacy notice shows it as a way to reach the company. Set it to "" and About us says support chat is not available yet | A staffed company number to replace this one. Whoever owns that account answers customers there, so it should not be a personal phone |
+| `web.json` `company_name` | KATU-LINK-LTD | Who the privacy notice says runs Kigali Eats | Confirm the registered legal name, exactly as it should appear |
+| `web.json` `contact_email` | ntwarienock1@gmail.com, given by the owner on 17 Dec 2026 "for now" | The address on the privacy notice for correcting or deleting data. Set it to "" and the notice says the address is still to be added | A monitored company mailbox, such as a shared privacy@ address, to replace this personal one |
 
 ## 3. Alerts on the admin board (operations)
 
@@ -65,6 +68,13 @@ Commission is not in a config file: each restaurant's rate is stored with the re
 | `auth.json` `session_ttl_seconds` | 604800 (7 days) | How long a sign-in lasts | Same |
 | `retention.json` `auth_events_days` | 180 | How long sign-in records, which include phone numbers, are kept | A legal and data-protection decision, including whether Rwandan data-protection rules set a period |
 | `retention.json` `rejected_photos_days` | 30 | Days after a rejection when the applicant's ID, licence and selfie are deleted (the application and the reason stay) | A legal decision, and how long an applicant needs to dispute a rejection |
+| `wallet.json` `enabled` | false | Decided 17 Dec 2026: the wallet is "coming soon". The wallet row in More says so, its screens show a coming-soon page, and customers pay orders only with the payment methods at checkout (mobile money). Every wallet address sends the customer back to that page and nothing is written. The wallet code and its tests stay, so turning it on is this one setting | Before switching it on: the licence and refund questions in section 7, then the rows below |
+| `wallet.json` `min_top_up_rwf` | 1000 | Smallest amount a customer may add to the wallet at once | Finance: the mobile money fee on small amounts, and what a useful minimum is |
+| `wallet.json` `max_top_up_rwf` | 500000 | Largest single top-up | Finance and compliance: mobile money transaction limits and anti-fraud rules |
+| `wallet.json` `max_balance_rwf` | 1000000 | The most a wallet may hold | A legal decision: holding customer money may need a licence or a cap set by the National Bank of Rwanda |
+| `wallet.json` `pin_length` | 4 | Digits in the wallet PIN | The security owner's figure |
+| `wallet.json` `pin_max_attempts` | 5 | Wrong wallet PINs before the wallet locks | Same |
+| `wallet.json` `pin_lockout_seconds` | 900 | How long a locked wallet waits (a reset by text-message code unlocks it at once) | Same |
 | `retention.json` `unused_photos_days` | 7 | Days after which an upload that no application points to is deleted | Safe as is; it only clears leftovers |
 | `documents.json` `max_bytes` | 8000000 | Largest courier photo | Safe as is |
 | `documents.json` `max_files_per_user` | 12 | Photos one person may keep | Safe as is |
@@ -90,8 +100,8 @@ alert.
 
 The privacy notice page (`/app/privacy`, linked from the sign-in page) is a DRAFT. Its numbers come from the config
 files, so they cannot drift. Before real customers use the app the team or a lawyer must: check the wording against
-Rwandan data-protection law; add a contact address for correction and deletion requests (the page says it is still to
-be added); decide how long orders, payments and approved couriers' photos are kept (the page says there is no
+Rwandan data-protection law; replace the "for now" contact email and phone on it (`web.json` `contact_email` and
+`support_whatsapp`) with company ones; decide how long orders, payments and approved couriers' photos are kept (the page says there is no
 automatic deletion yet); and write terms of use if they want them, since the sign-in page no longer mentions terms.
 
 ## 6. Demo data
@@ -99,3 +109,37 @@ automatic deletion yet); and write terms of use if they want them, since the sig
 | Setting | Now | What it controls | Needs |
 |---|---|---|---|
 | `demo.json` | Demo people, restaurants, dishes, commissions of 15% and 12% | Only the seeded demo; no real customer sees it | Nothing. Keep it away from production |
+
+## 7. More menu (product, legal and language)
+
+Built in the More menu, with these still to confirm before real customers use it:
+
+- **Translations.** Decided 17 Dec 2026: the app offers English and French only; Kinyarwanda was removed (the language
+  list, the account setting and the database check). The French wording was written by the assistant, so a French
+  speaker should still check every phrase in `app/i18n.py`. Only the bottom bar, the More menu and the screens behind
+  it change language so far; the rest of the app is English and will follow.
+- **Map.** The address map uses OpenStreetMap for Normal, Esri for Satellite and Hybrid, and OpenStreetMap's Nominatim
+  for place search, straight from the customer's browser, only on the Add new address screen. The OpenStreetMap
+  tile servers and Nominatim have usage policies for heavy use, and Esri's satellite pictures have their own terms:
+  the team has read them and confirmed (17 Dec 2026). If traffic becomes heavy, the policies say to pay for a tile
+  and search service or host your own. The privacy notice names these services.
+- **Wallet.** Decided 17 Dec 2026: the wallet is "coming soon" (`wallet.json` `enabled` is false). Orders are paid
+  only through the payment methods at checkout. The points below matter when it is switched on. Top-ups are
+  simulated, so no real money moves, and Visa and Mastercard are listed as coming soon because cards need a licensed
+  processor. A cancelled paid order is refunded to the wallet automatically; whether customers may withdraw wallet
+  money, and what happens to a balance when an account is deleted, are not decided. Holding customer money may need
+  a licence (see the `wallet.json` rows above).
+- **Rating.** A customer rates a delivered order once, with an optional comment of up to 500 characters. The comment
+  is stored but no screen shows it to restaurants yet. Whether comments are moderated before the restaurant sees them
+  is not decided.
+- **Verification.** Because there are no passwords, saving profile changes asks for a fresh text-message code, and the
+  Security page ends sessions. If the team wants real passwords, that is a larger change with its own risks.
+- **WhatsApp number.** A customer's own WhatsApp number is stored and can be changed or removed. Nothing sends
+  messages to it yet.
+- **Support number.** On 17 Dec 2026 the owner gave 0780865915 "for now" as the WhatsApp support number (it also shows
+  on the privacy notice as a way to reach the company), replacing the earlier plan to leave it empty. Swap it for a
+  staffed company number before real customers use the app.
+- **Privacy notice.** The team reviewed and confirmed the notice on 17 Dec 2026. The page now names KATU-LINK-LTD
+  and gives the contact email and WhatsApp number from `web.json` (a personal email and phone given "for now": replace
+  them with company ones). The page still carries its "Draft" label until the team says to remove it. The wallet
+  lines describe data kept once the wallet is switched on.

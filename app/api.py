@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt
 
 from app import scanner as scanning
-from app import audit, client_ip, delivery, documents, earnings, kyc, menu, order_flow, quoting, restaurants, sms
+from app import audit, client_ip, delivery, documents, earnings, kyc, menu, order_flow, quoting, restaurants, sms, wallet
 from app.auth import AuthError, PhoneLocked, RateLimited
 from app.claims import ClaimUnavailable, claim_order
 from app.orders import InvalidTransition
@@ -139,7 +139,7 @@ def roles(*allowed):
 def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simulated_payments=False,
                delivery_cfg=None, pricing_cfg=None, menu_cfg=None, web_cfg=None, docs_enabled=False,
                documents_cfg=None, operations_cfg=None, retention_cfg=None, forwarded_hops=0,
-               scanner=None):
+               scanner=None, wallet_cfg=None):
     """simulated_payments=True adds the test-only route that forces a payment outcome.
     Leave it off anywhere real customers could reach.
 
@@ -157,6 +157,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     menu_cfg = menu_cfg or menu.load_menu_config()
     web_cfg = web_cfg or web_config.load_web_config()
     operations_cfg = operations_cfg or stats.load_operations_config()
+    wallet_cfg = wallet_cfg or wallet.load_wallet_config()
     app.state.retention = retention_cfg or retention.load_retention_config()
     app.state.scanner = scanner  # a virus scanner for photos (app/scanner.py), or None for no scanning
 
@@ -448,7 +449,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     web_routes.mount(app, provider=provider, pricing_cfg=pricing_cfg, delivery_cfg=delivery_cfg,
                      web_cfg=web_cfg, menu_cfg=menu_cfg,
                      simulated_payments=simulated_payments, documents_cfg=documents_cfg,
-                     operations_cfg=operations_cfg, payments_cfg=payments_cfg)
+                     operations_cfg=operations_cfg, payments_cfg=payments_cfg, wallet_cfg=wallet_cfg)
 
     # --- errors -> HTTP ----------------------------------------------------------------
     def problem(status):

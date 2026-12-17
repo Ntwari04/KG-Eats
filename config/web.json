@@ -7,5 +7,8 @@
     {"name": "Nyamirambo", "lat": -1.9770, "lng": 30.0440}
   ],
   "tip_presets_rwf": [0, 500, 1000],
-  "utc_offset_minutes": 120
+  "utc_offset_minutes": 120,
+  "support_whatsapp": "0780865915",
+  "company_name": "KATU-LINK-LTD",
+  "contact_email": "ntwarienock1@gmail.com"
 }

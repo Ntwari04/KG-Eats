@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Add address{% endblock %}
+{% block body %}
+<link rel="stylesheet" href="/app/static/vendor/leaflet/leaflet.css">
+<div class="pad stack personal-head">
+  <a class="link" href="/app/more/address">Back to addresses</a>
+  <h2>Add new address</h2>
+</div>
+<form class="pad stack" method="post" action="/app/more/address/new" novalidate>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <div class="stack map-tools">
+    <label>Search for a place
+      <span class="search-row">
+        <input type="search" id="place-search" autocomplete="off" placeholder="Street, area or building" enterkeyhint="search">
+        <button class="btn btn-secondary" id="place-go" type="button">Search</button>
+      </span>
+    </label>
+    <ul class="place-results" id="place-results" aria-label="Search results"></ul>
+    <p class="caption" id="map-status" role="status" aria-live="polite"></p>
+  </div>
+  <div class="map-wrap">
+    <div id="map" role="application" aria-label="Map for choosing your delivery spot. Tap the map, drag the pin, or use search" data-lat="{{ lat }}" data-lng="{{ lng }}" data-known="{{ '1' if known else '0' }}"></div>
+    <div class="layer-switch" role="group" aria-label="Map type">
+      <button type="button" data-layer="normal" aria-pressed="true">Normal</button>
+      <button type="button" data-layer="satellite" aria-pressed="false">Satellite</button>
+      <button type="button" data-layer="hybrid" aria-pressed="false">Hybrid</button>
+    </div>
+  </div>
+  <button class="btn btn-secondary" id="use-my-location" type="button">Use my current location</button>
+  <input type="hidden" name="lat" value="{{ form.lat }}">
+  <input type="hidden" name="lng" value="{{ form.lng }}">
+  {% if errors.get('place') %}<p class="field-error" role="alert">{{ errors.place }}</p>{% endif %}
+  <label>Or choose an area
+    <select name="area">
+      <option value="">No area chosen</option>
+      {% for a in areas %}<option value="{{ loop.index0 }}"{% if form.area == (loop.index0|string) %} selected{% endif %}>{{ a.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Name this address
+    <input type="text" name="label" value="{{ form.label }}" maxlength="40" placeholder="Home, Work..."{% if errors.get('label') %} class="input-error" aria-invalid="true" aria-describedby="err-label"{% endif %}>
+  </label>
+  {% if errors.get('label') %}<p class="field-error" id="err-label" role="alert">{{ errors.label }}</p>{% endif %}
+  <label>Landmark or directions (optional)
+    <input type="text" name="landmark" value="{{ form.landmark }}" maxlength="200" placeholder="Near the pharmacy, blue gate"{% if errors.get('landmark') %} class="input-error" aria-invalid="true" aria-describedby="err-landmark"{% endif %}>
+  </label>
+  {% if errors.get('landmark') %}<p class="field-error" id="err-landmark" role="alert">{{ errors.landmark }}</p>{% endif %}
+  <label class="check-row"><input type="checkbox" name="make_default" value="1"{% if form.make_default == '1' %} checked{% endif %}> <span>Make this my default address</span></label>
+  <button class="btn btn-pill" type="submit">Save address</button>
+</form>
+<script src="/app/static/vendor/leaflet/leaflet.js"></script>
+<script src="/app/static/address-map.js"></script>
+{% endblock %}

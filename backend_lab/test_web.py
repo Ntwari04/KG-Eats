@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 import warnings
+import dataclasses
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import unquote
@@ -21,6 +22,7 @@ from test_documents import JPEG, PNG
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from app import wallet as wallet_service  # noqa: E402
 from app.web import format as fmt  # noqa: E402
 from app.web.config import WebConfig, load_web_config  # noqa: E402
 
@@ -82,7 +84,7 @@ class FormatTests(unittest.TestCase):
 
 class WebConfigTests(unittest.TestCase):
     GOOD = {'areas': [{'name': 'Kimironko', 'lat': -1.949, 'lng': 30.126}], 'tip_presets_rwf': [0, 500, 1000],
-            'utc_offset_minutes': 120}
+            'utc_offset_minutes': 120, 'support_whatsapp': '', 'company_name': 'Acme Foods Ltd', 'contact_email': ''}
 
     def load(self, data):
         with tempfile.TemporaryDirectory() as d:
@@ -96,6 +98,21 @@ class WebConfigTests(unittest.TestCase):
         self.assertGreaterEqual(len(cfg.areas), 3)
         self.assertEqual(cfg.tip_presets_rwf[0], 0)
         self.assertEqual(cfg.utc_offset_minutes, 120)  # Rwanda is UTC+2 all year
+
+    def test_shipped_file_names_the_company_and_its_contact_details(self):
+        cfg = load_web_config()
+        self.assertEqual(cfg.company_name, 'KATU-LINK-LTD')
+        self.assertEqual(cfg.contact_email, 'ntwarienock1@gmail.com')
+        self.assertEqual(cfg.support_whatsapp, '+250780865915')  # the same number: contact and WhatsApp support
+
+    def test_company_and_email_are_read_and_tidied(self):
+        cfg = self.load({**self.GOOD, 'company_name': '  KATU-LINK-LTD ', 'contact_email': ' Help@Acme.rw '})
+        self.assertEqual((cfg.company_name, cfg.contact_email), ('KATU-LINK-LTD', 'help@acme.rw'))
+        self.assertEqual(self.load(self.GOOD).contact_email, '')  # blank means none yet
+
+    def test_a_config_built_in_code_has_sensible_defaults(self):
+        cfg = WebConfig((), (0,), 120)
+        self.assertEqual((cfg.company_name, cfg.contact_email), ('Kigali Eats', ''))
 
     def test_loader(self):
         cfg = self.load(self.GOOD)
@@ -120,7 +137,21 @@ class WebConfigTests(unittest.TestCase):
                  'negative tip': {**self.GOOD, 'tip_presets_rwf': [0, -5]},
                  'float tip': {**self.GOOD, 'tip_presets_rwf': [0, 5.5]},
                  'bool tip': {**self.GOOD, 'tip_presets_rwf': [True]},
-                 'no tips': {**self.GOOD, 'tip_presets_rwf': []}}
+                 'no tips': {**self.GOOD, 'tip_presets_rwf': []},
+                 'no company key': {k: v for k, v in self.GOOD.items() if k != 'company_name'},
+                 'no email key': {k: v for k, v in self.GOOD.items() if k != 'contact_email'},
+                 'blank company': {**self.GOOD, 'company_name': '  '},
+                 'number company': {**self.GOOD, 'company_name': 5},
+                 'long company': {**self.GOOD, 'company_name': 'x' * 101},
+                 'markup company': {**self.GOOD, 'company_name': 'A<b>'},
+                 'number email': {**self.GOOD, 'contact_email': 5},
+                 'null email': {**self.GOOD, 'contact_email': None},
+                 'no at sign': {**self.GOOD, 'contact_email': 'help.acme.rw'},
+                 'no dot': {**self.GOOD, 'contact_email': 'help@acme'},
+                 'two at signs': {**self.GOOD, 'contact_email': 'a@b@acme.rw'},
+                 'space in email': {**self.GOOD, 'contact_email': 'he lp@acme.rw'},
+                 'quote in email': {**self.GOOD, 'contact_email': 'he"lp@acme.rw'},
+                 'long email': {**self.GOOD, 'contact_email': 'a' * 250 + '@acme.rw'}}
         for label, data in cases.items():
             with self.subTest(label), self.assertRaises(ValueError):
                 self.load(data)
@@ -498,7 +529,8 @@ class DesignRuleTests(unittest.TestCase):
     def test_templates_have_no_external_scripts_and_only_small_inline_js(self):
         for path in (WEB / 'templates').glob('*.html'):
             text = path.read_text(encoding='utf-8')
-            self.assertNotRegex(text, r'<script[^>]+src=', path.name)
+            for src in re.findall(r'<script[^>]+src="([^"]*)"', text):  # our own files only, never another site's
+                self.assertTrue(src.startswith('/app/static/'), f'{path.name}: {src}')
             for js in re.findall(r'<script>(.*?)</script>', text, flags=re.S):
                 self.assertLess(len(js), 1500, path.name)
                 self.assertNotIn('RWF', js, path.name)
@@ -522,8 +554,8 @@ def client(app):
         return TestClient(app, follow_redirects=False)
 
 
-@unittest.skipUnless(READY, SKIP)
-class PageTests(unittest.TestCase):
+class PageHarness:
+    """A migrated database, a running app and signed-in browsers; no tests of its own, so other test files can reuse it."""
     @classmethod
     def setUpClass(cls):
         cls.url, cls.drop = pg_testdb.create_migrated_database()
@@ -533,7 +565,9 @@ class PageTests(unittest.TestCase):
         cls.sender = Sender()
         cls.auth = AuthService(cls.cfg, b's' * 32, cls.sender)
         cls.provider = SimulatedProvider()
-        cls.app = create_app(cls.engine, cls.auth, lambda: NOW, provider=cls.provider, simulated_payments=True)
+        cls.wallet_on = dataclasses.replace(wallet_service.load_wallet_config(), enabled=True)  # the shipped file has it off
+        cls.app = create_app(cls.engine, cls.auth, lambda: NOW, provider=cls.provider, simulated_payments=True,
+                             wallet_cfg=cls.wallet_on)
         cls.pricing = load_pricing_config()
         cls.delivery = DeliveryConfig(3000, 8000, 0, 50_000)
         cls.n = 0
@@ -638,6 +672,9 @@ class PageTests(unittest.TestCase):
         self.assertEqual(self.api(token, 'PATCH', '/courier/online', json={'online': True}).status_code, 200)
         return token
 
+
+@unittest.skipUnless(READY, SKIP)
+class PageTests(PageHarness, unittest.TestCase):
     # --- guards -----------------------------------------------------------------------------
     WEB_PUBLIC = {('GET', '/app/welcome'), ('GET', '/app/sign-in'), ('POST', '/app/sign-in'), ('POST', '/app/verify'),
                   ('GET', '/app/privacy'),
@@ -678,7 +715,7 @@ class PageTests(unittest.TestCase):
     def test_every_page_sends_a_signed_out_visitor_to_sign_in(self):
         anon = client(self.app)
         for path in ('/app/', '/app/location', '/app/restaurants/r1', '/app/cart', '/app/checkout',
-                     '/app/orders', '/app/orders/x', '/app/orders/x/pay', '/app/account'):
+                     '/app/orders', '/app/orders/x', '/app/orders/x/pay', '/app/account', '/app/more'):
             with self.subTest(path=path):
                 r = anon.get(path)
                 self.assertEqual((r.status_code, r.headers['location']), (303, '/app/sign-in'))
@@ -731,7 +768,8 @@ class PageTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertRegex(r.text, r'<h1[^>]*>Privacy notice</h1>')
         for needle in ('phone number', 'delivery', "Africa's Talking", 'mobile money', 'ID', 'selfie',
-                       'Sign-in records', 'No third-party', 'ke_session', 'ke_cart', 'ke_loc', 'PIN'):
+                       'Sign-in records', 'No third-party', 'ke_session', 'ke_cart', 'ke_loc', 'PIN',
+                       'ke_stepup', 'ke_lang', 'OpenStreetMap', 'Esri', 'wallet', 'date of birth', 'WhatsApp'):
             self.assertIn(needle, r.text, needle)
         self.assertRegex(r.text, r'(?i)no advertising')  # the app really has no ads or trackers
 
@@ -740,6 +778,49 @@ class PageTests(unittest.TestCase):
         self.assertRegex(text, r'class="notice"[^>]*role="note"')
         self.assertRegex(text, r'(?i)draft')
         self.assertRegex(text, r'(?i)lawyer|legal')
+
+    def privacy_with(self, **over):
+        from dataclasses import replace
+        cfg = replace(load_web_config(), **over)
+        return client(create_app(self.engine, self.auth, lambda: NOW, web_cfg=cfg)).get('/app/privacy').text
+
+    def test_the_privacy_notice_names_the_company_and_how_to_reach_it(self):
+        html = client(self.app).get('/app/privacy').text
+        text = re.sub(r'<[^>]+>', ' ', html)
+        self.assertIn('KATU-LINK-LTD', text)
+        self.assertRegex(html, r'<a class="link" href="mailto:ntwarienock1@gmail\.com">ntwarienock1@gmail\.com</a>')
+        self.assertIn('+250 780 865 915', text)
+        self.assertNotIn('still to be added', text)
+        self.assertNotIn('add a contact address', text)
+
+    def test_the_privacy_contact_details_come_from_config_not_the_page(self):
+        html = self.privacy_with(company_name='Acme Foods Ltd', contact_email='help@acme.rw', support_whatsapp='+250788123456')
+        self.assertIn('Acme Foods Ltd', html)
+        self.assertIn('href="mailto:help@acme.rw"', html)
+        self.assertIn('+250 788 123 456', html)
+        for gone in ('KATU-LINK', 'ntwarienock1', '780 865'):
+            self.assertNotIn(gone, html, gone)
+
+    def test_the_privacy_notice_with_an_email_but_no_phone_offers_only_the_email(self):
+        html = self.privacy_with(contact_email='help@acme.rw', support_whatsapp='')
+        text = re.sub(r'<[^>]+>', ' ', html)
+        self.assertIn('href="mailto:help@acme.rw"', html)
+        self.assertNotIn('message us on WhatsApp', text)
+        self.assertNotIn('+250', text.split('Your choices')[-1])
+        self.assertNotIn('still to be added', text)
+
+    def test_the_privacy_notice_without_an_email_still_says_one_is_to_be_added(self):
+        html = self.privacy_with(contact_email='', support_whatsapp='')
+        text = re.sub(r'<[^>]+>', ' ', html)
+        self.assertIn('still to be added', text)
+        self.assertIn('add a contact address', text)
+        self.assertNotIn('mailto:', html)
+        self.assertNotIn('ntwarienock1', html)
+
+    def test_the_privacy_notice_stays_a_draft_until_the_team_says_otherwise(self):
+        text = client(self.app).get('/app/privacy').text
+        self.assertRegex(text, r'(?i)draft')
+        self.assertRegex(text, r'(?i)lawyer')
 
     def test_the_privacy_notice_shows_the_real_retention_and_session_numbers_from_config(self):
         from app.retention import RetentionConfig
@@ -911,7 +992,7 @@ class PageTests(unittest.TestCase):
         self.assertIn(fmt.km(rows[0]['distance_m']), r.text)
         self.assertIn('/app/restaurants/r1', r.text)
         self.assertNotIn('Far Away Grill', r.text)  # out of range
-        for tab in ('Home', 'Orders', 'Account'):
+        for tab in ('Home', 'Orders', 'Cart', 'More'):
             self.assertIn(tab, r.text)
 
     def _nav_links(self, html, label):
@@ -921,7 +1002,7 @@ class PageTests(unittest.TestCase):
     def test_the_customer_bottom_bar_has_an_icon_above_each_label(self):
         links = self._nav_links(self.browser().get('/app/').text, 'Main')
         self.assertEqual([(h, re.sub(r'<[^>]+>', '', t).strip()) for h, _, t in links],
-                         [('/app/', 'Home'), ('/app/orders', 'Orders'), ('/app/account', 'Account')])
+                         [('/app/', 'Home'), ('/app/orders', 'Orders'), ('/app/cart', 'Cart'), ('/app/more', 'More')])
         for _, _, inner in links:
             self.assertRegex(inner, r'^\s*<svg class="nav-icon" [^>]*aria-hidden="true"[^>]*>.*</svg>\s*<span>[A-Za-z]+</span>\s*$')
             self.assertIn('stroke="currentColor"', inner)  # takes the link's colour, so the active one turns green
@@ -939,7 +1020,7 @@ class PageTests(unittest.TestCase):
     def test_each_bottom_bar_tab_has_its_own_icon(self):
         links = self._nav_links(self.browser().get('/app/').text, 'Main')
         drawings = [re.search(r'<svg.*?</svg>', inner, re.S).group(0) for _, _, inner in links]
-        self.assertEqual(len(set(drawings)), 3)
+        self.assertEqual(len(set(drawings)), 4)
         courier = self._nav_links(self.courier_browser().get('/app/courier/offers').text, 'Courier')
         drawings = [re.search(r'<svg.*?</svg>', inner, re.S).group(0) for _, _, inner in courier]
         self.assertEqual(len(set(drawings)), 3)
@@ -948,8 +1029,8 @@ class PageTests(unittest.TestCase):
         b = self.browser()
         t = b.get('/app/').text
         self.assertRegex(t, r'(?s)<header class="kit-top">.*<h1 class="kit-title">Home</h1>.*</header>')
-        self.assertRegex(t, r'<a class="kit-icon-btn" href="/app/account" aria-label="Account">')
-        self.assertRegex(t, r'<a class="kit-avatar" href="/app/account" aria-label="Your account">')
+        self.assertRegex(t, r'<a class="kit-icon-btn" href="/app/more" aria-label="More">')
+        self.assertRegex(t, r'<a class="kit-avatar" href="/app/more" aria-label="Your profile">')
         self.assertIn('<h2 class="kit-greet">Hi there</h2>', t)
         # the kit has no "Change" word: the whole address line is the link to the area picker
         self.assertRegex(t, r'(?s)<a class="kit-loc" href="/app/location" aria-label="Delivering to Pinned location\. Change area">\s*<svg[^>]*class="kit-pin".*?</svg>\s*<span>Pinned location</span>\s*</a>')
@@ -1170,7 +1251,7 @@ class PageTests(unittest.TestCase):
         r = self.browser().get('/app/discover')
         self.assertEqual(r.status_code, 200)
         t = r.text
-        self.assertRegex(t, r'<a class="kit-icon-btn" href="/app/account"')
+        self.assertRegex(t, r'<a class="kit-icon-btn" href="/app/more"')
         self.assertIn('<h2 class="kit-greet">Find Your Best Food Here</h2>', t)
         self.assertRegex(t, r'<form class="kit-search" method="get" action="/app/discover"')
         self.assertRegex(t, r'<input[^>]*name="q"[^>]*aria-label="Search dishes"')
@@ -1648,10 +1729,11 @@ class PageTests(unittest.TestCase):
         order = [r.text.index(h) for h in ('Delivery address', 'Tip for your courier', 'Payment method', 'Order information')]
         self.assertEqual(order, sorted(order), 'sections appear in the order a customer meets them')
         self.assertIn('<h2 class="kit-h">Payment method</h2>', r.text)
-        self.assertRegex(r.text, r'<li class="pay-card on"><span class="visually-hidden">Selected</span>.*?Mobile money.*?MTN or Airtel', re.S)
-        self.assertRegex(r.text, r'<li class="pay-card off">.*?Card.*?Coming later', re.S)
+        self.assertRegex(r.text, r'<label class="pay-option"><input type="radio" name="method" value="momo" checked>.*?Mobile money.*?MTN or Airtel', re.S)
+        self.assertRegex(r.text, r'<label class="pay-option"><input type="radio" name="method" value="wallet".*?Wallet', re.S)
+        self.assertRegex(r.text, r'<li class="pay-option off">.*?Card.*?Coming later', re.S)
         self.assertRegex(r.text, r'<button class="pay-add" type="button" disabled>[^<]*Add new card')
-        self.assertNotRegex(r.text, r'type="radio"')  # card is not a real choice yet, so it is not drawn as one
+        self.assertEqual(len(re.findall(r'type="radio"', r.text)), 2)  # mobile money and wallet; card is not a real choice yet
         info = r.text[r.text.index('Order information'):]
         self.assertIn('<div class="card order-info"', info)
         self.assertIn('Imizi Kitchen', info)
@@ -1934,17 +2016,17 @@ class PageTests(unittest.TestCase):
         self.assertNotIn(oid, other.get('/app/orders').text)
 
     # --- C13: account ------------------------------------------------------------------------------------------------------------
-    def test_account_has_a_round_header_a_courier_invitation_card_and_pill_buttons(self):
-        page = self.browser().get('/app/account').text
-        self.assertRegex(page, r'(?s)<div class="profile-head">\s*<span class="avatar-lg" aria-hidden="true">\s*<svg.*?</svg>\s*</span>\s*<h2>Account</h2>')
+    def test_more_has_a_round_header_a_courier_invitation_card_and_pill_buttons(self):
+        page = self.browser().get('/app/more').text
+        self.assertRegex(page, r'(?s)<div class="profile-head">\s*<span class="avatar-lg" aria-hidden="true">\s*<svg.*?</svg>\s*</span>\s*<h2>[^<]+</h2>')
         self.assertRegex(page, r'(?s)<a class="card card-row cta-card" href="/app/courier/apply">\s*<span class="dish-art" aria-hidden="true">\s*<svg.*?</svg>\s*</span>.*?Deliver with Kigali Eats')
-        self.assertEqual(len(re.findall(r'class="btn btn-secondary btn-pill" type="submit">Sign out', page)), 2)
+        self.assertEqual(len(re.findall(r'class="btn btn-secondary btn-pill" type="submit">(?:Sign out everywhere|Log out)', page)), 1)
 
-    def test_account_shows_the_phone_and_signs_out(self):
+    def test_more_shows_the_phone_and_logs_out(self):
         b = self.browser()
-        r = b.get('/app/account')
+        r = b.get('/app/more')
         self.assertIn(b.phone[:4] + ' 788', r.text)  # +250 788 ...
-        self.assertIn('Sign out', r.text)
+        self.assertIn('Log out', r.text)
         out = b.post('/app/sign-out')
         self.assertEqual((out.status_code, out.headers['location']), (303, '/app/sign-in'))
         b.cookies.clear()
@@ -1953,15 +2035,15 @@ class PageTests(unittest.TestCase):
     def test_signing_out_ends_the_session_for_good_not_just_in_this_browser(self):
         b = self.browser()
         token = b.cookies.get('ke_session')
-        self.assertEqual(b.get('/app/account').status_code, 200)
+        self.assertEqual(b.get('/app/more').status_code, 200)
         other = client(self.app)
         other.cookies.set('ke_session', token)  # a copy of the cookie, e.g. one that was stolen
-        self.assertEqual(other.get('/app/account').status_code, 200)
+        self.assertEqual(other.get('/app/more').status_code, 200)
         self.assertEqual(b.post('/app/sign-out').status_code, 303)
-        self.assertEqual(other.get('/app/account').headers['location'], '/app/sign-in')  # the copy is dead too
+        self.assertEqual(other.get('/app/more').headers['location'], '/app/sign-in')  # the copy is dead too
         self.assertEqual(self.api(token, 'GET', '/me').status_code, 401)  # and so is the API
         b.cookies.set('ke_session', token)
-        self.assertEqual(b.get('/app/account').headers['location'], '/app/sign-in')
+        self.assertEqual(b.get('/app/more').headers['location'], '/app/sign-in')
 
     def test_signing_out_without_a_session_or_from_another_site(self):
         self.assertEqual(client(self.app).post('/app/sign-out').status_code, 303)  # nothing to end, still fine
@@ -1972,25 +2054,25 @@ class PageTests(unittest.TestCase):
         token = b.cookies.get('ke_session')
         r = b.post('/app/sign-out', headers={'Origin': 'https://evil.example'})
         self.assertEqual(r.status_code, 403)
-        self.assertEqual(b.get('/app/account').status_code, 200)  # a page on another site cannot sign you out
+        self.assertEqual(b.get('/app/more').status_code, 200)  # a page on another site cannot sign you out
         self.assertEqual(self.api(token, 'GET', '/me').status_code, 200)
 
-    def test_account_offers_signing_out_everywhere_and_it_ends_every_session(self):
+    def test_more_offers_signing_out_everywhere_and_it_ends_every_session(self):
         phone = self.phone()
         laptop, mobile = self.browser(phone=phone), self.browser(phone=phone)
         bystander = self.browser()
-        page = laptop.get('/app/account').text
+        page = laptop.get('/app/more/personal/security').text
         for needle in ('Sign out everywhere', '/app/sign-out-everywhere'):
             self.assertIn(needle, page)
         token = mobile.cookies.get('ke_session')
         out = laptop.post('/app/sign-out-everywhere')
         self.assertEqual((out.status_code, out.headers['location']), (303, '/app/sign-in'))
-        self.assertEqual(mobile.get('/app/account').headers['location'], '/app/sign-in')  # the other device too
+        self.assertEqual(mobile.get('/app/more').headers['location'], '/app/sign-in')  # the other device too
         self.assertEqual(self.api(token, 'GET', '/me').status_code, 401)
-        self.assertEqual(bystander.get('/app/account').status_code, 200)
+        self.assertEqual(bystander.get('/app/more').status_code, 200)
         self.assertIn('ke_session=""', out.headers['set-cookie'].replace("'", '"') + '')  # this browser's cookie goes
         again = self.browser(phone=phone)  # signing in again works at once
-        self.assertEqual(again.get('/app/account').status_code, 200)
+        self.assertEqual(again.get('/app/more').status_code, 200)
 
     def test_signing_out_everywhere_without_a_session_or_from_another_site(self):
         self.assertEqual(client(self.app).post('/app/sign-out-everywhere').status_code, 303)
@@ -2538,8 +2620,8 @@ class PageTests(unittest.TestCase):
         self.assertIn('/app/courier/offers', page)
         self.assertNotIn('name="full_name"', page)
 
-    def test_customers_find_the_sign_up_from_their_account_page(self):
-        self.assertIn('/app/courier/apply', self.browser().get('/app/account').text)
+    def test_customers_find_the_sign_up_from_the_more_page(self):
+        self.assertIn('/app/courier/apply', self.browser().get('/app/more').text)
 
     def test_sign_up_posts_from_another_site_are_refused(self):
         b = self.courier_browser(approve=False)

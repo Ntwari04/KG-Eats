@@ -18,7 +18,7 @@ this module adds the database and the "is this your order?" checks:
 
 Every function runs in the caller's transaction and raises before writing.
 """
-from app import orders
+from app import orders, wallet
 from app.audit import record_order_event
 from app.auth import text
 
@@ -96,6 +96,7 @@ def move_order(conn, actor_id, order_id, target):
     conn.execute(text('UPDATE orders SET status = :t WHERE id = :id'), {'t': target, 'id': order_id})
     if target == 'cancelled' and row['payment_status'] == 'paid':
         conn.execute(text("UPDATE orders SET payment_status = 'refund_pending' WHERE id = :id"), {'id': order_id})
+        wallet.refund_wallet_order(conn, order_id)  # paid from the wallet: the money goes straight back
     record_order_event(conn, order_id, actor_id, target)
     return _view(conn, role, {**row, 'status': target})
 

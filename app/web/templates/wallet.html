@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_menu.html" import menu_row %}
+{% block title %}Wallet{% endblock %}
+{% block body %}
+<div class="pad stack personal-head">
+  <a class="link" href="/app/more">{{ t('more.back') }}</a>
+  <h2>{{ t('more.wallet') }}</h2>
+</div>
+<div class="pad stack">
+  {% if saved %}<p class="notice" role="status">PIN saved.</p>{% endif %}
+  <section class="balance-card" aria-label="Wallet balance">
+    <p class="balance-label">Balance</p>
+    <p class="balance-amount">{{ balance|rwf }}</p>
+    <a class="btn btn-light btn-pill" href="/app/more/wallet/top-up">Top up</a>
+  </section>
+  <ul class="menu-list">
+    {% if has_pin %}
+    {{ menu_row('/app/more/wallet/pin', 'pin', 'Change PIN') }}
+    {{ menu_row('/app/more/wallet/pin/reset', 'pin', 'Reset PIN') }}
+    {% else %}
+    {{ menu_row('/app/more/wallet/pin', 'pin', 'Create PIN') }}
+    {% endif %}
+  </ul>
+  <p class="caption">{% if has_pin %}Your PIN is asked for when you pay an order from the wallet.{% else %}Create a PIN to pay orders from your wallet.{% endif %}</p>
+  <h3>History</h3>
+  {% if rows %}
+  <ul class="history">
+    {% for e in rows %}
+    <li class="history-row">
+      <div>
+        <p class="strong">{{ e.label }}{% if e.order %} <span class="muted">&middot; Order {{ e.order }}</span>{% endif %}</p>
+        <p class="caption">{{ e.when }}</p>
+      </div>
+      <p class="strong{% if e.amount > 0 %} credit{% endif %}">{% if e.amount > 0 %}+{% endif %}{{ e.amount|rwf }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No activity yet. Top up to get started.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Personal info{% endblock %}
+{% block body %}
+{% include "_personal_nav.html" %}
+<div class="pad stack">
+  {% if saved %}<p class="notice" role="status">Details saved.</p>{% endif %}
+  <div class="profile-head">
+    <span class="avatar-lg" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+    </span>
+    <h2>{{ info.full_name or (info.phone|phone) }}</h2>
+  </div>
+  <dl class="details card">
+    <div class="detail"><dt>Full name</dt><dd>{% if info.full_name %}{{ info.full_name }}{% else %}<span class="unset">Not set</span>{% endif %}</dd></div>
+    <div class="detail"><dt>Phone number</dt><dd>{{ info.phone|phone }}</dd></div>
+    <div class="detail"><dt>Email</dt><dd>{% if info.email %}{{ info.email }}{% else %}<span class="unset">Not set</span>{% endif %}</dd></div>
+    <div class="detail"><dt>Date of birth</dt><dd>{% if born %}{{ born }}{% else %}<span class="unset">Not set</span>{% endif %}</dd></div>
+    <div class="detail"><dt>Gender</dt><dd>{% if gender %}{{ gender }}{% else %}<span class="unset">Not set</span>{% endif %}</dd></div>
+  </dl>
+  <a class="btn btn-pill" href="/app/more/personal/edit">Edit details</a>
+</div>
+{% endblock %}

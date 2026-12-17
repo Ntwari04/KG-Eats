@@ -16,6 +16,24 @@
     <div class="row"><span class="muted">Method</span><span>MTN or Airtel</span></div>
   </div>
   {% endif %}
+  {% if wallet.enabled and (wallet_error or wallet.usable or not wallet.has_pin or not wallet.enough) %}
+  <section class="stack wallet-pay" aria-label="Pay from your wallet">
+    <h3>{% if wallet.usable %}Pay from your wallet instead{% else %}Your wallet{% endif %}</h3>
+    {% if wallet_error %}<p class="error" role="alert">{{ wallet_error }}</p>{% endif %}
+    {% if wallet.usable %}
+    <form class="stack" method="post" action="/app/orders/{{ order.id }}/pay-wallet">
+      <label>Wallet PIN
+        <input type="password" name="pin" inputmode="numeric" maxlength="{{ pin_length }}" autocomplete="off" required>
+      </label>
+      <button class="btn btn-secondary btn-pill" type="submit">Pay {{ order.total_rwf|rwf }} from wallet</button>
+    </form>
+    {% elif not wallet.has_pin %}
+    <p class="caption"><a class="link" href="/app/more/wallet/verify?next=pin">Create a PIN</a> to pay orders from your wallet.</p>
+    {% else %}
+    <p class="caption">Your wallet holds {{ wallet.balance|rwf }}, which is not enough for this order. <a class="link" href="/app/more/wallet/top-up">Add money</a></p>
+    {% endif %}
+  </section>
+  {% endif %}
   <form method="post" action="/app/orders/{{ order.id }}/cancel"><button class="btn btn-secondary" type="submit">Cancel payment</button></form>
   {% if demo and not failed %}
   <form method="post" action="/app/orders/{{ order.id }}/demo-approve"><button class="btn btn-secondary" type="submit">Demo: approve the payment</button></form>

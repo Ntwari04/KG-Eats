@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ lang if tab else 'en' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -52,17 +52,19 @@
 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
 {%- if name == 'home' %}<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>
 {%- elif name == 'orders' %}<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>
-{%- elif name == 'account' %}<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>
+{%- elif name == 'cart' %}<path d="M3 4h2l2.4 11h10.2L20 7H6.2"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>
+{%- elif name == 'more' %}<circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/>
 {%- elif name == 'offers' %}<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>
 {%- elif name == 'earnings' %}<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><circle cx="16" cy="14.5" r="1.2"/>
 {%- elif name == 'profile' %}<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M8 17c.8-2 2.3-3 4-3s3.2 1 4 3"/>
 {%- endif %}</svg>
 {%- endmacro %}
 {% if tab %}
-<nav class="nav" aria-label="Main">
-  <a href="/app/"{% if tab == 'home' %} aria-current="page"{% endif %}>{{ icon('home') }}<span>Home</span></a>
-  <a href="/app/orders"{% if tab == 'orders' %} aria-current="page"{% endif %}>{{ icon('orders') }}<span>Orders</span></a>
-  <a href="/app/account"{% if tab == 'account' %} aria-current="page"{% endif %}>{{ icon('account') }}<span>Account</span></a>
+<nav class="nav" aria-label="{{ t('nav.label') }}">
+  <a href="/app/"{% if tab == 'home' %} aria-current="page"{% endif %}>{{ icon('home') }}<span>{{ t('nav.home') }}</span></a>
+  <a href="/app/orders"{% if tab == 'orders' %} aria-current="page"{% endif %}>{{ icon('orders') }}<span>{{ t('nav.orders') }}</span></a>
+  <a href="/app/cart"{% if tab == 'cart' %} aria-current="page"{% endif %}>{{ icon('cart') }}<span>{{ t('nav.cart') }}</span>{% if cart_count %}<span class="nav-badge" aria-label="{{ cart_count }} item{{ '' if cart_count == 1 else 's' }}">{{ '9+' if cart_count > 9 else cart_count }}</span>{% endif %}</a>
+  <a href="/app/more"{% if tab == 'more' %} aria-current="page"{% endif %}>{{ icon('more') }}<span>{{ t('nav.more') }}</span></a>
 </nav>
 {% endif %}
 {% if ctab %}

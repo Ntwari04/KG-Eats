@@ -22,6 +22,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from app import wallet
 from app.audit import record_payment_event
 from app.auth import normalize_phone, text
 from app.order_flow import OrderNotFound
@@ -97,6 +98,39 @@ def start_payment(conn, provider, customer_id, order_id, payer_phone, now):
     _event(conn, payment_id, 'started', now)
     return {'id': payment_id, 'order_id': order_id, 'status': 'pending', 'amount_rwf': order['total_rwf'],
             'provider_ref': provider_ref, 'payer_phone': payer, 'created': True}
+
+
+def pay_with_wallet(conn, customer_id, order_id, now):
+    """Pay the order total from the customer's wallet, in this one transaction: lock the order, take the money (raises
+    wallet.InsufficientFunds, with nothing written, when there is not enough), record a 'wallet' payment and mark it
+    succeeded like any other. Safe to call twice: an order already paid this way returns that payment, and the money is
+    taken once. An order with a mobile money payment under way cannot also be paid from the wallet."""
+    order = conn.execute(text('SELECT customer_id, status, total_rwf FROM orders WHERE id = :o FOR UPDATE'),
+                         {'o': order_id}).mappings().first()
+    if order is None or order['customer_id'] != customer_id:
+        raise OrderNotFound('Order not found')
+    active = _active_payment(conn, order_id)
+    if active:
+        if conn.execute(text('SELECT provider FROM payments WHERE id = :p'), {'p': active['id']}).scalar() == 'wallet' \
+                and active['status'] == 'succeeded':
+            return _payment_dict(active, False)
+        raise PaymentStateError('A payment for this order is already under way')
+    if order['status'] != 'placed':
+        raise PaymentStateError('This order can no longer be paid')
+    if not wallet.debit(conn, customer_id, 'order_payment', order['total_rwf'], order_id):
+        raise PaymentStateError('This order was already paid from the wallet')
+    payment_id = str(uuid.uuid4())
+    payer = conn.execute(text('SELECT phone FROM users WHERE id = :u'), {'u': customer_id}).scalar()
+    conn.execute(text(
+        'INSERT INTO payments (id, order_id, provider, provider_ref, payer_phone, amount_rwf, status, created_at, '
+        "updated_at) VALUES (:id, :o, 'wallet', :ref, :payer, :amount, 'pending', :t, :t)"),
+        {'id': payment_id, 'o': order_id, 'ref': 'wallet:' + order_id, 'payer': payer,
+         'amount': order['total_rwf'], 't': now})
+    conn.execute(text("UPDATE orders SET payment_status = 'pending' WHERE id = :o"), {'o': order_id})
+    _event(conn, payment_id, 'started', now)
+    apply_outcome(conn, payment_id, 'succeeded', now)
+    return _payment_dict(conn.execute(text(f'SELECT {_COLUMNS} FROM payments WHERE id = :p'),
+                                      {'p': payment_id}).mappings().one(), True)
 
 
 def apply_outcome(conn, payment_id, outcome, now):

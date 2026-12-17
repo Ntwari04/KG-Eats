@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Top up{% endblock %}
+{% block refresh %}{% if top_up.status == 'pending' %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block body %}
+<div class="pad stack" style="padding-top:48px">
+  {% if top_up.status == 'pending' %}
+  <h2>Waiting for mobile money</h2>
+  <p class="muted">Approve the payment of {{ top_up.amount_rwf|rwf }} on your phone with your PIN.</p>
+  <div class="card">
+    <div class="row"><span class="muted">To</span><span>Kigali Eats wallet</span></div>
+    <div class="row"><span class="muted">Amount</span><span class="strong">{{ top_up.amount_rwf|rwf }}</span></div>
+    <div class="row"><span class="muted">Method</span><span>{{ method }}</span></div>
+    <div class="row"><span class="muted">Number</span><span>{{ top_up.payer_phone|phone }}</span></div>
+  </div>
+  {% if demo %}
+  <form method="post" action="/app/more/wallet/top-up/{{ top_up.id }}/demo-approve"><button class="btn btn-secondary" type="submit">Demo: approve the payment</button></form>
+  {% endif %}
+  <p class="caption">If you do not approve, nothing is added and you are not charged.</p>
+  {% elif top_up.status == 'succeeded' %}
+  <h2>Money added</h2>
+  <p class="muted">{{ top_up.amount_rwf|rwf }} added to your wallet.</p>
+  <a class="btn btn-pill" href="/app/more/wallet">Back to Wallet</a>
+  {% else %}
+  <h2>Top-up failed</h2>
+  <p class="muted">The payment of {{ top_up.amount_rwf|rwf }} did not go through. You have not been charged.</p>
+  <a class="btn btn-pill" href="/app/more/wallet/top-up">Try again</a>
+  <a class="link" href="/app/more/wallet">Back to Wallet</a>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ t('more.whatsapp') }}{% endblock %}
+{% block body %}
+<div class="pad stack personal-head">
+  <a class="link" href="/app/more">{{ t('more.back') }}</a>
+  <h2>{{ t('more.whatsapp') }}</h2>
+</div>
+<form class="pad stack" method="post" action="/app/more/whatsapp" novalidate>
+  {% if saved %}<p class="notice" role="status">{{ t('whatsapp.saved') }}</p>{% endif %}
+  {% if number %}
+  <p class="caption">{{ t('whatsapp.current') }}</p>
+  <p class="strong">{{ number|phone }}</p>
+  {% else %}
+  <p class="muted">{{ t('whatsapp.none') }}</p>
+  {% endif %}
+  <label>{{ t('whatsapp.label') }}
+    <input type="tel" name="whatsapp" value="{{ typed }}" inputmode="tel" autocomplete="tel" placeholder="0788 123 456"{% if error %} class="input-error" aria-invalid="true" aria-describedby="err-whatsapp"{% endif %}>
+  </label>
+  {% if error %}<p class="field-error" id="err-whatsapp" role="alert">{{ t('whatsapp.error') }}</p>{% else %}<p class="caption">{{ t('whatsapp.help') }}</p>{% endif %}
+  <label class="check-row"><input type="checkbox" name="same" value="1"> <span>{{ t('whatsapp.same') }}</span></label>
+  <button class="btn btn-pill" type="submit">{{ t('whatsapp.save') }}</button>
+  {% if number %}<button class="btn btn-secondary" type="submit" name="remove" value="1" formnovalidate>{{ t('whatsapp.remove') }}</button>{% endif %}
+</form>
+{% endblock %}
