@@ -1306,6 +1306,11 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             raise WebError(403, 'Your courier account is suspended, so you cannot take orders right now.')
         return go(f'/app/courier/orders/{order_id}')
 
+    def on_apple_device(request):
+        # iPadOS reports itself as a Mac, so Macintosh counts too; a Mac opens Apple Maps just as well
+        agent = request.headers.get('user-agent', '')
+        return any(word in agent for word in ('iPhone', 'iPad', 'iPod', 'Macintosh'))
+
     def render_delivery(request, user, order_id, status=200, error=None):
         try:
             with db() as conn:
@@ -1315,7 +1320,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         order['short'] = order['id'][:8]
         order['earn_rwf'] = order['courier_pay_rwf'] + order['tip_rwf']
         return page(request, 'courier_order.html', status, order=order, error=error, ctab='offers',
-                    online=courier_online_now(user))
+                    online=courier_online_now(user), apple_maps=on_apple_device(request))
 
     @router.get('/courier/orders/{order_id}')
     def courier_order_page(request: Request, order_id: str, user: dict = Depends(courier)):

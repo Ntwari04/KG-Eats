@@ -2,8 +2,9 @@
 {% from "_icons.html" import icon %}
 {% block title %}Delivery{% endblock %}
 {% macro navigate(point, label) -%}
-{# geo: hands the point to the phone's own map app, whichever the courier uses #}
-{% if point %}<a class="btn btn-secondary btn-pill nav-go" href="geo:{{ point.lat }},{{ point.lng }}?q={{ point.lat }},{{ point.lng }}">{{ icon('location', '') }}{{ label }}</a>{% endif %}
+{# geo: hands the point to the phone's own map app, whichever the courier uses. Safari on iPhone ignores geo:,
+   so Apple devices get Apple Maps directions instead. #}
+{% if point %}<a class="btn btn-secondary btn-pill nav-go" href="{% if apple_maps %}https://maps.apple.com/?daddr={{ point.lat }},{{ point.lng }}&amp;dirflg=d{% else %}geo:{{ point.lat }},{{ point.lng }}?q={{ point.lat }},{{ point.lng }}{% endif %}">{{ icon('location', '') }}{{ label }}</a>{% endif %}
 {%- endmacro %}
 {% macro progress(n) -%}
 <ol class="steps" aria-label="Delivery progress">

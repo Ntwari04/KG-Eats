@@ -380,6 +380,23 @@ class HardeningTests(PageHarness, unittest.TestCase):
         html = self.courier_browser(courier).get(f'/app/courier/orders/{oid}').text
         self.assertNotIn('geo:', html)
 
+    def test_on_an_iphone_the_navigate_button_opens_apple_maps(self):
+        # Safari on iOS does nothing with a geo: link, so Apple devices get an Apple Maps directions link instead
+        oid, courier = self.ready_order_with_courier()
+        lat, lng = round(CITY[0], 5), round(CITY[1], 5)
+        for agent in ('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile Safari/604.1',
+                      'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
+                      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15'):
+            with self.subTest(agent=agent[:30]):
+                b = self.courier_browser(courier)
+                html = b.get(f'/app/courier/orders/{oid}', headers={'User-Agent': agent}).text
+                self.assertIn(f'href="https://maps.apple.com/?daddr={lat},{lng}&amp;dirflg=d"', html)
+                self.assertNotIn('geo:', html)
+        android = 'Mozilla/5.0 (Linux; Android 14; SM-A146B) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36'
+        html = self.courier_browser(courier).get(f'/app/courier/orders/{oid}', headers={'User-Agent': android}).text
+        self.assertIn(f'href="geo:{lat},{lng}?q={lat},{lng}"', html)
+        self.assertNotIn('maps.apple.com', html)
+
     def test_the_sign_in_and_welcome_pages_promise_nothing_that_is_not_there(self):
         for b, path in ((client(self.app), '/app/sign-in'), (client(self.app), '/app/welcome'),
                         (client(self.sites['customer']), '/app/sign-in')):
