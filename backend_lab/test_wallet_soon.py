@@ -114,15 +114,15 @@ class WalletComingSoonTests(PageHarness, unittest.TestCase):
         self.assertEqual((r.status_code, r.headers['location']), (303, '/app/sign-in'))
 
     # --- checkout and paying -----------------------------------------------------------------------------------
-    def test_checkout_offers_mobile_money_and_shows_the_wallet_as_coming_soon(self):
+    def test_checkout_offers_mobile_money_only_while_the_wallet_is_off(self):
         b = self.soon_browser()
         self.add(b, 'm1')
         html = b.get('/app/checkout').text
         self.assertRegex(html, r'<input[^>]*type="radio"[^>]*name="method"[^>]*value="momo"[^>]*checked')
         self.assertEqual(len(re.findall(r'name="method"', html)), 1)  # the only choice you can make
         self.assertNotIn('value="wallet"', html)
-        self.assertRegex(html, r'(?s)<li class="pay-option off">.*?Wallet.*?Coming soon.*?</li>')
-        self.assertRegex(html, r'(?s)<li class="pay-option off">.*?Card.*?Coming later.*?</li>')
+        self.assertNotIn('pay-option off', html)  # no greyed-out teasers at the till: More says the wallet is coming
+        self.assertNotIn('Coming soon', html)
         self.assertNotIn('name="pin"', html)
         self.assertNotIn('Create a PIN', html)
         self.assertNotIn('Add money', html)

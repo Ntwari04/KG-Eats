@@ -53,10 +53,6 @@
   <a class="link" href="/app/restaurants/{{ cart.restaurant_id }}">{{ icon('plus', 'nav-icon') }}Add more items</a>
   <section class="cart-summary" aria-label="Order summary">
     {% if prep %}<div class="row"><span>Preparation time</span><strong>{{ prep }} min</strong></div>{% endif %}
-    <div class="cart-promo">
-      <input type="text" aria-label="Promo code" placeholder="Promo code" disabled>
-      <p class="caption">Promo codes are coming soon.</p>
-    </div>
     <div class="row"><span>Delivery fee</span><span>Shown at checkout</span></div>
     <div class="row cart-total"><span>Food subtotal</span><strong>{{ cart.food_rwf|rwf }}</strong></div>
     <a class="btn btn-pill btn-lime" href="/app/checkout">Go to checkout {{ icon('arrow', '') }}</a>

@@ -28,10 +28,9 @@
     <p class="caption">We will text you a code.</p>
     <a class="link" href="/app/privacy">How we use your phone number: privacy notice</a>
   </form>
-  {% if surface in ('all', 'customer') %}
-  <div class="auth-foot soon-links">
-    <span class="link muted">Deliver with us · coming soon</span><br>
-    <span class="link muted">Add your restaurant · coming soon</span>
+  {% if courier_door %}
+  <div class="auth-foot">
+    <a class="link" href="{{ courier_door }}">Deliver with us</a>
   </div>
   {% endif %}
 </div>

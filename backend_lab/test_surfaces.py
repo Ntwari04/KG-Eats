@@ -72,15 +72,15 @@ class PureTests(unittest.TestCase):
         self.assertEqual(surfaces.landing('restaurant', 'restaurant'), '/app/restaurant/dashboard')
         self.assertEqual(surfaces.landing('courier', 'courier'), '/app/courier/offers')
         self.assertEqual(surfaces.landing('courier', 'customer'), '/app/courier/apply')
-        self.assertEqual(surfaces.landing('admin', 'admin'), '/app/admin/couriers')
-        self.assertEqual(surfaces.landing('all', 'admin'), '/app/admin/couriers')
+        self.assertEqual(surfaces.landing('admin', 'admin'), '/app/admin/operations')
+        self.assertEqual(surfaces.landing('all', 'admin'), '/app/admin/operations')
 
     def test_each_sites_home_page_is_served_by_that_site(self):
         self.assertEqual(surfaces.home('all'), '/app/')
         self.assertEqual(surfaces.home('customer'), '/app/')
         self.assertEqual(surfaces.home('restaurant'), '/app/restaurant/dashboard')
         self.assertEqual(surfaces.home('courier'), '/app/courier/offers')
-        self.assertEqual(surfaces.home('admin'), '/app/admin/couriers')
+        self.assertEqual(surfaces.home('admin'), '/app/admin/operations')
         for site in SITES:
             self.assertTrue(surfaces.allows(site, 'GET', surfaces.home(site)))
 
@@ -301,7 +301,7 @@ class SiteTests(PageHarness, unittest.TestCase):
     # --- signing in -------------------------------------------------------------------------------------------
     def test_each_site_signs_its_own_audience_in_with_its_own_cookie(self):
         cases = (('customer', None, '/app/'), ('restaurant', 'restaurant', '/app/restaurant/dashboard'),
-                 ('courier', 'courier', '/app/courier/offers'), ('admin', 'admin', '/app/admin/couriers'))
+                 ('courier', 'courier', '/app/courier/offers'), ('admin', 'admin', '/app/admin/operations'))
         for n, (site, role, landing) in enumerate(cases):
             with self.subTest(site=site):
                 phone = self.staff_phone(f'4{n}0')

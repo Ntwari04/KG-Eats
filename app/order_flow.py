@@ -27,7 +27,8 @@ class OrderNotFound(LookupError):
     """No such order, or not yours. Deliberately the same answer for both."""
 
 
-_LOAD = ('SELECT o.*, r.owner_id, r.name AS restaurant_name FROM orders o '
+_LOAD = ('SELECT o.*, r.owner_id, r.name AS restaurant_name, r.lat AS restaurant_lat, r.lng AS restaurant_lng '
+         'FROM orders o '
          'JOIN restaurants r ON r.id = o.restaurant_id WHERE o.id = :id')
 
 
@@ -61,6 +62,11 @@ def _items(conn, order_id):
     return [{'name': n, 'unit_price_rwf': p, 'quantity': q, 'line_rwf': line} for n, p, q, line in rows]
 
 
+def _point(lat, lng):
+    # 5 decimals is about a metre: enough for a map app to route to, and no more than the courier needs
+    return None if lat is None or lng is None else {'lat': round(lat, 5), 'lng': round(lng, 5)}
+
+
 def _view(conn, role, row):
     base = {'id': row['id'], 'status': row['status'], 'created_at': row['created_at']}
     if role == 'customer':
@@ -74,11 +80,16 @@ def _view(conn, role, row):
                 'courier_assigned': row['courier_id'] is not None,
                 'restaurant_receives_rwf': row['subtotal_rwf'] - row['commission_rwf'],
                 'items': _items(conn, row['id'])}
-    if role == 'courier':  # the customer's address only while the courier is carrying the order
+    if role == 'courier':  # where to go and what to collect, only while the courier is carrying the order
         active = row['status'] in ('ready', 'picked_up')
         return {**base, 'restaurant_name': row['restaurant_name'], 'address': row['address'] if active else None,
                 'distance_m': row['distance_m'], 'courier_pay_rwf': row['courier_pay_rwf'],
-                'tip_rwf': row['tip_rwf']}
+                'tip_rwf': row['tip_rwf'],
+                'items': [{'name': i['name'], 'quantity': i['quantity']} for i in _items(conn, row['id'])]
+                if active else None,
+                # .get: the courier's order list loads fewer columns, and then has no points to show
+                'pickup': _point(row.get('restaurant_lat'), row.get('restaurant_lng')) if active else None,
+                'dropoff': _point(row.get('dropoff_lat'), row.get('dropoff_lng')) if active else None}
     return {**dict(row), 'items': _items(conn, row['id'])}  # admin sees everything
 
 

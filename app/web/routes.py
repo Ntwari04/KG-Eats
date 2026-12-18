@@ -191,8 +191,8 @@ def stand_in_photo(restaurant_id):
     return present[sum(restaurant_id.encode('utf-8')) % len(present)]
 
 
-# Photos that really show the dish are matched by words in its name. Anything else gets a stable stand-in that is
-# marked decorative (alt=""), because it is not a picture of that dish.
+# Photos that really show the dish are matched by words in its name. Any other dish gets no photo, so its lettered
+# tile shows instead: a picture of different food would tell the customer the wrong thing about what they order.
 DISH_PHOTOS = (('brochette', 'promo-skewers.jpg'), ('skewer', 'promo-skewers.jpg'), ('kebab', 'promo-skewers.jpg'),
                ('pizza', 'dish-pizza.jpg'), ('salmon', 'dish-salmon.jpg'), ('squid', 'dish-squid.jpg'),
                ('calamari', 'dish-squid.jpg'), ('soup', 'dish-shrimp-soup.jpg'), ('spaghetti', 'dish-spaghetti.jpg'),
@@ -206,12 +206,12 @@ def _food_file(name):
 
 
 def dish_photo(name, item_id):
-    """(file, alt) for a dish page: its own photo with the dish name as alt, or a decorative stand-in."""
+    """(file, alt) for a dish page: its own photo with the dish name as alt, or (None, '') when there is none."""
     lowered = name.casefold()
     for word, file in DISH_PHOTOS:
         if word in lowered and _food_file(file):
             return file, name
-    return stand_in_photo(item_id), ''
+    return None, ''  # no photo of this dish: its lettered tile, never a picture of another dish
 
 
 def order_title(items):
@@ -294,7 +294,16 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     def language_context(request):  # every page can say t('phrase') in the visitor's language (cookie ke_lang)
         lang = i18n.normalize(request.cookies.get(i18n.COOKIE))
         return {'lang': lang, 't': i18n.translator(lang), 'surface': surface,
-                'home': surfaces.home(surface)}
+                'home': surfaces.home(surface), 'courier_door': courier_door()}
+
+    def courier_door():
+        """Where "Deliver with us" leads: the courier application here, or the courier site's sign-in. None when
+        this site has no way to get there, and then the link is left out."""
+        if surface == 'all':
+            return '/app/courier/apply'
+        if surface == 'customer' and app.state.courier_site_url:
+            return f'{app.state.courier_site_url}/app/sign-in'
+        return None
 
     templates = Jinja2Templates(directory=str(HERE / 'templates'), context_processors=[language_context])
     templates.env.filters.update(rwf=fmt.rwf, km=fmt.km, phone=fmt.phone, percent=fmt.percent)

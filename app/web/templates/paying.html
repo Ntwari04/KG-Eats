@@ -12,7 +12,7 @@
   <form method="post" action="/app/orders/{{ order.id }}/pay"><button class="btn btn-pill" type="submit">Try again</button></form>
   {% else %}
   <div class="status-hero">
-    <span class="caption">Step 1 of 1 · mobile money</span>
+    <span class="caption">Mobile money</span>
     <h2>Waiting for mobile money</h2>
     <p>Approve the payment of {{ order.total_rwf|rwf }} on your phone with your PIN.</p>
     <div class="skeleton" style="height:6px;margin-top:14px;opacity:.5" aria-hidden="true"></div>

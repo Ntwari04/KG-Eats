@@ -7,7 +7,7 @@
    the short id, date and item count, the status, and what the restaurant receives. #}
 {% macro order_row(o, label) -%}
 <li class="list-row order-row">
-  <span class="dish-art" aria-hidden="true">{% if o.photo %}<img src="/app/static/food/{{ o.photo }}" alt="" width="48" height="48" loading="lazy">{% else %}#{% endif %}</span>
+  <span class="dish-art" aria-hidden="true">{% if o.photo %}<img src="/app/static/food/{{ o.photo }}" alt="" width="48" height="48" loading="lazy">{% else %}{{ (o.title or "#")[:1]|upper }}{% endif %}</span>
   <span class="grow"><span class="row-title">{{ o.title }}</span><span class="caption">#{{ o.short }} · {{ o.stamp }} · {{ o.count }} item{{ '' if o.count == 1 else 's' }}</span></span>
   {{ status_pill(o.status, label) }}
   <span class="row-money"><span class="strong num">{{ o.restaurant_receives_rwf|rwf }}</span><span class="caption">You receive</span></span>

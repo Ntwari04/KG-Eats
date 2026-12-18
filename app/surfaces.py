@@ -23,7 +23,7 @@ _SIGN_IN = {'customer': frozenset({'customer'}), 'restaurant': frozenset({'resta
 # the staff sites only serve accounts that already exist: they never make a new customer account
 _MAKES_ACCOUNTS = frozenset({'all', 'customer', 'courier'})
 
-_HOME = {'restaurant': '/app/restaurant/dashboard', 'courier': '/app/courier/offers', 'admin': '/app/admin/couriers'}
+_HOME = {'restaurant': '/app/restaurant/dashboard', 'courier': '/app/courier/offers', 'admin': '/app/admin/operations'}
 
 # on every site: sign in and out, the privacy notice, the app's own files, health, who-am-i, and the docs pages
 # (which only exist at all when the operator switched them on)

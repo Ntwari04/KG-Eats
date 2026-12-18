@@ -25,7 +25,7 @@
     <div class="menu-grid">
       {% for d in dishes %}
       <article class="card menu-card{% if not d.available %} is-out{% endif %}">
-        <div class="menu-photo">{% if photos[d.id] %}<img src="/app/static/food/{{ photos[d.id] }}" alt="" width="400" height="225" loading="lazy">{% endif %}{% if not d.available %}<span class="badge pill-quiet">Sold out</span>{% endif %}</div>
+        <div class="menu-photo">{% if photos[d.id] %}<img src="/app/static/food/{{ photos[d.id] }}" alt="" width="400" height="225" loading="lazy">{% else %}<span class="menu-letter" aria-hidden="true">{{ d.name[:1]|upper }}</span>{% endif %}{% if not d.available %}<span class="badge pill-quiet">Sold out</span>{% endif %}</div>
         <div class="menu-card-body">
           <div>
             <span class="row-title">{{ d.name }}</span>
@@ -103,7 +103,7 @@
         <label for="new-description">Description</label>
         <textarea id="new-description" name="description" maxlength="400" rows="3">{{ adding.description }}</textarea>
       </div>
-      <p class="hint field-wide">The photo is chosen from the dish name.</p>
+      <p class="hint field-wide">A photo is shown when we have one that matches the dish name; otherwise its first letter.</p>
       <div class="field-wide add-dish-actions"><button class="btn" type="submit">{{ icon('plus', '') }}Add dish</button></div>
     </form>
   </details>

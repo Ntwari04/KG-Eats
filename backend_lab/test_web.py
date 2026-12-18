@@ -756,8 +756,10 @@ class PageTests(PageHarness, unittest.TestCase):
     def test_welcome_page_has_phone_field_and_the_other_doors(self):
         r = client(self.app).get('/app/sign-in')
         self.assertEqual(r.status_code, 200)
-        for needle in ('Kigali Eats', 'Phone number', 'Continue', 'Deliver with us', 'Add your restaurant'):
+        for needle in ('Kigali Eats', 'Phone number', 'Continue', 'Deliver with us'):
             self.assertIn(needle, r.text)
+        self.assertIn('href="/app/courier/apply"', r.text)  # a real door: the courier application
+        self.assertNotIn('Add your restaurant', r.text)  # restaurants are signed up by the team, not here
 
     # --- the privacy notice (the sign-in page used to promise one that did not exist) ----------------------------
     def test_the_sign_in_page_links_to_the_privacy_notice_and_does_not_promise_terms_that_do_not_exist(self):
@@ -879,6 +881,7 @@ class PageTests(PageHarness, unittest.TestCase):
         for fact in ('mobile money', 'every step', 'No cash'):  # each one is something the app really does
             self.assertIn(fact, r.text)
         self.assertIn('Deliver with us', r.text)
+        self.assertEqual(r.text.count('Pay with mobile money'), 1)  # said once, not on the art and in the list
 
     def test_the_welcome_art_is_one_decorative_local_photo_and_no_downloads(self):
         text = client(self.app).get('/app/welcome').text
@@ -1250,7 +1253,8 @@ class PageTests(PageHarness, unittest.TestCase):
         skewers = b.get('/app/restaurants/r1/dishes/m3').text   # Brochettes
         self.assertRegex(skewers, r'<img class="food-photo" src="/app/static/food/promo-skewers.jpg" alt="Brochettes"')
         isombe = b.get(self.DISH).text
-        self.assertRegex(isombe, r'<img class="food-photo" src="/app/static/food/[a-z-]+\.jpg" alt=""')  # not a picture of this dish
+        self.assertNotIn('class="food-photo"', isombe)  # no picture of isombe exists, so none of another dish is shown
+        self.assertIn('<span class="food-hero" aria-hidden="true">I</span>', isombe)
 
     def test_discover_page_has_the_kit_layout_and_only_dishes_we_can_deliver(self):
         self.forget_orders()
@@ -1518,7 +1522,8 @@ class PageTests(PageHarness, unittest.TestCase):
         r = b.get('/app/cart')
         self.assertEqual(len(re.findall(r'<li class="cart-line">', r.text)), 2)
         thumbs = re.findall(r'<span class="cart-thumb" aria-hidden="true"><img src="/app/static/food/[\w.-]+\.jpg" alt=""', r.text)
-        self.assertEqual(len(thumbs), 2)  # a round photo per dish, decorative because the name is beside it
+        self.assertEqual(len(thumbs), 1)  # the brochettes have a photo, decorative because the name is beside it
+        self.assertIn('<span class="cart-thumb" aria-hidden="true">I</span>', r.text)  # isombe has none: its letter
         self.assertIn('/app/static/food/promo-skewers.jpg', r.text)  # the brochettes get their own photo
         self.assertNotIn('dish-art', r.text)
         self.assertEqual(len(re.findall(r'<span class="stepper">', r.text)), 2)
@@ -1544,8 +1549,7 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertRegex(panel, r'Preparation time</span>\s*<strong>\d+ min</strong>')  # the restaurant\'s own number
         self.assertRegex(panel, r'Food subtotal</span>\s*<strong>' + re.escape(fmt.rwf(11_000)) + '</strong>')  # server-priced, no fee added
         self.assertRegex(panel, r'Delivery fee</span>\s*<span[^>]*>Shown at checkout')  # no fee is invented here
-        self.assertRegex(panel, r'<input[^>]*aria-label="Promo code"[^>]*disabled')  # promo codes do not exist yet
-        self.assertIn('Promo codes are coming soon', panel)
+        self.assertNotIn('Promo code', panel)  # promo codes do not exist, so the cart does not show a box for one
         self.assertRegex(panel, r'<a class="btn btn-pill btn-lime"[^>]*href="/app/checkout">Go to checkout <svg')
         self.assertNotIn('Place order', r.text)  # an order is only placed on the checkout page
 
@@ -1736,8 +1740,8 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertIn('<h2 class="kit-h">Payment method</h2>', r.text)
         self.assertRegex(r.text, r'<label class="pay-option"><input type="radio" name="method" value="momo" checked>.*?Mobile money.*?MTN or Airtel', re.S)
         self.assertRegex(r.text, r'<label class="pay-option"><input type="radio" name="method" value="wallet".*?Wallet', re.S)
-        self.assertRegex(r.text, r'<li class="pay-option off">.*?Card.*?Coming later', re.S)
-        self.assertRegex(r.text, r'<button class="pay-add" type="button" disabled>[^<]*Add new card')
+        self.assertNotIn('Card', re.sub(r'<[^>]+>', ' ', r.text[r.text.index('Payment method'):r.text.index('Order information')]))
+        self.assertNotIn('pay-add', r.text)  # only ways to pay that work are offered
         self.assertEqual(len(re.findall(r'type="radio"', r.text)), 2)  # mobile money and wallet; card is not a real choice yet
         info = r.text[r.text.index('Order information'):]
         self.assertIn('<div class="card order-info"', info)
@@ -2938,7 +2942,7 @@ class PageTests(PageHarness, unittest.TestCase):
         courier.post(f'/app/courier/offers/{oid}/accept')
         r = courier.get(f'/app/courier/orders/{oid}')
         self.assertEqual(r.status_code, 200)
-        for needle in ('Collect at Imizi Kitchen', f'#{oid[:8]}', 'Check that the bag is sealed', 'Picked up',
+        for needle in ('Collect at Imizi Kitchen', f'#{oid[:8]}', 'Check the bag holds all of this', 'Picked up',
                        f'/app/courier/orders/{oid}/picked-up'):
             self.assertIn(needle, r.text)
         for hidden in ('Blue gate', 'Mark delivered', fmt.rwf(4_500)):
@@ -3114,7 +3118,7 @@ class PageTests(PageHarness, unittest.TestCase):
                 order_flow.list_courier_orders(c, 'owner-1')
         self.assertEqual({r['id'] for r in rows}, {picked})  # `ready` is still on offer, `done` is finished
         self.assertEqual(set(rows[0]), {'id', 'status', 'created_at', 'restaurant_name', 'address', 'distance_m',
-                                        'courier_pay_rwf', 'tip_rwf'})
+                                        'courier_pay_rwf', 'tip_rwf', 'items', 'pickup', 'dropoff'})
 
     def test_applicants_can_read_back_their_payout_phone(self):
         b = self.courier_browser(approve=False)
@@ -3224,8 +3228,12 @@ class PageTests(PageHarness, unittest.TestCase):
         stuck = next(row for row in page.split('<tr') if waiting[:8] in row)
         for needle in ('Searching', 'Ready', 'No courier yet', '20 min'):
             self.assertIn(needle, stuck)
-        for private in ('Blue gate', '+250788', '0788'):
-            self.assertNotIn(private, page.split('Live orders')[-1])  # nothing about the customer
+        table = page.split('Live orders')[-1]
+        for private in ('Blue gate', '+250788'):
+            self.assertNotIn(private, table)  # nothing about the customer
+        # nor a phone number written the local way (0788 123 456); a whole-number match, so an order id
+        # that happens to contain the digits, like a07885a8, is not mistaken for one
+        self.assertNotRegex(table, r'(?<![0-9A-Za-z])07\d{2} ?\d{3} ?\d{3}(?![0-9A-Za-z])')
 
     def test_an_empty_board_says_so(self):
         # a database nobody ordered from: build one with the admin only
@@ -3256,12 +3264,12 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertRegex(queue, r'<a class="side-link" href="/app/admin/couriers" data-tip="Couriers" aria-current="page"><svg.*?</svg><span class="side-label">Couriers</span>')
         self.assertNotRegex(queue, r'href="/app/admin/operations"[^>]*aria-current="page"')
 
-    def test_signing_in_as_an_admin_lands_on_the_courier_queue(self):
+    def test_signing_in_as_an_admin_lands_on_the_overview(self):
         b = client(self.app)
         phone = '+250788300001'
         b.post('/app/sign-in', data={'phone': phone})
         r = b.post('/app/verify', data={'phone': phone, 'code': self.sender.last(phone)})
-        self.assertEqual((r.status_code, r.headers['location']), (303, '/app/admin/couriers'))
+        self.assertEqual((r.status_code, r.headers['location']), (303, '/app/admin/operations'))
 
     def test_queue_lists_pending_applicants_with_tabs_and_hides_other_statuses(self):
         mine = self.applicant('bicycle')

@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% block title %}Delivery{% endblock %}
+{% macro navigate(point, label) -%}
+{# geo: hands the point to the phone's own map app, whichever the courier uses #}
+{% if point %}<a class="btn btn-secondary btn-pill nav-go" href="geo:{{ point.lat }},{{ point.lng }}?q={{ point.lat }},{{ point.lng }}">{{ icon('location', '') }}{{ label }}</a>{% endif %}
+{%- endmacro %}
 {% macro progress(n) -%}
 <ol class="steps" aria-label="Delivery progress">
   <li class="step {{ 'done' if n > 1 else 'now' }}"{% if n == 1 %} aria-current="step"{% endif %}><span class="label">Collect at the restaurant</span><span class="state">{{ 'Done' if n > 1 else 'Now' }}</span></li>
@@ -24,8 +28,12 @@
   <section class="card">{{ progress(1) }}</section>
   <div class="card">
     <p class="strong">Order #{{ order.short }}</p>
-    <p class="muted">Check that the bag is sealed before you leave.</p>
+    {% if order['items'] %}<ul class="collect-list" aria-label="What to collect">
+      {% for i in order['items'] %}<li><span class="qty-chip">{{ i.quantity }}&times;</span>{{ i.name }}</li>{% endfor %}
+    </ul>{% endif %}
+    <p class="muted">Check the bag holds all of this and is sealed before you leave.</p>
   </div>
+  {{ navigate(order.pickup, 'Navigate to the restaurant') }}
   <div class="card earn">
     <span><span class="caption">You earn</span><span class="stat">{{ order.earn_rwf|rwf }}</span></span>
     {{ icon('cash', 'nav-icon') }}
@@ -43,6 +51,7 @@
     <p class="strong">{{ order.address }}</p>
     <p class="caption" style="margin-top:8px">{{ order.distance_m|km }} · Order #{{ order.short }}</p>
   </div>
+  {{ navigate(order.dropoff, 'Navigate to the customer') }}
   <div class="card earn">
     <span><span class="caption">You earn</span><span class="stat">{{ order.earn_rwf|rwf }}</span><span class="caption">No cash to collect. Any tip is all yours.</span></span>
     {{ icon('cash', 'nav-icon') }}

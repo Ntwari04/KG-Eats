@@ -61,6 +61,8 @@ Compact glass: a restrained glassmorphism on a minimalist SaaS layout.
 - **Status pills**: `.pill-placed` (warning), `.pill-live` (indigo), `.pill-delivered` (success), `.pill-cancelled` (error) and `.pill-quiet`. Each pairs a soft fill with a readable ink and always has a text label. The macro is `status_pill` in `_ui.html`.
 - **Icons**: line icons from `_icons.html` (`icon(name)`), drawn with `currentColor`, so they take the link's colour. They are decorative (`aria-hidden`) and always sit beside a text label or an `aria-label`.
 - **Charts**: drawn on the server as SVG by `app/web/charts.py` and the `_charts.html` macros. They are built only from real data. Each has an `aria-label` summary and an empty state when there is no data.
+- **Food photos**: a dish shows a photo only when one in `static/food` really shows it (matched by a word in its name). Any other dish gets its first letter on a soft indigo tile, or on the dish page a lime-ringed plate on ink. Never show a photo of different food: the customer reads it as what they will get. Restaurant cards may use a decorative food photo, because it does not claim to be a dish.
+- **No teasers**: do not show controls or options that do nothing yet ("coming soon" cards, disabled inputs, greyed-out payment methods). The one exception is the wallet row in More, which leads to a real page about the wallet.
 - **States**: every list has an empty state (`.empty`), `.skeleton` gives a shimmer while loading, errors use `.error` with `role="alert"`, and a submitting button shows `aria-busy` and ignores a second tap.
 
 ## Navigation

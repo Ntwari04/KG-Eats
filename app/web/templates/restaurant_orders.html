@@ -41,7 +41,7 @@
   </div>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   {% if not any_orders %}<p class="muted" style="margin-bottom:12px">No orders yet. Paid orders appear here.</p>{% endif %}
-  <nav class="seg" aria-label="Jump to a column" style="margin-bottom:16px">
+  <nav class="seg board-jump" aria-label="Jump to a column" style="margin-bottom:16px">
     {% for name, orders in columns.items() %}<a href="#col-{{ name|lower }}">{{ name }}<span class="seg-count">{{ orders|length }}</span></a>{% endfor %}
     <a href="#col-completed">Completed<span class="seg-count">{{ done|length }}</span></a>
   </nav>

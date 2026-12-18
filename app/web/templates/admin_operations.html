@@ -45,11 +45,17 @@
     <div class="kpi"><span class="kpi-icon warn">{{ icon('alert', '') }}</span><span><span class="stat" data-stat="reconcile">{{ report.now.payments_to_reconcile }}</span><span class="caption">Payments to reconcile</span></span></div>
   </div>
 
-  <div class="panels">
+  <div class="panels even">
     <section class="panel" aria-labelledby="trend-title">
       <div class="panel-head"><h3 id="trend-title">Order trend</h3><span class="caption">Paid orders a day · last 7 days</span></div>
       {{ line_chart(orders_week, 'Paid orders each day this week', ' orders') }}
     </section>
+    <section class="panel" aria-labelledby="take-title">
+      <div class="panel-head"><h3 id="take-title">Platform earnings</h3><span class="caption">Delivered and paid · by the day the order was placed</span></div>
+      {{ bar_chart(revenue_week, 'Platform earnings each day this week', ' RWF') }}
+    </section>
+  </div>
+  <div class="panels">
     <section class="panel" aria-labelledby="top-title">
       <div class="panel-head"><h3 id="top-title">Top restaurants</h3><span class="caption">By delivered orders</span></div>
       {% if top %}
@@ -68,10 +74,6 @@
       {% endif %}
     </section>
   </div>
-  <section class="panel" style="margin-top:16px" aria-labelledby="take-title">
-    <div class="panel-head"><h3 id="take-title">Platform earnings</h3><span class="caption">Delivered and paid · by the day the order was placed</span></div>
-    {{ bar_chart(revenue_week, 'Platform earnings each day this week', ' RWF') }}
-  </section>
 
   <div class="section-head"><h3>Live orders</h3>{% if badges and badges.alerts %}<span class="pill pill-placed">{{ badges.alerts }} need{{ 's' if badges.alerts == 1 else '' }} attention</span>{% endif %}</div>
   {% if report.live_orders %}

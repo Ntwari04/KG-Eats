@@ -304,8 +304,6 @@ span.kit-icon-btn { border-color: transparent; background: transparent; box-shad
 .cart-summary .row > :first-child { color: var(--muted-ink); }
 .cart-summary .row > :last-child { font-weight: 700; }
 .cart-summary .caption { margin: 4px 0 0; }
-.cart-promo { margin: 4px 0 10px; }
-.cart-promo input { min-height: 44px; border-style: dashed; border-radius: var(--r-pill); background: var(--cloud); }
 .cart-total { margin-top: 8px; padding-top: 12px !important; border-top: 1px dashed var(--border); }
 .cart-total > :first-child { color: var(--ink) !important; font-weight: 700; }
 .cart-total > :last-child { color: var(--indigo); font-size: 20px; font-weight: 700 !important; }
@@ -322,11 +320,9 @@ span.kit-icon-btn { border-color: transparent; background: transparent; box-shad
 .pay-option { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--glass); cursor: pointer; }
 .pay-option input { width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; accent-color: var(--indigo); }
 .pay-option span > span { display: block; color: var(--muted-ink); font-size: 13px; font-weight: 400; }
-.pay-option.off { color: var(--muted-ink); cursor: default; background: var(--cloud); }
 .pay-option:has(input:checked) { border-color: var(--indigo); background: var(--indigo-soft); }
 .pay-option:has(input:disabled) { color: var(--muted-ink); cursor: not-allowed; }
 .pay-option:has(input:focus-visible) { outline: 3px solid var(--indigo); outline-offset: 2px; }
-.pay-add { display: block; width: 100%; min-height: 44px; margin-top: 12px; border: 1px dashed var(--border); border-radius: var(--r-md); background: var(--glass); color: var(--muted-ink); font-size: 13px; font-weight: 600; }
 .order-info .row { padding: 8px 0; font-size: 14px; }
 .order-info .row + .row { margin-top: 0; }
 .order-info .row > :first-child { color: var(--muted-ink); }
@@ -451,7 +447,6 @@ span.kit-icon-btn { border-color: transparent; background: transparent; box-shad
 .auth-hero p { margin-top: 8px; color: rgba(255, 255, 255, .86); }
 .auth-card { margin: -40px 16px 0; padding: 18px 16px; border: 1px solid var(--glass-border); border-radius: var(--r-xl); background: var(--glass-strong); box-shadow: var(--shadow-2); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
 .auth-foot { padding: 18px 22px 28px; }
-.soon-links .link { color: var(--muted-ink); font-weight: 600; }
 
 /* --- courier ------------------------------------------------------------------------------------------------------------- */
 .courier-head { position: relative; overflow: hidden; padding: 12px 16px 18px; border-radius: 0 0 var(--r-xl) var(--r-xl); background: var(--hero); color: var(--white); }
@@ -743,9 +738,24 @@ p.hint { margin: 0; }
 .tabs a[aria-current="page"] { background: var(--indigo); color: var(--white); box-shadow: var(--shadow-indigo); }
 .courier-head .brand { color: var(--white); }
 
+/* A dish with no photo of its own: its first letter on brand colour, never a picture of some other dish. */
+.food-hero { position: absolute; inset: 0 0 auto; display: grid; place-items: center; height: 46vh; background: radial-gradient(120% 90% at 30% 10%, var(--indigo) 0%, rgba(81, 69, 229, .35) 55%, transparent 100%), var(--ink); color: var(--white); font-size: 64px; font-weight: 700; line-height: 1; isolation: isolate; }
+.food-hero::before { content: ""; position: absolute; width: 136px; height: 136px; border: 2px solid var(--lime); border-radius: 50%; background: rgba(255, 255, 255, .08); box-shadow: 0 0 0 14px rgba(198, 243, 107, .08); z-index: -1; }
+.dish-round { display: flex; align-items: center; justify-content: center; color: var(--indigo); font-size: 40px; font-weight: 700; }
+.menu-letter { position: absolute; inset: 0; display: grid; place-items: center; color: var(--indigo); font-size: 44px; font-weight: 700; }
+.menu-card.is-out .menu-letter { opacity: .45; }
+
+/* The courier's pickup: what to collect, and a way to get there. */
+.collect-list { display: grid; gap: 6px; margin: 10px 0; padding: 0; list-style: none; }
+.collect-list li { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.qty-chip { min-width: 32px; padding: 2px 8px; border-radius: var(--r-pill); background: var(--indigo-soft); color: var(--indigo); font-size: 12px; font-weight: 700; text-align: center; }
+.nav-go { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.nav-go svg { width: 18px; height: 18px; }
+
 /* --- wider screens --------------------------------------------------------------------------------------------------- */
 @media (min-width: 720px) {
   .board { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .board-jump { display: none; }  /* the three columns are all on screen: the jump strip would only repeat their heads */
   .stats { grid-template-columns: repeat(3, 1fr); }
 }
 @media (min-width: 1100px) {
@@ -753,6 +763,7 @@ p.hint { margin: 0; }
   .kpis > :last-child:nth-child(odd) { grid-column: auto; }
   .panels { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
   .panels.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panels > :only-child { grid-column: 1 / -1; }
 }
 /* Tablets: the sidebar is an icon rail. Phones: it becomes a bar of icons along the top. */
 @media (max-width: 1023px) {

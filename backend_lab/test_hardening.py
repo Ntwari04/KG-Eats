@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 from app import client_ip, menu  # noqa: E402
 from app.auth import PhoneLocked, RateLimited  # noqa: E402
-from test_web import NOW, PageHarness, READY, SKIP, client  # noqa: E402
+from test_web import CITY, NOW, PageHarness, READY, SKIP, client  # noqa: E402
 import dataclasses  # noqa: E402
 
 try:
@@ -337,6 +337,99 @@ class HardeningTests(PageHarness, unittest.TestCase):
         self.assertEqual(after['status'], 'delivered')
         self.assertIsNone(after['address'])
         self.assertEqual(after['courier_pay_rwf'] >= 0, True)  # the pay record stays
+
+    # --- found in the end-to-end pass (18 Dec 2026) -----------------------------------------------------------
+    def courier_browser(self, token):
+        c = client(self.app)
+        c.cookies.set('ke_session', token)
+        return c
+
+    def ready_order_with_courier(self):
+        b = self.browser()
+        oid = self.placed_order_id(b)
+        self.pay(b, oid)
+        owner = self.known_token('+250788300002')
+        for step in ('accept', 'preparing', 'ready'):
+            self.assertEqual(self.api(owner, 'POST', f'/restaurant/orders/{oid}/{step}').status_code, 200)
+        courier = self.courier_token()
+        self.assertEqual(self.api(courier, 'POST', f'/courier/offers/{oid}/accept').status_code, 200)
+        return oid, courier
+
+    def test_the_courier_sees_what_to_collect_and_can_navigate_to_the_restaurant(self):
+        oid, courier = self.ready_order_with_courier()
+        html = self.courier_browser(courier).get(f'/app/courier/orders/{oid}').text
+        self.assertRegex(html, r'(?s)<ul class="collect-list"[^>]*>.*?Isombe.*?</ul>')  # what to check against the bag
+        self.assertNotRegex(html, r'(?s)<ul class="collect-list".*?RWF.*?</ul>')  # the courier needs names, not prices
+        lat, lng = round(CITY[0], 5), round(CITY[1], 5)
+        # a geo: link opens the courier's own map app (Google Maps, Waze, ...), and this app names no map company
+        self.assertIn(f'<a class="btn btn-secondary btn-pill nav-go" href="geo:{lat},{lng}?q={lat},{lng}">', html)
+        self.assertIn('Navigate to the restaurant', html)
+        self.assertNotIn('Navigate to the customer', html)
+
+    def test_after_pick_up_the_courier_can_navigate_to_the_customers_pin_and_loses_it_after_delivery(self):
+        oid, courier = self.ready_order_with_courier()
+        self.assertEqual(self.api(courier, 'POST', f'/courier/orders/{oid}/picked-up').status_code, 200)
+        drop = self.one('SELECT dropoff_lat, dropoff_lng FROM orders WHERE id = :i', i=oid)
+        html = self.courier_browser(courier).get(f'/app/courier/orders/{oid}').text
+        self.assertIn('Navigate to the customer', html)
+        self.assertIn(f'href="geo:{round(drop[0], 5)},{round(drop[1], 5)}?q=', html)
+        self.assertEqual(self.api(courier, 'POST', f'/courier/orders/{oid}/delivered').status_code, 200)
+        after = self.api(courier, 'GET', f'/orders/{oid}').json()
+        for key in ('dropoff', 'pickup', 'items'):
+            self.assertIsNone(after.get(key), key)  # gone with the address once the delivery is done
+        html = self.courier_browser(courier).get(f'/app/courier/orders/{oid}').text
+        self.assertNotIn('geo:', html)
+
+    def test_the_sign_in_and_welcome_pages_promise_nothing_that_is_not_there(self):
+        for b, path in ((client(self.app), '/app/sign-in'), (client(self.app), '/app/welcome'),
+                        (client(self.sites['customer']), '/app/sign-in')):
+            with self.subTest(path=path):
+                html = b.get(path).text
+                self.assertNotIn('coming soon', html.lower())
+                self.assertNotIn('Add your restaurant', html)
+        self.assertIn('href="/app/courier/apply"', client(self.app).get('/app/welcome').text)
+        self.assertIn('href="https://couriers.example/app/sign-in"', client(self.sites['customer']).get('/app/sign-in').text)
+        self.assertNotIn('Deliver with us', client(self.bare_customer).get('/app/sign-in').text)  # no door, no sign
+
+    def test_checkout_offers_only_ways_to_pay_that_work(self):
+        b = self.browser()
+        self.add(b, 'm1')
+        cart = b.get('/app/cart').text
+        self.assertNotIn('Promo code', cart)
+        html = b.get('/app/checkout').text
+        self.assertNotIn('Coming later', html)
+        self.assertNotIn('pay-add', html)
+        self.assertNotIn('pay-option off', html)
+
+    def test_the_payment_screen_does_not_count_one_step(self):
+        b = self.browser()
+        html = b.get(f'/app/orders/{self.placed_order_id(b)}/pay').text
+        self.assertNotIn('Step 1 of 1', html)
+
+    def test_every_phone_page_has_one_main_landmark_and_the_tab_icon_exists(self):
+        b = self.browser()
+        for path in ('/app/', '/app/cart', '/app/more', '/app/welcome'):
+            with self.subTest(path=path):
+                html = (b if path != '/app/welcome' else client(self.app)).get(path).text
+                self.assertEqual(len(re.findall(r'<main\b', html)), 1)
+                self.assertIn('<link rel="icon" href="/app/static/icon.svg" type="image/svg+xml">', html)
+        r = client(self.app).get('/app/static/icon.svg')
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('image/svg+xml', r.headers['content-type'])
+
+    def test_a_dish_without_its_own_photo_gets_a_lettered_tile_not_another_dishs_photo(self):
+        b = self.browser()
+        html = b.get('/app/restaurants/r1/dishes/m1').text  # Isombe: no photo of it exists
+        self.assertNotIn('class="food-photo"', html)
+        self.assertIn('<span class="food-hero" aria-hidden="true">I</span>', html)
+        self.assertRegex(b.get('/app/restaurants/r1').text, r'<span class="dish-art" aria-hidden="true">I</span>')
+
+    def test_an_admin_signs_in_to_the_overview(self):
+        b = client(self.app)
+        phone = '+250788300001'
+        b.post('/app/sign-in', data={'phone': phone})
+        r = b.post('/app/verify', data={'phone': phone, 'code': self.sender.last(phone)})
+        self.assertEqual((r.status_code, r.headers['location']), (303, '/app/admin/operations'))
 
 
 if __name__ == '__main__':

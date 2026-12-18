@@ -52,10 +52,8 @@
       <ul class="pay-options">
         <li><label class="pay-option"><input type="radio" name="method" value="momo"{% if method != 'wallet' or not wallet.enabled %} checked{% endif %}><span><strong>Mobile money</strong><span>MTN or Airtel</span></span></label></li>
         {% if wallet.enabled %}<li><label class="pay-option"><input type="radio" name="method" value="wallet"{% if method == 'wallet' %} checked{% endif %}{% if not wallet.usable %} disabled{% endif %}><span><strong>Wallet</strong><span>{{ wallet.balance|rwf }} available</span></span></label></li>
-        {% else %}<li class="pay-option off"><span><strong>Wallet</strong><span>Coming soon</span></span></li>{% endif %}
-        <li class="pay-option off"><span><strong>Card</strong><span>Coming later</span></span></li>
+        {% endif %}
       </ul>
-      <button class="pay-add" type="button" disabled>+ Add new card &middot; coming later</button>
       {% if not wallet.enabled %}
       {% elif not wallet.has_pin %}<p class="caption" style="margin-top:8px"><a class="link" href="/app/more/wallet/verify?next=pin">Create a PIN</a> to pay from your wallet.</p>
       {% elif not wallet.enough %}<p class="caption" style="margin-top:8px">Not enough in your wallet for this order. <a class="link" href="/app/more/wallet/top-up">Add money</a></p>{% endif %}
