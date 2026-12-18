@@ -1,0 +1,4 @@
+{# Small shared pieces for the dashboards. #}
+{% macro status_pill(status, label) -%}
+<span class="pill {{ 'pill-delivered' if status == 'delivered' else 'pill-cancelled' if status == 'cancelled' else 'pill-placed' if status == 'placed' else 'pill-live' }}">{{ label }}</span>
+{%- endmacro %}

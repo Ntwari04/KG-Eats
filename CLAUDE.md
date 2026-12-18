@@ -5,7 +5,8 @@ Anyone who passes KYC can deliver, including motorbike riders who keep doing the
 
 ## Read first
 - `docs/build-plan.md`: scope, stack, money rules with test vectors, API, phased tasks. This is the plan; follow it.
-- `design-mockups/`: the 32 design boards (`.dc.html` source). `StyleGuide.dc.html` holds colours, type and hover rules. `LivePrototype.dc.html` is the behaviour reference. The published copy is https://claude.ai/artifact/4pDQMTM8UeFcUBnzVKgKAS
+- `docs/design-system.md`: the design (indigo and lime, Plus Jakarta Sans). The tokens live in `app/web/static/style.css` `:root` and nowhere else.
+- `design-mockups/`: the 32 older design boards (`.dc.html` source). Their colours and fonts are superseded by `docs/design-system.md`; `LivePrototype.dc.html` is still the behaviour reference.
 - `backend_lab/`: the starting backend (Python, SQLite, 16 tests). Port it, do not rewrite it.
 - `frontend/` is the old static preview. It is NOT the design. Do not extend it.
 
@@ -18,7 +19,7 @@ Anyone who passes KYC can deliver, including motorbike riders who keep doing the
 - A courier claim is one atomic conditional update. Exactly one courier wins.
 - Payments go through PaymentProvider. Use the simulated provider until told otherwise.
 - The lab's role `driver` becomes `courier`. Rename it in schema, service and tests together.
-- Design (the food-delivery UI-kit palette, which replaced the old dark green): white, ink #171717 for buttons, chips and links, orange #F4511E as the accent on icons, prices, the current tab and the focus ring, never as small text (about 3.6:1 on white); errors #9A3B1F only; Bricolage Grotesque for headings, Inter for text; every button at least 44 px tall; hover, focus and disabled states as in the style guide.
+- Design (indigo and lime, which replaced the orange UI kit in December 2026; see `docs/design-system.md`): Electric Indigo #5145E5 is the primary colour for buttons, links, the current tab and the focus ring; Fresh Lime #C6F36B is for highlights, promotions, online status and badges, always with ink #191927 on it, never as text on white; Soft Cloud #F8F8FC backgrounds; Midnight Ink #191927 for dark surfaces. Muted, error, success and warning colours are for icons and fills; small text uses their darker -ink shades. Plus Jakarta Sans for everything; every button at least 44 px tall; hover only under `(hover: hover)`, motion only under `prefers-reduced-motion: no-preference`.
 
 ## Commands
 - Run the tests: `python -m unittest discover -s backend_lab -v` (Python 3.10+). All 16 must pass before and after every change.

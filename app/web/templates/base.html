@@ -2,80 +2,114 @@
 <html lang="{{ lang if tab else 'en' }}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#191927">
 <title>{% block title %}Kigali Eats{% endblock %}</title>
 {% block refresh %}{% endblock %}
-<link rel="preload" href="/app/static/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/app/static/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/app/static/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app/static/style.css">
 </head>
-<body>
-<div class="screen{% if rtab or atab %} wide{% endif %}">
-{% if rtab %}
-<header class="shopbar">
-  <div>
-    <h3>{{ shop }}</h3>
-    <p class="caption">Orders arrive here. This page refreshes by itself.</p>
-  </div>
-  <div class="bar-actions">
-    <form method="post" action="/app/sign-out"><button class="btn btn-secondary btn-small" type="submit">Sign out</button></form>
-    <form method="post" action="/app/sign-out-everywhere"><button class="btn btn-secondary btn-small" type="submit">Sign out everywhere</button></form>
-  </div>
-</header>
-<nav class="tabs" aria-label="Restaurant">
-  <a href="/app/restaurant/orders"{% if rtab == 'orders' %} aria-current="page"{% endif %}>Orders</a>
-  <a href="/app/restaurant/menu"{% if rtab == 'menu' %} aria-current="page"{% endif %}>Menu</a>
-  <a href="/app/restaurant/payouts"{% if rtab == 'payouts' %} aria-current="page"{% endif %}>Payouts</a>
-  <a href="/app/restaurant/location"{% if rtab == 'location' %} aria-current="page"{% endif %}>Location</a>
-</nav>
-{% endif %}
-{% if atab %}
-<header class="shopbar">
-  <div>
-    <h3>Kigali Eats admin</h3>
-    <p class="caption">{% if atab == 'operations' %}Live view of orders. This page refreshes by itself.{% elif atab == 'sign_ins' %}Who tried to sign in, and what happened.{% elif atab == 'map' %}Where the active couriers are right now.{% else %}Review courier applications.{% endif %}</p>
-  </div>
-  <div class="bar-actions">
-    <form method="post" action="/app/sign-out"><button class="btn btn-secondary btn-small" type="submit">Sign out</button></form>
-    <form method="post" action="/app/sign-out-everywhere"><button class="btn btn-secondary btn-small" type="submit">Sign out everywhere</button></form>
-  </div>
-</header>
-<nav class="tabs" aria-label="Admin">
-  <a href="/app/admin/operations"{% if atab == 'operations' %} aria-current="page"{% endif %}>Live operations</a>
-  <a href="/app/admin/map"{% if atab == 'map' %} aria-current="page"{% endif %}>Courier map</a>
-  <a href="/app/admin/couriers"{% if atab == 'couriers' %} aria-current="page"{% endif %}>Courier verification</a>
-  <a href="/app/admin/sign-ins"{% if atab == 'sign_ins' %} aria-current="page"{% endif %}>Sign-in trail</a>
-</nav>
-{% endif %}
-{% block body %}{% endblock %}
-{# Bottom-bar icons: 24 px line drawings that take the link's colour, so the current tab shows the orange accent. Decorative; the label is the name. #}
-{% macro icon(name) -%}
-<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-{%- if name == 'home' %}<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>
-{%- elif name == 'orders' %}<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>
-{%- elif name == 'cart' %}<path d="M3 4h2l2.4 11h10.2L20 7H6.2"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>
-{%- elif name == 'more' %}<circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/>
-{%- elif name == 'offers' %}<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>
-{%- elif name == 'earnings' %}<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><circle cx="16" cy="14.5" r="1.2"/>
-{%- elif name == 'profile' %}<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M8 17c.8-2 2.3-3 4-3s3.2 1 4 3"/>
-{%- endif %}</svg>
+{% from "_icons.html" import icon, mark %}
+{% macro side_link(href, name, label, current, badge=0) -%}
+<a class="side-link" href="{{ href }}" data-tip="{{ label }}"{% if current %} aria-current="page"{% endif %}>{{ icon(name, 'side-icon') }}<span class="side-label">{{ label }}</span>{% if badge %}<span class="side-badge" aria-label="{{ badge }} waiting">{{ '99+' if badge > 99 else badge }}</span>{% endif %}</a>
 {%- endmacro %}
+{% if rtab or atab %}
+<body class="desk">
+<div class="shell" id="shell">
+  <aside class="side on-dark" aria-label="{{ 'Restaurant' if rtab else 'Admin' }} menu">
+    <div class="side-top">
+      <a class="brand" href="{{ '/app/restaurant/dashboard' if rtab else '/app/admin/operations' }}">{{ mark(dark=True) }}<span>Kigali<br>Eats</span></a>
+      <button class="side-toggle" type="button" data-side-toggle aria-controls="shell" aria-expanded="true" aria-label="Collapse the menu" hidden>{{ icon('collapse', 'side-icon') }}</button>
+    </div>
+    <span class="side-role">{{ 'Restaurant' if rtab else 'Admin' }}</span>
+    {% if rtab %}
+    <p class="side-group">Kitchen</p>
+    <nav class="side-nav" aria-label="Restaurant">
+      {{ side_link('/app/restaurant/dashboard', 'dashboard', 'Dashboard', rtab == 'dashboard') }}
+      {{ side_link('/app/restaurant/orders', 'orders', 'Orders', rtab == 'orders', new_orders or 0) }}
+      {{ side_link('/app/restaurant/menu', 'menu', 'Menu', rtab == 'menu') }}
+    </nav>
+    <p class="side-group">Business</p>
+    <nav class="side-nav" aria-label="Business">
+      {{ side_link('/app/restaurant/payouts', 'payouts', 'Payouts', rtab == 'payouts') }}
+      {{ side_link('/app/restaurant/location', 'location', 'Location', rtab == 'location') }}
+    </nav>
+    {% else %}
+    <p class="side-group">Operations</p>
+    <nav class="side-nav" aria-label="Admin">
+      {{ side_link('/app/admin/operations', 'pulse', 'Overview', atab == 'operations', (badges or {}).get('alerts', 0)) }}
+      {{ side_link('/app/admin/map', 'map', 'Courier map', atab == 'map') }}
+    </nav>
+    <p class="side-group">People</p>
+    <nav class="side-nav" aria-label="People">
+      {{ side_link('/app/admin/couriers', 'couriers', 'Couriers', atab == 'couriers', (badges or {}).get('couriers', 0)) }}
+    </nav>
+    <p class="side-group">Security</p>
+    <nav class="side-nav" aria-label="Security">
+      {{ side_link('/app/admin/sign-ins', 'shield', 'Sign-in trail', atab == 'sign_ins') }}
+    </nav>
+    {% endif %}
+    <div class="side-foot">
+      <form method="post" action="/app/sign-out"><button class="side-link" type="submit" data-tip="Sign out">{{ icon('logout', 'side-icon') }}<span class="side-label">Sign out</span></button></form>
+    </div>
+  </aside>
+  <script src="/app/static/shell.js"></script>
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-id">
+        {% if rtab %}
+        <span class="shop-mark" aria-hidden="true">{{ (shop or 'R')[:1]|upper }}</span>
+        <div>
+          <h1>{{ shop }} {{ icon('check', 'verified-tick') }}</h1>
+          <p>Restaurant dashboard{% if refresh %} · this page refreshes by itself{% endif %}</p>
+        </div>
+        {% else %}
+        <span class="shop-mark" aria-hidden="true">{{ mark(dark=True) }}</span>
+        <div>
+          <h1>Kigali Eats admin</h1>
+          <p>{% if atab == 'operations' %}Live view of orders. This page refreshes by itself.{% elif atab == 'sign_ins' %}Who tried to sign in, and what happened.{% elif atab == 'map' %}Where the active couriers are right now.{% else %}Review courier applications.{% endif %}</p>
+        </div>
+        {% endif %}
+      </div>
+      <div class="topbar-actions">
+        {% set bell_count = (new_orders or 0) if rtab else (badges or {}).get('alerts', 0) %}
+        <a class="icon-btn" href="{{ '/app/restaurant/orders' if rtab else '/app/admin/operations' }}" aria-label="{% if rtab %}New orders: {{ bell_count }}{% else %}Orders needing attention: {{ bell_count }}{% endif %}">{{ icon('bell', 'nav-icon') }}{% if bell_count %}<span class="icon-dot" aria-hidden="true"></span>{% endif %}</a>
+        <details class="account">
+          <summary aria-label="Account"><span class="account-mark" aria-hidden="true">{{ ((shop or 'R')[:1] if rtab else 'A')|upper }}</span>{{ icon('down', 'nav-icon') }}</summary>
+          <div class="account-menu">
+            <p>{{ shop if rtab else 'Kigali Eats staff' }}</p>
+            <form method="post" action="/app/sign-out-everywhere"><button type="submit">Sign out everywhere</button></form>
+          </div>
+        </details>
+      </div>
+    </header>
+    <main class="desk-body" id="main">
+{% block body %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+<body>
+<div class="screen{% if not tab and not ctab %} bare{% endif %}{% if ctab %} courier{% endif %}">
+{{ self.body() }}
 {% if tab %}
 <nav class="nav" aria-label="{{ t('nav.label') }}">
-  <a href="/app/"{% if tab == 'home' %} aria-current="page"{% endif %}>{{ icon('home') }}<span>{{ t('nav.home') }}</span></a>
-  <a href="/app/orders"{% if tab == 'orders' %} aria-current="page"{% endif %}>{{ icon('orders') }}<span>{{ t('nav.orders') }}</span></a>
-  <a href="/app/cart"{% if tab == 'cart' %} aria-current="page"{% endif %}>{{ icon('cart') }}<span>{{ t('nav.cart') }}</span>{% if cart_count %}<span class="nav-badge" aria-label="{{ cart_count }} item{{ '' if cart_count == 1 else 's' }}">{{ '9+' if cart_count > 9 else cart_count }}</span>{% endif %}</a>
-  <a href="/app/more"{% if tab == 'more' %} aria-current="page"{% endif %}>{{ icon('more') }}<span>{{ t('nav.more') }}</span></a>
+  <a href="/app/"{% if tab == 'home' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('home') }}</span><span>{{ t('nav.home') }}</span></a>
+  <a href="/app/discover"{% if tab == 'discover' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('search') }}</span><span>{{ t('nav.dishes') }}</span></a>
+  <a href="/app/cart" class="nav-cart"{% if tab == 'cart' %} aria-current="page"{% endif %}><span class="nav-cart-bubble">{{ icon('cart') }}</span><span>{{ t('nav.cart') }}</span>{% if cart_count %}<span class="nav-badge" aria-label="{{ cart_count }} item{{ '' if cart_count == 1 else 's' }}">{{ '9+' if cart_count > 9 else cart_count }}</span>{% endif %}</a>
+  <a href="/app/orders"{% if tab == 'orders' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('orders') }}</span><span>{{ t('nav.orders') }}</span>{% if nav_live %}<span class="nav-dot" aria-hidden="true"></span><span class="visually-hidden">, {{ t('nav.active')|replace('{n}', nav_live|string) }}</span>{% endif %}</a>
+  <a href="/app/more"{% if tab == 'more' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('more') }}</span><span>{{ t('nav.more') }}</span></a>
 </nav>
 {% endif %}
 {% if ctab %}
-<nav class="nav" aria-label="Courier">
-  <a href="/app/courier/offers"{% if ctab == 'offers' %} aria-current="page"{% endif %}>{{ icon('offers') }}<span>Offers</span></a>
-  <a href="/app/courier/earnings"{% if ctab == 'earnings' %} aria-current="page"{% endif %}>{{ icon('earnings') }}<span>Earnings</span></a>
-  <a href="/app/courier/profile"{% if ctab == 'profile' %} aria-current="page"{% endif %}>{{ icon('profile') }}<span>Profile</span></a>
+<nav class="nav nav-dark on-dark" aria-label="Courier">
+  <a href="/app/courier/offers"{% if ctab == 'offers' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('bike') }}</span><span>Deliveries</span>{% if online is defined and online is not none and ctab != 'offers' %}<span class="nav-dot {{ 'on' if online else 'off' }}" aria-hidden="true"></span>{% endif %}</a>
+  <a href="/app/courier/earnings"{% if ctab == 'earnings' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('earnings') }}</span><span>Earnings</span></a>
+  <a href="/app/courier/profile"{% if ctab == 'profile' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('profile') }}</span><span>Profile</span></a>
 </nav>
 {% endif %}
 </div>
+{% endif %}
 <script>
 /* A pressed button shows it is working and ignores a second tap until the next page arrives. */
 (function () {

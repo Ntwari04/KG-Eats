@@ -92,7 +92,7 @@ class ServeTests(unittest.TestCase):
     def test_the_stylesheet_is_served(self):
         status, body = self.get('/app/static/style.css')
         self.assertEqual(status, 200)
-        self.assertIn('#F4511E', body)
+        self.assertIn('--indigo: #5145E5', body)
 
     def test_the_api_answers_and_refuses_strangers(self):
         self.assertEqual(self.get('/me')[0], 401)
