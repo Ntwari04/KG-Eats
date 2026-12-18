@@ -7,8 +7,14 @@ the database every time so role changes and suspensions take effect at once.
 
 Rules:
 - Codes are single use, expire, and are stored only as a keyed hash.
-- Too many wrong tries block the number for a while: no new code, and even the
-  right code is refused.
+- Too many wrong tries use the code up and block the number for a while, but
+  only for the network address that made them: from there no new code is sent
+  and even the right code is refused, while the real person elsewhere can ask
+  for a fresh code. So a stranger cannot lock someone out of their account.
+- Code requests are capped per number from one address, per number from all
+  addresses together (which bounds guessing), and per address across numbers.
+  The address comes from app/client_ip.py; when it is unknown, all such
+  requests share one bucket, as before.
 - Every limit comes from config/auth.json, never from constants here.
 - Tokens are HMAC-signed with a secret (KE_AUTH_SECRET, at least 32 bytes) and
   carry only user id, issue time and expiry.
@@ -71,12 +77,16 @@ class AuthConfig:
     code_ttl_seconds: int
     max_attempts: int
     lockout_seconds: int
-    max_code_requests_per_hour: int
+    max_code_requests_per_hour: int        # one number, from one address
     session_ttl_seconds: int
+    max_code_requests_per_number_per_hour: int = None   # one number, from every address together (None: no more)
+    max_code_requests_per_address_per_hour: int = None  # one address, for any numbers (None: no limit)
 
     def __post_init__(self):
         for f in fields(self):
             value = getattr(self, f.name)
+            if value is None and f.default is None:
+                continue
             if type(value) is not int:
                 raise ValueError(f'{f.name} must be a whole number, got {value!r}')
             if value < 1:
@@ -272,19 +282,28 @@ class AuthService:
         """Send a new code. Raises ValueError (bad number), PhoneLocked or RateLimited."""
         now = _aware(now)
         phone = normalize_phone(phone)
-        # One request per number at a time, so the hourly cap cannot be beaten by racing.
-        conn.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))'),
-                     {'k': f'auth:{phone}'})
-        locked = conn.execute(text(
-            'SELECT 1 FROM auth_codes WHERE phone = :p AND blocked_at > :since LIMIT 1'),
-            {'p': phone, 'since': now - timedelta(seconds=self.cfg.lockout_seconds)}).first()
-        if locked:
+        from app import client_ip
+        ip = client_ip.current.get()
+        # One request per number (and per address) at a time, so the hourly caps cannot be beaten by racing.
+        conn.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))'), {'k': f'auth:{phone}'})
+        if ip is not None:
+            conn.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))'), {'k': f'auth-ip:{ip}'})
+        if self._locked_here(conn, phone, ip, now):
             self._record_refusal(conn, 'code_request_blocked', phone, now)
             raise PhoneLocked('Too many wrong codes. Try again later.')
-        recent = conn.execute(text(
-            'SELECT COUNT(*) FROM auth_codes WHERE phone = :p AND created_at > :since'),
-            {'p': phone, 'since': now - timedelta(hours=1)}).scalar()
-        if recent >= self.cfg.max_code_requests_per_hour:
+        hour_ago = now - timedelta(hours=1)
+        counts = conn.execute(text(
+            "SELECT COUNT(*) FILTER (WHERE phone = :p AND ip IS NOT DISTINCT FROM CAST(:ip AS inet)), "
+            "COUNT(*) FILTER (WHERE phone = :p), "
+            "COUNT(*) FILTER (WHERE CAST(:ip AS inet) IS NOT NULL AND ip = CAST(:ip AS inet)) "
+            "FROM auth_events WHERE event = 'code_requested' AND created_at > :since "
+            "AND (phone = :p OR (CAST(:ip AS inet) IS NOT NULL AND ip = CAST(:ip AS inet)))"),
+            {'p': phone, 'ip': ip, 'since': hour_ago}).one()
+        here, number, address = counts
+        per_number, per_address = (self.cfg.max_code_requests_per_number_per_hour,
+                                   self.cfg.max_code_requests_per_address_per_hour)
+        if (here >= self.cfg.max_code_requests_per_hour or (per_number is not None and number >= per_number)
+                or (per_address is not None and address >= per_address)):
             self._record_refusal(conn, 'code_request_limited', phone, now)
             raise RateLimited('Too many codes requested. Try again later.')
         code = generate_code(self.cfg.code_length)
@@ -297,6 +316,13 @@ class AuthService:
         audit.record_auth_event(conn, 'code_requested', phone, None, now)
         # Sent before commit: if sending fails, the whole request rolls back and no code exists.
         self.sender.send(phone, code)
+
+    def _locked_here(self, conn, phone, ip, now):
+        """Did wrong codes from this address lock this number within the lock-out time? (Unknown address: one bucket.)"""
+        return conn.execute(text(
+            "SELECT 1 FROM auth_events WHERE phone = :p AND event = 'locked_out' AND created_at > :since "
+            'AND ip IS NOT DISTINCT FROM CAST(:ip AS inet) LIMIT 1'),
+            {'p': phone, 'ip': ip, 'since': now - timedelta(seconds=self.cfg.lockout_seconds)}).first() is not None
 
     @staticmethod
     def _record_refusal(conn, event, phone, now):
@@ -324,12 +350,12 @@ class AuthService:
             {'p': phone}).mappings().first()
         if row is None:
             return None, invalid
-        from app import audit
-        lockout = timedelta(seconds=self.cfg.lockout_seconds)
-        if row['blocked_at'] is not None:
-            if now < row['blocked_at'] + lockout:
-                audit.record_auth_event(conn, 'sign_in_blocked', phone, None, now, once=True)
-                return None, VerifyResult(False, 'locked')
+        from app import audit, client_ip
+        if self._locked_here(conn, phone, client_ip.current.get(), now):
+            audit.record_auth_event(conn, 'sign_in_blocked', phone, None, now, once=True)
+            return None, VerifyResult(False, 'locked')
+        if row['blocked_at'] is not None:  # used up by wrong codes from elsewhere: ask for a new one
+            audit.record_auth_event(conn, 'code_rejected', phone, None, now, once=True)
             return None, invalid
         if row['consumed_at'] is not None or now >= row['expires_at']:
             audit.record_auth_event(conn, 'code_rejected', phone, None, now, once=True)

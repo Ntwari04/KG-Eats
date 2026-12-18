@@ -186,6 +186,14 @@ class MainTests(unittest.TestCase):
         self.assertNotIn('k' * 48, out)
         self.assertNotIn('postgresql', out)
 
+    def test_the_customer_site_is_told_where_the_courier_site_is(self):
+        fleet = Fleet()
+        self.run_main(fleet)
+        self.assertEqual({p.env['KE_COURIER_SITE_URL'] for p in fleet.spawned}, {'http://127.0.0.1:8012'})
+        fleet = Fleet()
+        self.run_main(fleet, env={**ENV, 'KE_COURIER_SITE_URL': 'https://couriers.example'})
+        self.assertEqual({p.env['KE_COURIER_SITE_URL'] for p in fleet.spawned}, {'https://couriers.example'})
+
     def test_the_banner_lists_the_four_addresses(self):
         out = self.run_main(Fleet())
         for site, port in run_sites.ports_for(8010).items():

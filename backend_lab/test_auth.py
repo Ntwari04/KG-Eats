@@ -27,7 +27,8 @@ if pg_testdb.AVAILABLE:
 NOW = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)
 SECRET = b'k' * 32
 CFG = AuthConfig(code_length=6, code_ttl_seconds=300, max_attempts=5, lockout_seconds=900,
-                 max_code_requests_per_hour=5, session_ttl_seconds=604_800)
+                 max_code_requests_per_hour=5, session_ttl_seconds=604_800,
+                 max_code_requests_per_number_per_hour=10, max_code_requests_per_address_per_hour=10)
 
 
 def secs(n):
@@ -165,7 +166,8 @@ class TokenTests(unittest.TestCase):
 
 class ConfigTests(unittest.TestCase):
     GOOD = {'code_length': 6, 'code_ttl_seconds': 300, 'max_attempts': 5, 'lockout_seconds': 900,
-            'max_code_requests_per_hour': 5, 'session_ttl_seconds': 604800}
+            'max_code_requests_per_hour': 5, 'session_ttl_seconds': 604800,
+            'max_code_requests_per_number_per_hour': 10, 'max_code_requests_per_address_per_hour': 10}
 
     def load(self, data):
         with tempfile.TemporaryDirectory() as d:
@@ -189,7 +191,10 @@ class ConfigTests(unittest.TestCase):
                  'zero attempts': {**self.GOOD, 'max_attempts': 0},
                  'zero ttl': {**self.GOOD, 'code_ttl_seconds': 0},
                  'code too short': {**self.GOOD, 'code_length': 3},
-                 'code too long': {**self.GOOD, 'code_length': 11}}
+                 'code too long': {**self.GOOD, 'code_length': 11},
+                 'zero per address': {**self.GOOD, 'max_code_requests_per_address_per_hour': 0},
+                 'float per number': {**self.GOOD, 'max_code_requests_per_number_per_hour': 9.5},
+                 'null required limit': {**self.GOOD, 'max_code_requests_per_hour': None}}
         for label, data in cases.items():
             with self.subTest(label), self.assertRaises(ValueError):
                 self.load(data)

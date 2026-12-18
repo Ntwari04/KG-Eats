@@ -163,7 +163,8 @@ def main(argv=None, env=None):
             print(f'\n  >>> Sign-in code for {phone_}: {code}\n', flush=True)
 
     service = auth.AuthService(auth.load_auth_config(), secret.encode(), real_sms or PrintingSender())
-    app = api.create_app(engine, service, simulated_payments=args.simulated_payments, surface=args.surface)
+    app = api.create_app(engine, service, simulated_payments=args.simulated_payments, surface=args.surface,
+                         courier_site_url=env.get('KE_COURIER_SITE_URL') or None)
     app.state.sweep = None if args.no_sweep else sweep.attach(app, engine, 60, retention_cfg=app.state.retention)
     site = 'Kigali Eats' if args.surface == 'all' else f'Kigali Eats {args.surface} site'
     print(f'\n{site} is running on your database: http://{HOST}:{args.port}/app/sign-in  (this computer only)')

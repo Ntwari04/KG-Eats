@@ -19,15 +19,16 @@ customer's pin (app/delivery.py).
 import time
 from datetime import datetime, timezone
 from typing import Literal
+from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
 
 from app import scanner as scanning
 from app import surfaces
 from app import audit, client_ip, delivery, documents, earnings, kyc, menu, order_flow, quoting, restaurants, sms, wallet
-from app.auth import AuthError, PhoneLocked, RateLimited
+from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone
 from app.claims import ClaimUnavailable, claim_order
 from app.orders import InvalidTransition
 from app.placement import BelowMinimumOrder, ItemUnavailable
@@ -40,6 +41,82 @@ from app.web import config as web_config
 from app.web import routes as web_routes
 
 ALL_ROLES = ('customer', 'restaurant', 'courier', 'admin')
+
+# Sent with every response. Scripts come only from the app's own files (no inline script anywhere: a test checks the
+# templates); style attributes are allowed because the templates use a few. The maps load tiles from two tile
+# servers and search addresses at one geocoder; nothing else leaves the site. No page may be put in a frame.
+CONTENT_SECURITY_POLICY = '; '.join((
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com",
+    "connect-src 'self' https://nominatim.openstreetmap.org",
+    "font-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+))
+SECURITY_HEADERS = {
+    'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+    'X-Frame-Options': 'DENY',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',  # the tile servers still see which site asks, as they require
+    'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=()',
+}
+HSTS = 'max-age=31536000; includeSubDomains'
+_DOCS = ('/docs', '/redoc')  # the API docs pages load their own scripts from a CDN; they only exist when switched on
+
+
+class StreamLimit:
+    """Counts a request body's bytes as they arrive and stops at `limit`, for bodies sent in chunks with no
+    Content-Length (the header guard catches the rest before reading anything). Past the limit the app is told the
+    client went away, whatever it would answer is dropped, and refuse(request) answers instead."""
+
+    def __init__(self, app, limit, refuse):
+        self.app, self.limit, self.refuse = app, limit, refuse
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http':
+            return await self.app(scope, receive, send)
+        seen, over, started = 0, False, False
+
+        async def counted():
+            nonlocal seen, over
+            if over:
+                return {'type': 'http.disconnect'}
+            message = await receive()
+            if message['type'] == 'http.request':
+                seen += len(message.get('body', b''))
+                if seen > self.limit:
+                    over = True
+                    return {'type': 'http.disconnect'}
+            return message
+
+        async def guarded(message):
+            nonlocal started
+            if over:
+                return
+            if message['type'] == 'http.response.start':
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, counted, guarded)
+        except Exception:
+            if not over:
+                raise
+        if over and not started:
+            await self.refuse(Request(scope))(scope, receive, send)
+
+
+def check_site_url(url):
+    """An http(s) address with a host and nothing after it, such as https://couriers.example, or ValueError."""
+    parts = urlparse(url) if isinstance(url, str) else None
+    if (parts is None or parts.scheme not in ('http', 'https') or not parts.netloc
+            or parts.path not in ('', '/') or parts.query or parts.fragment):
+        raise ValueError('The courier site address must look like https://couriers.example')
+    return url.rstrip('/')
 
 
 class Strict(BaseModel):
@@ -140,7 +217,7 @@ def roles(*allowed):
 def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simulated_payments=False,
                delivery_cfg=None, pricing_cfg=None, menu_cfg=None, web_cfg=None, docs_enabled=False,
                documents_cfg=None, operations_cfg=None, retention_cfg=None, forwarded_hops=0,
-               scanner=None, wallet_cfg=None, surface='all'):
+               scanner=None, wallet_cfg=None, surface='all', courier_site_url=None):
     """simulated_payments=True adds the test-only route that forces a payment outcome.
     Leave it off anywhere real customers could reach.
 
@@ -148,8 +225,13 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
 
     surface picks the site this server is: 'customer', 'restaurant', 'courier' or 'admin' serves only that audience's
     pages and routes, with its own sign-in cookie (see app/surfaces.py). The default, 'all', serves everything."""
+    documents_cfg = documents_cfg or documents.load_documents_config()
+    body_limit = documents_cfg.max_bytes + 64 * 1024  # a photo plus the form around it; nothing else is this big
     app = FastAPI(title='Kigali Eats API', docs_url='/docs' if docs_enabled else None,
                   redoc_url='/redoc' if docs_enabled else None, openapi_url='/openapi.json' if docs_enabled else None)
+    app.state.body_limit = body_limit
+    # the customer site's "Become a courier" card opens the courier site (None: the card is left out there)
+    app.state.courier_site_url = check_site_url(courier_site_url) if courier_site_url else None
     app.state.surface = surfaces.parse(surface)
     app.state.session_cookie = surfaces.session_cookie(surface)
     app.state.engine = engine
@@ -173,8 +255,14 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     def db():
         return engine.begin()
 
-    documents_cfg = documents_cfg or documents.load_documents_config()
-    body_limit = documents_cfg.max_bytes + 64 * 1024  # a photo plus the form around it; nothing else is this big
+    def may_start_here(conn, number):
+        """The staff sites only talk to accounts they serve: no text is sent to a stranger, and none is made."""
+        if surfaces.creates_accounts(surface):
+            return True
+        role = conn.execute(order_flow.text('SELECT role FROM users WHERE phone = :p'), {'p': number}).scalar()
+        return role in surfaces.sign_in_roles(surface)
+
+    app.state.may_start_here = may_start_here  # the web sign-in asks the same question
 
     if surface != 'all':
         @app.middleware('http')
@@ -186,16 +274,21 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
                 return app.state.error_page(request, 404, 'That page is on another Kigali Eats site.')
             return JSONResponse(status_code=404, content={'detail': 'Not found'})
 
+    def too_large(request):
+        if request.url.path.startswith('/app/') and hasattr(app.state, 'error_page'):
+            return app.state.error_page(request, 413, 'That is too large to send. Photos can be at most '
+                                        f'{documents.size_label(documents_cfg.max_bytes)} each: choose smaller ones.')
+        return JSONResponse(status_code=413, content={'detail': 'That request is too large'})
+
     @app.middleware('http')
     async def limit_body(request: Request, call_next):
         """Refuse an oversized request from its Content-Length header, before any of it is read."""
         length = request.headers.get('content-length', '')
         if length.isascii() and length.isdigit() and int(length) > body_limit:
-            if request.url.path.startswith('/app/') and hasattr(app.state, 'error_page'):
-                return app.state.error_page(request, 413, 'That is too large to send. Photos can be at most '
-                                            f'{documents.size_label(documents_cfg.max_bytes)} each: choose smaller ones.')
-            return JSONResponse(status_code=413, content={'detail': 'That request is too large'})
+            return too_large(request)
         return await call_next(request)
+
+    app.add_middleware(StreamLimit, limit=body_limit, refuse=too_large)  # a body with no Content-Length, as it arrives
 
     @app.middleware('http')
     async def log_requests(request: Request, call_next):
@@ -221,6 +314,28 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         response.headers['X-Request-ID'] = rid
         return response
 
+    # registered last, so it runs first: its headers reach every response, the other guards' answers included
+    @app.middleware('http')
+    async def security_headers(request: Request, call_next):
+        """Framing, sniffing and script rules on every response; nothing but the app's own files is cached."""
+        path = request.url.path
+        if '\x00' in path or '%00' in request.url.query:  # Postgres text cannot hold a NUL, so no id ever has one
+            if path.startswith('/app') and hasattr(app.state, 'error_page'):
+                response = app.state.error_page(request, 404, 'We could not find that page.')
+            else:
+                response = JSONResponse(status_code=404, content={'detail': 'Not found'})
+        else:
+            response = await call_next(request)
+        for name, value in SECURITY_HEADERS.items():
+            if name == 'Content-Security-Policy' and path in _DOCS:
+                continue
+            response.headers.setdefault(name, value)
+        if request.url.scheme == 'https':
+            response.headers.setdefault('Strict-Transport-Security', HSTS)
+        if not path.startswith('/app/static/'):
+            response.headers.setdefault('Cache-Control', 'no-store')
+        return response
+
     # --- public ----------------------------------------------------------------
     @app.get('/health')
     def health():
@@ -228,14 +343,23 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
 
     @app.post('/auth/request-code', status_code=202)
     def request_code(body: PhoneBody):
+        number = normalize_phone(body.phone)
         with db() as conn:
-            auth.request_code(conn, body.phone, now())
+            if may_start_here(conn, number):  # a stranger on a staff site gets the same answer, and no text
+                auth.request_code(conn, number, now())
         return {'status': 'sent'}
 
     @app.post('/auth/verify')
     def verify(body: VerifyBody):
+        invalid = JSONResponse(status_code=401, content={'detail': 'Invalid or expired code'})
+        try:
+            number = normalize_phone(body.phone)
+        except ValueError:
+            return invalid
         with db() as conn:
-            result = auth.verify_code(conn, body.phone, body.code, now())
+            if not may_start_here(conn, number):  # never makes an account on a staff site
+                return invalid
+            result = auth.verify_code(conn, number, body.code, now())
             role = None
             if result.ok:
                 role = conn.execute(order_flow.text('SELECT role FROM users WHERE id = :i'),
@@ -244,6 +368,11 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
             status = 429 if result.reason == 'locked' else 401
             detail = 'Too many wrong codes. Try again later.' if status == 429 else 'Invalid or expired code'
             return JSONResponse(status_code=status, content={'detail': detail})
+        allowed = surfaces.sign_in_roles(surface)
+        if allowed is not None and role not in allowed:  # the right code, but the account belongs on another site
+            with db() as conn:
+                auth.revoke_token(conn, result.token, now())
+            return JSONResponse(status_code=403, content={'detail': 'This account cannot sign in here.'})
         return {'token': result.token, 'user_id': result.user_id, 'role': role}
 
     # --- any signed-in user ---------------------------------------------------------

@@ -25,6 +25,7 @@ until a real reason to change it appears.
 | `delivery.json` `max_tip_rwf` | 50000 | Largest tip accepted; stops typing mistakes | Safe as is, unless the team wants a lower cap |
 | `menu.json` `price_step_rwf` | 100 | Dish prices must be a multiple of this | Safe as is, if restaurants price in hundreds |
 | `menu.json` `min_price_rwf` | 500 | Cheapest dish a restaurant may list | Safe as is, unless cheaper items exist |
+| `menu.json` `max_price_rwf` | 1,000,000 | Dearest dish a restaurant may list; stops typing mistakes and overflow | Safe as is, unless large catering platters are sold |
 | `web.json` `tip_presets_rwf` | 0, 500, 1000 | The tip buttons at checkout | Safe as is |
 
 Commission is not in a config file: each restaurant's rate is stored with the restaurant (the demo uses 15% and
@@ -62,9 +63,11 @@ Commission is not in a config file: each restaurant's rate is stored with the re
 |---|---|---|---|
 | `auth.json` `code_length` | 6 | Digits in the sign-in code | Safe as is |
 | `auth.json` `code_ttl_seconds` | 300 | How long a code works | Safe as is |
-| `auth.json` `max_attempts` | 5 | Wrong codes before a number is locked | Safe as is, or the security owner's figure |
+| `auth.json` `max_attempts` | 5 | Wrong codes before a number is locked for the address that guessed (others can still ask for a new code) | Safe as is, or the security owner's figure |
 | `auth.json` `lockout_seconds` | 900 | How long a locked number waits | Same |
-| `auth.json` `max_code_requests_per_hour` | 5 | Codes one number may ask for per hour; also limits SMS cost | Same, and the SMS gateway's pricing once one is chosen |
+| `auth.json` `max_code_requests_per_hour` | 5 | Codes one number may ask for per hour from one address; also limits SMS cost | Same, and the SMS gateway's pricing once one is chosen |
+| `auth.json` `max_code_requests_per_number_per_hour` | 10 | Codes one number may get per hour from all addresses together; bounds guessing at 50 tries an hour | Same |
+| `auth.json` `max_code_requests_per_address_per_hour` | 10 | Codes one address may ask for per hour, for any numbers; limits SMS cost | Same; raise it if many people share one address (an office or a mobile carrier's gateway) |
 | `auth.json` `session_ttl_seconds` | 604800 (7 days) | How long a sign-in lasts | Same |
 | `retention.json` `auth_events_days` | 180 | How long sign-in records, which include phone numbers, are kept | A legal and data-protection decision, including whether Rwandan data-protection rules set a period |
 | `retention.json` `rejected_photos_days` | 30 | Days after a rejection when the applicant's ID, licence and selfie are deleted (the application and the reason stay) | A legal decision, and how long an applicant needs to dispute a rejection |

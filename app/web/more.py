@@ -23,6 +23,7 @@ AFTER_CODE = {'pin': WALLET + '/pin', 'reset': WALLET + '/pin/reset'}  # the onl
 ENTRY_LABEL = {'top_up': 'Top-up', 'order_payment': 'Order payment', 'order_refund': 'Refund'}
 METHOD_LABEL = {'mtn_momo': 'MTN MoMo', 'airtel_money': 'Airtel Money'}
 STEP_UP_COOKIE, NEW_PHONE_COOKIE = 'ke_stepup', 'ke_newphone'
+WALLET_STEP_UP_COOKIE = 'ke_stepup_wallet'  # a code proven for the wallet opens the wallet only, and the reverse
 CLAIM_SECONDS = 600
 
 
@@ -35,9 +36,11 @@ def mount(router, app, *, page, go, db, now, customer, same_origin, set_session,
         response.set_cookie(name, token, httponly=True, samesite='lax', secure=request.url.scheme == 'https',
                             max_age=CLAIM_SECONDS)
 
-    def stepped_up(request, user):
-        token = request.cookies.get(STEP_UP_COOKIE)
-        return bool(token) and auth.read_claims(token, 'stepup', user['id'], now()) is not None
+    def stepped_up(request, user, purpose='profile'):
+        """A fresh SMS code was proven for this purpose: 'profile' (personal details) or 'wallet' (the PIN)."""
+        cookie, kind = (WALLET_STEP_UP_COOKIE, 'stepup-wallet') if purpose == 'wallet' else (STEP_UP_COOKIE, 'stepup')
+        token = request.cookies.get(cookie)
+        return bool(token) and auth.read_claims(token, kind, user['id'], now()) is not None
 
     def pending_phone(request, user):
         token = request.cookies.get(NEW_PHONE_COOKIE)
@@ -56,8 +59,13 @@ def mount(router, app, *, page, go, db, now, customer, same_origin, set_session,
     def more_page(request: Request, user: dict = Depends(customer)):
         with db() as conn:
             name = conn.execute(text('SELECT full_name FROM users WHERE id = :i'), {'i': user['id']}).scalar()
+        if app.state.surface == 'all':  # every screen is here, the courier application too
+            courier_link = '/app/courier/apply'
+        else:  # the application lives on the courier site; with no address for it, the card is left out
+            site = app.state.courier_site_url
+            courier_link = f'{site}/app/sign-in' if site else None
         return page(request, 'more.html', user=user, name=(name or '').strip() or None, tab='more',
-                    wallet_on=wallet_cfg.enabled)
+                    wallet_on=wallet_cfg.enabled, courier_link=courier_link)
 
     # --- overview ------------------------------------------------------------------------------------------
     @router.get('/more/personal')
@@ -315,7 +323,8 @@ def mount(router, app, *, page, go, db, now, customer, same_origin, set_session,
             message = 'Too many wrong codes. Try again later.' if locked else 'Invalid or expired code'
             return code_page(request, user, 429 if locked else 401, sent=True, error=message, next_name=name)
         response = go(AFTER_CODE[name])
-        claim_cookie(request, response, STEP_UP_COOKIE, auth.sign_claims('stepup', user['id'], now(), CLAIM_SECONDS))
+        claim_cookie(request, response, WALLET_STEP_UP_COOKIE,
+                     auth.sign_claims('stepup-wallet', user['id'], now(), CLAIM_SECONDS))
         return response
 
     # --- the PIN: create, change, reset ----------------------------------------------------------------------
@@ -342,7 +351,7 @@ def mount(router, app, *, page, go, db, now, customer, same_origin, set_session,
     @router.get('/more/wallet/pin')
     def pin_form(request: Request, user: dict = Depends(wallet_user)):
         mode = pin_mode(user['id'])
-        if mode == 'create' and not stepped_up(request, user):
+        if mode == 'create' and not stepped_up(request, user, 'wallet'):
             return go(f'{WALLET}/verify?next=pin')
         return pin_page(request, mode)
 
@@ -350,7 +359,7 @@ def mount(router, app, *, page, go, db, now, customer, same_origin, set_session,
     def pin_save(request: Request, current_pin: str = Form(''), pin: str = Form(''), pin_again: str = Form(''),
                  user: dict = Depends(wallet_user)):
         mode = pin_mode(user['id'])
-        if mode == 'create' and not stepped_up(request, user):
+        if mode == 'create' and not stepped_up(request, user, 'wallet'):
             return go(f'{WALLET}/verify?next=pin')
         new, problem = new_pin_of(pin, pin_again)
         if problem:
@@ -371,7 +380,7 @@ def mount(router, app, *, page, go, db, now, customer, same_origin, set_session,
     def reset_form(request: Request, user: dict = Depends(wallet_user)):
         if pin_mode(user['id']) == 'create':
             return go(f'{WALLET}/pin')
-        if not stepped_up(request, user):
+        if not stepped_up(request, user, 'wallet'):
             return go(f'{WALLET}/verify?next=reset')
         return pin_page(request, 'reset')
 
@@ -379,7 +388,7 @@ def mount(router, app, *, page, go, db, now, customer, same_origin, set_session,
     def reset_save(request: Request, pin: str = Form(''), pin_again: str = Form(''), user: dict = Depends(wallet_user)):
         if pin_mode(user['id']) == 'create':
             return go(f'{WALLET}/pin')
-        if not stepped_up(request, user):
+        if not stepped_up(request, user, 'wallet'):
             return go(f'{WALLET}/verify?next=reset')
         new, problem = new_pin_of(pin, pin_again)
         if problem:

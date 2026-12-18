@@ -433,9 +433,10 @@ class DesignRuleTests(unittest.TestCase):
 
     # --- pressed-button feedback ------------------------------------------------------------------------------------
     def base_script(self):
-        scripts = re.findall(r'<script>(.*?)</script>', (WEB / 'templates' / 'base.html').read_text(encoding='utf-8'), flags=re.S)
-        self.assertEqual(len(scripts), 1, 'base.html carries one small script for every page')
-        return scripts[0]
+        base = (WEB / 'templates' / 'base.html').read_text(encoding='utf-8')
+        self.assertEqual(base.count('<script src="/app/static/app.js"></script>'), 1,
+                         'base.html loads one small script for every page (a file: inline scripts are not allowed)')
+        return (WEB / 'static' / 'app.js').read_text(encoding='utf-8')
 
     def test_a_submitted_form_marks_the_pressed_button_busy_and_blocks_a_second_tap(self):
         js = self.base_script()
@@ -847,7 +848,7 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertEqual(len(re.findall(r'<svg[^>]*aria-hidden="true"', text)), 1)  # the logo mark
         self.assertEqual(re.findall(r'<img src="([^"]+)" alt="" width="\d+" height="\d+">', text), ['/app/static/food/hero-burger.jpg'])
         self.assertEqual(len(re.findall('<img', text)), 1)  # one photo of our own, sized so nothing jumps
-        self.assertNotRegex(text, r'<script[^>]+src=')
+        self.assertEqual(re.findall(r'<script[^>]+src="([^"]+)"', text), ['/app/static/app.js'])  # our own file only
 
     def test_a_signed_in_person_skips_the_welcome_screen(self):
         b = self.browser()
@@ -1014,7 +1015,8 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertIn('value="zzzz"', r.text)  # the box keeps what was typed
         typed = b.get('/app/', params={'q': '<script>'}).text
         self.assertIn('&lt;script&gt;', typed)  # echoed escaped
-        self.assertEqual(typed.count('<script>'), 1)  # only the page's own pressed-button script
+        self.assertEqual(typed.count('<script'), 1)  # only the page's own pressed-button script
+        self.assertIn('<script src="/app/static/app.js"></script>', typed)
 
     def test_home_filter_pills_sort_the_list(self):
         b = self.browser()

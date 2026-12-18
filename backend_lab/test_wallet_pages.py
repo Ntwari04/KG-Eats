@@ -148,9 +148,13 @@ class WalletPageTests(PageHarness, unittest.TestCase):
 
     def test_the_contact_picker_is_offered_only_through_a_small_script_that_asks_the_browser(self):
         html = self.browser().get(TOP_UP).text
-        self.assertIn('navigator.contacts', html)
+        self.assertIn('<script src="/app/static/pick-contact.js"></script>', html)
+        script = (Path(__file__).resolve().parent.parent / 'app' / 'web' / 'static' / 'pick-contact.js').read_text(
+            encoding='utf-8')
+        self.assertIn('navigator.contacts', script)
         self.assertRegex(html, r'<button[^>]*id="pick-contact"[^>]*hidden')  # shown only where the browser has it
-        self.assertNotRegex(html, r'<script[^>]+src=')
+        self.assertEqual(re.findall(r'<script[^>]+src="([^"]+)"', html),  # our own files only
+                         ['/app/static/pick-contact.js', '/app/static/app.js'])
 
     def top_up(self, b, **over):
         key = re.search(r'name="key" value="([^"]+)"', b.get(TOP_UP).text).group(1)

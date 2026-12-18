@@ -1,8 +1,9 @@
 """Menu editing: change a dish's price or mark it sold out.
 
 Rules (docs/build-plan.md, both still open for the team to confirm):
-- A price is a whole number of RWF, a multiple of price_step_rwf, and at least
-  min_price_rwf. Both come from config/menu.json (or $KE_MENU_CONFIG).
+- A price is a whole number of RWF, a multiple of price_step_rwf, at least
+  min_price_rwf and at most max_price_rwf. All three come from config/menu.json
+  (or $KE_MENU_CONFIG).
 - Only the restaurant's owner may edit. Another owner's dish, or one that does
   not exist, gets the same "not found" answer.
 - A sold-out dish is refused by quotes and orders on the server (placement.py).
@@ -32,19 +33,23 @@ class MenuItemNotFound(LookupError):
 class MenuConfig:
     price_step_rwf: int
     min_price_rwf: int
+    max_price_rwf: int = 1_000_000
 
     def __post_init__(self):
         if type(self.price_step_rwf) is not int or self.price_step_rwf < 1:
             raise ValueError(f'price_step_rwf must be a whole number of at least 1, got {self.price_step_rwf!r}')
         if type(self.min_price_rwf) is not int or self.min_price_rwf < 0:
             raise ValueError(f'min_price_rwf must be a whole number, 0 or more, got {self.min_price_rwf!r}')
+        if type(self.max_price_rwf) is not int or self.max_price_rwf < max(self.min_price_rwf, 1):
+            raise ValueError(f'max_price_rwf must be a whole number above min_price_rwf, got {self.max_price_rwf!r}')
 
 
 def load_menu_config(path=None):
     path = Path(path or os.environ.get(ENV_CONFIG_PATH) or DEFAULT_CONFIG_PATH)
     data = json.loads(path.read_text(encoding='utf-8'))
-    if not isinstance(data, dict) or set(data) != {'price_step_rwf', 'min_price_rwf'}:
-        raise ValueError(f'{path}: keys must be exactly ["min_price_rwf", "price_step_rwf"]')
+    keys = {'price_step_rwf', 'min_price_rwf', 'max_price_rwf'}
+    if not isinstance(data, dict) or set(data) != keys:
+        raise ValueError(f'{path}: keys must be exactly {sorted(keys)}')
     return MenuConfig(**data)
 
 
@@ -53,6 +58,8 @@ def check_price(price_rwf, cfg):
         raise ValueError('Price must be a whole number of RWF')
     if price_rwf < cfg.min_price_rwf:
         raise ValueError(f'Price must be at least {cfg.min_price_rwf} RWF')
+    if price_rwf > cfg.max_price_rwf:
+        raise ValueError(f'Price must be at most {cfg.max_price_rwf:,} RWF')
     if price_rwf % cfg.price_step_rwf:
         raise ValueError(f'Price must be a multiple of {cfg.price_step_rwf} RWF')
     return price_rwf

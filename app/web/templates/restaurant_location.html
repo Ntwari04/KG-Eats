@@ -28,17 +28,5 @@
     {% endfor %}
   </div>
 </div>
-<script>
-document.querySelectorAll('form.locate').forEach(function (form) {
-  form.querySelector('button').addEventListener('click', function (event) {
-    if (!navigator.geolocation) { return; }
-    event.preventDefault();
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      form.lat.value = pos.coords.latitude;
-      form.lng.value = pos.coords.longitude;
-      form.submit();
-    }, function () { form.submit(); });
-  });
-});
-</script>
+<script src="/app/static/locate.js"></script>
 {% endblock %}

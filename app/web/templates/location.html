@@ -17,16 +17,5 @@
     {% endfor %}
   </form>
 </div>
-<script>
-document.getElementById('locate').addEventListener('click', function (event) {
-  var form = document.getElementById('here');
-  if (!navigator.geolocation) { return; }
-  event.preventDefault();
-  navigator.geolocation.getCurrentPosition(function (pos) {
-    form.lat.value = pos.coords.latitude;
-    form.lng.value = pos.coords.longitude;
-    form.submit();
-  }, function () { form.submit(); });
-});
-</script>
+<script src="/app/static/locate.js"></script>
 {% endblock %}

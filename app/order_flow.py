@@ -74,8 +74,9 @@ def _view(conn, role, row):
                 'courier_assigned': row['courier_id'] is not None,
                 'restaurant_receives_rwf': row['subtotal_rwf'] - row['commission_rwf'],
                 'items': _items(conn, row['id'])}
-    if role == 'courier':
-        return {**base, 'restaurant_name': row['restaurant_name'], 'address': row['address'],
+    if role == 'courier':  # the customer's address only while the courier is carrying the order
+        active = row['status'] in ('ready', 'picked_up')
+        return {**base, 'restaurant_name': row['restaurant_name'], 'address': row['address'] if active else None,
                 'distance_m': row['distance_m'], 'courier_pay_rwf': row['courier_pay_rwf'],
                 'tip_rwf': row['tip_rwf']}
     return {**dict(row), 'items': _items(conn, row['id'])}  # admin sees everything

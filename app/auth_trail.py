@@ -10,6 +10,8 @@ from app.auth import normalize_phone, text
 MAX_LIMIT = 500
 
 
+BIGGEST_ID = 2 ** 63 - 1  # ids are bigint: a bigger cursor is junk, not a query
+
 def _whole(value, name, low, high=None):
     if type(value) is not int or value < low or (high is not None and value > high):
         raise ValueError(f'{name} must be a whole number' + (f' from {low} to {high}' if high else f' of at least {low}'))
@@ -30,7 +32,7 @@ def list_auth_events(conn, admin_id, phone=None, event=None, before_id=None, lim
         raise ValueError(f'Unknown event. Choose one of: {", ".join(audit.AUTH_EVENTS)}')
     _whole(limit, 'limit', 1, MAX_LIMIT)
     if before_id is not None:
-        _whole(before_id, 'before_id', 1)
+        _whole(before_id, 'before_id', 1, BIGGEST_ID)
     rows = conn.execute(text(
         'SELECT id, phone, user_id, event, created_at, host(ip) AS ip FROM auth_events '
         'WHERE (CAST(:p AS text) IS NULL OR phone = :p) AND (CAST(:e AS text) IS NULL OR event = :e) '

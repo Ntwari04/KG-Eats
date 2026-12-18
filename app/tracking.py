@@ -104,9 +104,10 @@ def _pins(row):
     return pins
 
 
-def order_map(conn, order_id, now, show_courier, label='Courier'):
+def order_map(conn, order_id, now, show_courier, label='Courier', show_dropoff=True):
     """What a map of one order needs: {'status', 'pins': [shop, home], 'couriers': [0 or 1]}. The caller has
-    already checked that the viewer may see this order. A pin whose place is unknown is left out."""
+    already checked that the viewer may see this order. A pin whose place is unknown is left out, and so is the
+    delivery spot when show_dropoff is False (the restaurant never learns where the customer is)."""
     row = conn.execute(text(
         'SELECT o.status, o.dropoff_lat, o.dropoff_lng, r.name AS restaurant_name, r.lat AS rlat, r.lng AS rlng, '
         'p.lat, p.lng, p.accuracy_m, p.recorded_at FROM orders o JOIN restaurants r ON r.id = o.restaurant_id '
@@ -118,7 +119,8 @@ def order_map(conn, order_id, now, show_courier, label='Courier'):
     if (show_courier and row['status'] in SHARING_STATES and row['recorded_at'] is not None
             and _age(row['recorded_at'], now) <= GIVE_UP_SECONDS):
         couriers.append(_courier(row, now, label))
-    return {'status': row['status'], 'pins': _pins(row), 'couriers': couriers}
+    pins = [p for p in _pins(row) if show_dropoff or p['kind'] != 'home']
+    return {'status': row['status'], 'pins': pins, 'couriers': couriers}
 
 
 def live_map(conn, now):

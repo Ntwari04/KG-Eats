@@ -22,7 +22,9 @@ from datetime import timedelta
 from urllib.parse import quote, unquote, urlencode, urlparse
 
 from fastapi import Depends, File, Form, Request, UploadFile
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse, RedirectResponse, Response
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pathlib import Path
@@ -360,6 +362,15 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     async def _error(request, exc):
         return error_page(request, exc.status, exc.message)
 
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request, exc):
+        """A page that does not exist, or a request too big, gets the branded page under /app; the API keeps JSON."""
+        if request.url.path.startswith('/app'):
+            message = {404: 'We could not find that page.', 405: 'We could not find that page.',
+                       413: 'That is too large to send. Choose smaller photos.'}.get(exc.status_code, 'Something went wrong.')
+            return error_page(request, 404 if exc.status_code == 405 else exc.status_code, message)
+        return await http_exception_handler(request, exc)
+
     @app.get('/', include_in_schema=False)
     def root():  # the staff sites have no welcome page: they open on sign-in
         return RedirectResponse('/app/welcome' if surface in ('all', 'customer') else '/app/sign-in', status_code=303)
@@ -393,11 +404,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
 
     def may_start_here(number):
         """The staff sites only talk to accounts they serve: no text is sent to a stranger, and none is made."""
-        if surfaces.creates_accounts(surface):
-            return True
         with db() as conn:
-            role = conn.execute(text('SELECT role FROM users WHERE phone = :p'), {'p': number}).scalar()
-        return role in surfaces.sign_in_roles(surface)
+            return app.state.may_start_here(conn, number)  # the API's sign-in asks the same question (app/api.py)
 
     @router.post('/sign-in', dependencies=[Depends(same_origin)])
     def send_code(request: Request, phone: str = Form('')):
@@ -1036,8 +1044,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     def courier_position_for_restaurant(order_id: str, user: dict = Depends(restaurant)):
         owned_order(user, order_id)
         with db() as conn:
-            data = courier_tracking.order_map(conn, order_id, now(), show_courier=True)
-        return location_feed(data)
+            data = courier_tracking.order_map(conn, order_id, now(), show_courier=True, show_dropoff=False)
+        return location_feed(data)  # the kitchen follows its courier, never the customer's door
 
     @router.get('/restaurant/orders/{order_id}/courier')
     def restaurant_courier_page(request: Request, order_id: str, user: dict = Depends(restaurant)):

@@ -7,7 +7,7 @@
   <div class="page-title"><div><h2>Courier for order #{{ short }}</h2><p>Follow the courier from your kitchen to the customer.</p></div></div>
   <section class="panel stack" aria-labelledby="courier-map-title">
     <h3 id="courier-map-title">Live map</h3>
-    <div id="courier-map" class="live-map" role="img" aria-label="Map showing your restaurant, the delivery spot and the courier"
+    <div id="courier-map" class="live-map" role="img" aria-label="Map showing your restaurant and the courier"
          data-feed="/app/restaurant/orders/{{ order.id }}/courier-position" data-poll="10"
          data-empty="The courier's location has not arrived yet." data-empty-on-way="The courier is on the way to the customer. Their location has not arrived yet."></div>
     <p id="track-note" class="caption" role="status" aria-live="polite">The courier's location appears here once their phone sends it.</p>

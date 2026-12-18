@@ -30,7 +30,8 @@
       {{ menu_row('/app/more/about', 'about', t('more.about')) }}
     </ul>
   </section>
-  <a class="card card-row cta-card" href="/app/courier/apply">
+  {% if courier_link %}
+  <a class="card card-row cta-card" href="{{ courier_link }}">
     <span class="dish-art" aria-hidden="true">{{ icon('bike', '') }}</span>
     <span class="dish-body">
       <span class="strong" style="display:block">{{ t('more.deliver') }}</span>
@@ -38,6 +39,7 @@
     </span>
     {{ icon('chevron', 'menu-chevron') }}
   </a>
+  {% endif %}
   <form method="post" action="/app/sign-out">
     <button class="btn btn-destructive btn-pill" type="submit">{{ icon('logout', '') }}{{ t('more.logout') }}</button>
   </form>
