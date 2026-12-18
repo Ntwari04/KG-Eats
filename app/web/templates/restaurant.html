@@ -1,28 +1,32 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}{{ name }}{% endblock %}
 {% block body %}
 <div class="hero">
-  <a class="back-pill" href="/app/">Back</a>
-  <span class="hero-art" aria-hidden="true">{{ name[:1] }}</span>
+  {% if photo %}<img src="/app/static/food/{{ photo }}" alt="" width="860" height="440">{% else %}<span class="hero-art" aria-hidden="true">{{ name[:1] }}</span>{% endif %}
+  <a class="back-pill" href="/app/">{{ icon('back', '') }}Back</a>
 </div>
+<section class="shop-card">
+  <h2>{{ name }}</h2>
+  {% if info %}
+  <div class="shop-facts">
+    <span class="badge">{{ icon('location', 'nav-icon') }}{{ info.distance_m|km }} away</span>
+    <span class="badge">{{ icon('bike', 'nav-icon') }}Delivery {{ info.delivery_fee_rwf|rwf }}</span>
+  </div>
+  {% else %}
+  <p class="error" role="alert">This restaurant is too far from your spot to deliver. Change your location to order.</p>
+  {% endif %}
+</section>
 <div class="pad">
   {% for dish_name in removed %}
   <p class="card strong" role="status">{{ dish_name }} was removed from your cart because it sold out.</p>
   {% endfor %}
-  <h2>{{ name }}</h2>
-  {% if info %}
-  <p class="muted" style="margin-top:4px">{{ info.distance_m|km }} away · Delivery {{ info.delivery_fee_rwf|rwf }}</p>
-  {% else %}
-  <p class="error" role="alert">This restaurant is too far from your spot to deliver. Change your location to order.</p>
-  {% endif %}
-</div>
-<div class="pad">
-  <h3>Menu</h3>
-  <div style="margin-top:12px">
+  <div class="section-head" style="margin-top:4px"><h3>Menu</h3><span class="caption">{{ dishes|length }} dish{{ '' if dishes|length == 1 else 'es' }}</span></div>
+  <div style="margin-top:10px">
     {% for dish in dishes %}
     <div class="card card-row dish{% if not dish.available %} dish-out{% endif %}">
       <a class="dish-link" href="/app/restaurants/{{ restaurant_id }}/dishes/{{ dish.id }}">
-        <span class="dish-art" aria-hidden="true">{{ dish.name[:1] }}</span>
+        <span class="dish-art" aria-hidden="true">{% if dish.photo %}<img src="/app/static/food/{{ dish.photo }}" alt="" width="64" height="64" loading="lazy">{% else %}{{ dish.name[:1] }}{% endif %}</span>
         <span class="dish-body">
           <span class="strong" style="display:block">{{ dish.name }}</span>
           <span class="strong dish-price" style="display:block">{{ dish.price_rwf|rwf }}</span>
@@ -43,6 +47,6 @@
   </div>
 </div>
 {% if bar and count %}
-<div class="pad"><a class="btn" href="/app/cart">View cart · {{ count }} item{{ '' if count == 1 else 's' }} · {{ bar.food_rwf|rwf }}</a></div>
+<div class="cart-bar"><a class="btn btn-lime btn-pill" href="/app/cart">View cart · {{ count }} item{{ '' if count == 1 else 's' }} · {{ bar.food_rwf|rwf }}</a></div>
 {% endif %}
 {% endblock %}

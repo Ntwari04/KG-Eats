@@ -17,7 +17,7 @@ except ImportError:
 
 
 def tab_links(html, label='Main'):
-    nav = re.search(rf'<nav class="nav" aria-label="{label}">(.*?)</nav>', html, re.S).group(1)
+    nav = re.search(rf'<nav class="nav[^"]*" aria-label="{label}">(.*?)</nav>', html, re.S).group(1)
     return re.findall(r'<a href="([^"]+)"([^>]*)>(.*?)</a>', nav, re.S)
 
 
@@ -27,10 +27,12 @@ def visible(fragment):
 
 @unittest.skipUnless(READY, SKIP)
 class BottomBarTests(PageHarness, unittest.TestCase):
-    def test_the_bar_is_home_orders_cart_more(self):
+    def test_the_bar_is_home_dishes_cart_orders_more_with_the_cart_in_the_middle(self):
         links = tab_links(self.browser().get('/app/').text)
         self.assertEqual([(h, visible(t)) for h, _, t in links],
-                         [('/app/', 'Home'), ('/app/orders', 'Orders'), ('/app/cart', 'Cart'), ('/app/more', 'More')])
+                         [('/app/', 'Home'), ('/app/discover', 'Dishes'), ('/app/cart', 'Cart'), ('/app/orders', 'Orders'),
+                          ('/app/more', 'More')])
+        self.assertIn('nav-cart-bubble', links[2][2])  # the raised cart action
         for _, _, inner in links:
             self.assertRegex(inner, r'<svg class="nav-icon" [^>]*aria-hidden="true"')
             self.assertIn('stroke="currentColor"', inner)
@@ -94,8 +96,8 @@ class BottomBarTests(PageHarness, unittest.TestCase):
     def test_the_badge_is_not_the_only_signal_and_has_a_readable_pair_of_colours(self):
         css = STYLE.read_text(encoding='utf-8')
         rule = re.search(r'\.nav-badge\s*\{([^}]*)\}', css).group(1)
-        self.assertIn('background: #171717', rule)
-        self.assertIn('color: #FFFFFF', rule)  # white on ink; orange behind small text is never used
+        self.assertIn('background: var(--lime)', rule)
+        self.assertIn('color: var(--ink)', rule)  # ink on lime is 13.6:1; white on lime would be unreadable
 
 
 @unittest.skipUnless(READY, SKIP)
@@ -131,7 +133,7 @@ class MorePageTests(PageHarness, unittest.TestCase):
     def test_log_out_is_the_last_thing_on_the_page(self):
         html = self.browser().get('/app/more').text
         after_settings = html.split('</section>')[-1]
-        self.assertRegex(after_settings, r'(?s)<form method="post" action="/app/sign-out">\s*<button class="btn btn-secondary btn-pill" type="submit">Log out</button>')
+        self.assertRegex(after_settings, r'(?s)<form method="post" action="/app/sign-out">\s*<button class="btn btn-destructive btn-pill" type="submit"><svg.*?</svg>Log out</button>')
         self.assertLess(html.index('App settings'), html.index('Log out'))
 
     def test_the_profile_shows_the_phone_when_no_name_is_known(self):

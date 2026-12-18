@@ -1,14 +1,24 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_charts.html" import bar_chart %}
 {% block title %}Earnings{% endblock %}
 {% block body %}
 <div class="pad">
-  <h2>Earnings</h2>
-  <div class="card earn-today" data-today="{{ report.today_rwf }}" style="margin-top:12px"><p class="caption">Today</p><p class="stat">{{ report.today_rwf|rwf }}</p></div>
+  <div class="kit-top">
+    <span class="kit-icon-btn" aria-hidden="true"></span>
+    <h1 class="kit-title">Earnings</h1>
+    <span class="kit-icon-btn" aria-hidden="true"></span>
+  </div>
+  <div class="card earn-today on-dark" data-today="{{ report.today_rwf }}" style="margin-top:8px"><p class="caption">Today</p><p class="stat">{{ report.today_rwf|rwf }}</p></div>
   <div class="earn-pair">
     <div class="card" data-week="{{ report.week_rwf }}"><p class="caption">Last 7 days</p><p class="stat">{{ report.week_rwf|rwf }}</p></div>
     <div class="card" data-total="{{ report.total_rwf }}"><p class="caption">All time</p><p class="stat">{{ report.total_rwf|rwf }}</p></div>
   </div>
-  <h3 style="margin-top:24px">Deliveries</h3>
+  <section class="card" style="margin-top:12px" aria-labelledby="week-title">
+    <div class="panel-head"><h3 id="week-title">This week</h3><span class="caption">RWF a day</span></div>
+    {{ bar_chart(week, 'Earnings each day this week', ' RWF', lime=True) }}
+  </section>
+  <div class="section-head"><h3>Deliveries</h3>{% if report.deliveries %}<span class="badge">{{ report.deliveries|length }}</span>{% endif %}</div>
   {% if report.deliveries %}
   <ul class="deliveries">
     {% for d in report.deliveries %}
@@ -19,13 +29,13 @@
           <span class="strong" style="display:block">{{ d.restaurant_name }}</span>
           <span class="caption">Order #{{ d.short }} · {{ d.when }}</span>
         </div>
-        <span class="strong">{{ d.earned_rwf|rwf }}</span>
+        <span class="strong price">{{ d.earned_rwf|rwf }}</span>
       </div>
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="muted" style="margin-top:12px">No deliveries yet. What you earn shows here.</p>
+  <div class="empty" style="margin-top:12px"><p class="muted">No deliveries yet. What you earn shows here.</p></div>
   {% endif %}
   <p class="caption" style="margin-top:16px">Pay plus tip for each delivered order. Tips are all yours. Paying money out to couriers is not set up yet.</p>
 </div>

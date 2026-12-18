@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Find food{% endblock %}
 {% macro tile(d) %}
 <li class="dish-tile">
   <a class="dish-link-tile" href="/app/restaurants/{{ d.restaurant_id }}/dishes/{{ d.id }}">
-    <span class="dish-round" aria-hidden="true">{% if d.photo %}<img src="/app/static/food/{{ d.photo }}" alt="" width="104" height="104" loading="lazy">{% else %}{{ d.name[:1] }}{% endif %}</span>
+    <span class="dish-round" aria-hidden="true">{% if d.photo %}<img src="/app/static/food/{{ d.photo }}" alt="" width="200" height="200" loading="lazy">{% else %}{{ d.name[:1] }}{% endif %}</span>
     <span class="tile-name">{{ d.name }}</span>
     <span class="tile-from">{{ d.restaurant_name }}</span>
     <span class="tile-price">{{ d.price_rwf|rwf }}</span>
@@ -11,18 +12,17 @@
 </li>
 {% endmacro %}
 {% block body %}
-<div class="home-kit">
+<div class="pad">
   <header class="kit-top">
-    <a class="kit-icon-btn" href="/app/more" aria-label="More"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></a>
-    <h1 class="kit-title">Home</h1>
-    <a class="kit-avatar" href="/app/more" aria-label="Your profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></a>
+    <a class="kit-icon-btn" href="/app/" aria-label="Back to home">{{ icon('back', '') }}</a>
+    <h1 class="kit-title">Find your food</h1>
+    <a class="kit-icon-btn" href="/app/cart" aria-label="Your cart">{{ icon('cart', '') }}</a>
   </header>
-  <h2 class="kit-greet">Find Your Best Food Here</h2>
-  <form class="kit-search" method="get" action="/app/discover" role="search">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+  <form class="kit-search flat" method="get" action="/app/discover" role="search">
+    {{ icon('search', '') }}
     <input type="search" name="q" value="{{ q }}" maxlength="60" placeholder="Search dishes" aria-label="Search dishes">
     {% if category %}<input type="hidden" name="c" value="{{ category }}">{% endif %}
-    <button class="kit-filter" type="submit" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="9" r="2" fill="white"/><circle cx="12" cy="15" r="2" fill="white"/><circle cx="18" cy="8" r="2" fill="white"/></svg></button>
+    <button class="kit-filter" type="submit" aria-label="Search">{{ icon('arrow', '') }}</button>
   </form>
   <nav class="kit-pills" aria-label="Food categories">
     <a class="kit-pill" href="/app/discover{% if q %}?q={{ q|urlencode }}{% endif %}" aria-current="{{ 'false' if category else 'true' }}">All Food</a>
@@ -33,13 +33,21 @@
   <ul class="dish-grid">
     {% for d in dishes %}{{ tile(d) }}{% endfor %}
   </ul>
-  {% elif q or category %}
-  <p class="muted" style="margin-top:16px">No dishes match that. Try another name or category.</p>
   {% else %}
-  <p class="muted" style="margin-top:16px">No dishes to show near you yet.</p>
+  <div class="empty" style="margin-top:16px">
+    <svg class="empty-art" viewBox="0 0 148 120" aria-hidden="true"><circle cx="74" cy="62" r="50" fill="#EEEDFD"/><path d="M34 68h80a40 30 0 0 1-80 0z" fill="#5145E5"/><path d="M62 40c-4-6 4-8 0-14M76 40c-4-6 4-8 0-14M90 40c-4-6 4-8 0-14" fill="none" stroke="#5145E5" stroke-width="4" stroke-linecap="round"/><circle cx="118" cy="34" r="8" fill="#C6F36B"/></svg>
+    {% if q or category %}
+    <h2>No dishes found</h2>
+    <p class="muted">No dishes match that. Try another name or category.</p>
+    <a class="btn btn-secondary" href="/app/discover">Show all dishes</a>
+    {% else %}
+    <h2>Nothing to show yet</h2>
+    <p class="muted">No dishes to show near you yet.</p>
+    {% endif %}
+  </div>
   {% endif %}
   {% if popular %}
-  <h2 class="kit-h">Popular Food</h2>
+  <div class="section-head"><h2 class="kit-h">Popular Food</h2></div>
   <ul class="dish-grid">
     {% for d in popular %}{{ tile(d) }}{% endfor %}
   </ul>

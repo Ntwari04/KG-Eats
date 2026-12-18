@@ -1,11 +1,16 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Order {{ short }}{% endblock %}
 {% block refresh %}{% if refresh %}{% if map %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% else %}<meta http-equiv="refresh" content="10">{% endif %}{% endif %}{% endblock %}
 {% block body %}
-<div class="bar"><a class="link" href="/app/orders">Back</a><h3>Order #{{ short }} · {{ order.restaurant_name }}</h3></div>
 <div class="pad stack">
-  <div class="card status-card">
-    <span class="caption">Order status</span>
+  <div class="kit-top">
+    <a class="kit-icon-btn" href="/app/orders" aria-label="Back to orders">{{ icon('back', '') }}</a>
+    <h1 class="kit-title">Order #{{ short }}</h1>
+    <span class="kit-icon-btn" aria-hidden="true"></span>
+  </div>
+  <div class="status-card status-hero">
+    <span class="caption">Order status · {{ order.restaurant_name }}</span>
     {% if order.status == 'cancelled' %}
     <h2>Cancelled</h2>
     <p class="muted">
@@ -36,14 +41,17 @@
   {% endif %}
 
   {% if order.status != 'cancelled' %}
+  <section class="card" aria-label="Progress">
   <ol class="steps">
     {% for s in steps %}
     <li class="step {{ s.state }}"{% if s.state == 'now' %} aria-current="step"{% endif %}><span class="label">{{ s.label }}</span><span class="state">{{ 'Done' if s.state == 'done' else ('Now' if s.state == 'now' else '') }}</span></li>
     {% endfor %}
   </ol>
+  </section>
   {% endif %}
 
-  <div class="card">
+  <div class="card order-info">
+    <h3 style="margin-bottom:6px">Your order</h3>
     {% for item in order['items'] %}
     <div class="row"><span>{{ item.quantity }} × {{ item.name }}</span><span>{{ item.line_rwf|rwf }}</span></div>
     {% endfor %}

@@ -13,6 +13,7 @@ COOKIE_SECONDS = 365 * 24 * 3600
 CATALOG = {
     'en': {
         'nav.label': 'Main', 'nav.home': 'Home', 'nav.orders': 'Orders', 'nav.cart': 'Cart', 'nav.more': 'More',
+        'nav.dishes': 'Dishes', 'nav.active': '{n} active',
         'more.back': 'Back to More', 'more.account': 'Account', 'more.settings': 'App settings',
         'more.personal': 'Personal info', 'more.wallet': 'Wallet', 'more.address': 'Default delivery address',
         'more.reviews': 'Rating & review', 'more.language': 'Language', 'more.whatsapp': 'WhatsApp number',
@@ -35,7 +36,7 @@ CATALOG = {
     },
     'fr': {
         'nav.label': 'Principale', 'nav.home': 'Accueil', 'nav.orders': 'Commandes', 'nav.cart': 'Panier',
-        'nav.more': 'Plus',
+        'nav.more': 'Plus', 'nav.dishes': 'Plats', 'nav.active': '{n} en cours',
         'more.back': 'Retour à Plus', 'more.account': 'Compte', 'more.settings': "Paramètres de l'application",
         'more.personal': 'Informations personnelles', 'more.wallet': 'Portefeuille',
         'more.address': 'Adresse de livraison par défaut', 'more.reviews': 'Notes et avis',

@@ -1,15 +1,18 @@
 {% extends "base.html" %}
 {% from "_menu.html" import menu_row %}
+{% from "_icons.html" import icon %}
 {% block title %}{{ t('nav.more') }}{% endblock %}
 {% block body %}
-<div class="pad stack">
+<header class="profile-hero on-dark">
   <div class="profile-head">
     <span class="avatar-lg" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+      {% if name %}{{ name[:1]|upper }}{% else %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>{% endif %}
     </span>
     <h2>{{ name or (user.phone|phone) }}</h2>
     {% if name %}<p class="caption">{{ user.phone|phone }}</p>{% endif %}
   </div>
+</header>
+<div class="pad stack">
   <section class="menu-section" aria-labelledby="sec-account">
     <h3 class="menu-title" id="sec-account">{{ t('more.account') }}</h3>
     <ul class="menu-list">
@@ -28,16 +31,15 @@
     </ul>
   </section>
   <a class="card card-row cta-card" href="/app/courier/apply">
-    <span class="dish-art" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" width="28" height="28"><path d="M6 8h12l1 12H5z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>
-    </span>
+    <span class="dish-art" aria-hidden="true">{{ icon('bike', '') }}</span>
     <span class="dish-body">
       <span class="strong" style="display:block">{{ t('more.deliver') }}</span>
       <span class="caption" style="display:block">{{ t('more.deliver_sub') }}</span>
     </span>
+    {{ icon('chevron', 'menu-chevron') }}
   </a>
   <form method="post" action="/app/sign-out">
-    <button class="btn btn-secondary btn-pill" type="submit">{{ t('more.logout') }}</button>
+    <button class="btn btn-destructive btn-pill" type="submit">{{ icon('logout', '') }}{{ t('more.logout') }}</button>
   </form>
 </div>
 {% endblock %}

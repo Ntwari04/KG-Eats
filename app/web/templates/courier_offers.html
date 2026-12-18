@@ -1,37 +1,60 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon, mark %}
 {% block title %}Offers{% endblock %}
 {% block refresh %}<meta http-equiv="refresh" content="15">{% endblock %}
 {% block body %}
-<div class="pad">
-  <h2>Orders ready now</h2>
-  <div class="card online-card" style="margin-top:12px">
-    <span class="dot {{ 'on' if online else 'off' }}" aria-hidden="true"></span>
-    <span class="caption">Your status</span>
-    <form method="post" action="/app/courier/online" style="margin-left:auto">
+<header class="courier-head on-dark">
+  <div class="hero-top">
+    <span class="brand">{{ mark(dark=True) }}<span>Kigali<br>Eats</span></span>
+    <form method="post" action="/app/courier/online">
       <input type="hidden" name="online" value="{{ 'off' if online else 'on' }}">
-      <button class="btn btn-small{% if not online %} btn-secondary{% endif %}" type="submit" aria-pressed="{{ 'true' if online else 'false' }}" data-online="{{ 'yes' if online else 'no' }}">{{ 'Online' if online else 'Offline' }}</button>
+      <button class="status-pill{% if online %} is-on{% endif %}" type="submit" aria-pressed="{{ 'true' if online else 'false' }}" aria-label="Your status: {{ 'online. Go offline' if online else 'offline. Go online' }}" data-online="{{ 'yes' if online else 'no' }}">{{ 'Online' if online else 'Offline' }}<span class="dot {{ 'on' if online else 'off' }}" aria-hidden="true"></span></button>
     </form>
   </div>
-  <p class="muted" style="margin-top:12px">You see your pay before you accept. You can work for other apps too.</p>
+  <h1>{{ greeting }}{% if first %}, {{ first }}{% endif %}!</h1>
+  <p class="hero-sub">Let's make deliveries happen.</p>
+  <div class="head-stats">
+    <div class="head-stat" data-today-count="{{ done_today }}"><span class="head-stat-icon">{{ icon('bike', '') }}</span><span><strong>{{ done_today }}</strong><span>Today's deliveries</span></span></div>
+    <div class="head-stat" data-today="{{ today_rwf }}"><span class="head-stat-icon lime">{{ icon('earnings', '') }}</span><span><strong>{{ today_rwf|rwf }}</strong><span>Today's earnings</span></span></div>
+  </div>
+</header>
+<div class="pad">
+  <form method="post" action="/app/courier/online">
+    <input type="hidden" name="online" value="{{ 'off' if online else 'on' }}">
+    <button class="switch-card{% if online %} is-on{% endif %}" type="submit" aria-pressed="{{ 'true' if online else 'false' }}">
+      <span class="switch-icon" aria-hidden="true">{{ icon('bolt', '') }}</span>
+      <span><strong>{{ 'You are online' if online else 'You are offline' }}</strong><small>{{ 'Tap to go offline' if online else 'Tap to go online and get orders' }}</small></span>
+      <span class="switch" aria-hidden="true"></span>
+    </button>
+  </form>
+  <p class="caption" style="margin-top:10px">You see your pay before you accept. You can work for other apps too.</p>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   {% if current %}
-  <h3 style="margin-top:24px">Your current delivery</h3>
-  <div style="margin-top:12px">
+  <div class="section-head"><h3>Your current delivery</h3><span class="pill pill-live">In progress</span></div>
+  <div style="margin-top:10px">
     {% for o in current %}
-    <a class="card card-row" href="/app/courier/orders/{{ o.id }}">
-      <span class="dish-art" aria-hidden="true">{{ o.restaurant_name[:1] }}</span>
-      <span class="dish-body">
-        <span class="strong" style="display:block">{{ o.restaurant_name }}</span>
-        <span class="caption" style="display:block">Order #{{ o.short }}</span>
+    <a class="card active-card" href="/app/courier/orders/{{ o.id }}">
+      <span class="card-row">
+        <span class="dish-art" aria-hidden="true">{{ o.restaurant_name[:1] }}</span>
+        <span class="dish-body">
+          <span class="strong" style="display:block">{{ o.restaurant_name }}</span>
+          <span class="caption" style="display:block">Order #{{ o.short }} · {{ o.distance_m|km }}</span>
+        </span>
+        <span class="badge badge-live">{{ 'Collect' if o.status == 'ready' else 'Deliver' }}</span>
       </span>
-      <span class="badge badge-live">{{ 'Collect' if o.status == 'ready' else 'Deliver' }}</span>
+      <span class="active-strip">
+        <span class="step-chip">{{ 'Step 1 of 2: collect the order' if o.status == 'ready' else 'Step 2 of 2: deliver it' }}</span>
+        <span class="see-all">Open {{ icon('arrow', '') }}</span>
+      </span>
     </a>
     {% endfor %}
   </div>
   {% endif %}
-  <div style="margin-top:24px">
+  <div class="section-head"><h3>Orders ready now</h3>{% if online and offers %}<span class="badge">{{ offers|length }}</span>{% endif %}</div>
+  <div style="margin-top:10px">
     {% if not online %}
-    <article class="card stack" data-offline>
+    <article class="empty" data-offline>
+      <svg class="empty-art" viewBox="0 0 148 120" aria-hidden="true"><circle cx="74" cy="62" r="50" fill="#EEEDFD"/><circle cx="52" cy="82" r="14" fill="none" stroke="#5145E5" stroke-width="6"/><circle cx="100" cy="82" r="14" fill="none" stroke="#5145E5" stroke-width="6"/><path d="M52 82 64 56h20l16 26M84 56l-6-12h-8" fill="none" stroke="#5145E5" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="114" cy="30" r="8" fill="#77778A"/></svg>
       <span class="strong">You are offline</span>
       <p class="muted">Go online when you want orders. Offline never costs you anything.</p>
     </article>
@@ -46,19 +69,25 @@
         </div>
       </div>
       <div class="earn">
-        <span class="caption">You earn</span>
-        <span class="stat">{{ o.earn_rwf|rwf }}</span>
+        <span><span class="caption">You earn</span><span class="stat">{{ o.earn_rwf|rwf }}</span></span>
+        {{ icon('cash', 'nav-icon') }}
       </div>
       <p class="caption">Payment: Mobile money. No cash to collect.{% if o.tip_rwf %} Tip {{ o.tip_rwf|rwf }} is all yours.{% endif %}</p>
       <form method="post" action="/app/courier/offers/{{ o.order_id }}/accept"><button class="btn btn-pill" type="submit">Accept</button></form>
       <p class="caption">The full address appears after you accept.</p>
     </article>
     {% else %}
-    {% if online %}<p class="muted">No orders waiting right now. This page refreshes by itself.</p>{% endif %}
+    {% if online %}
+    <div class="empty">
+      <div class="skeleton" style="width:100%;height:14px" aria-hidden="true"></div>
+      <div class="skeleton" style="width:70%;height:14px" aria-hidden="true"></div>
+      <p class="muted">No orders waiting right now. This page refreshes by itself.</p>
+    </div>
+    {% endif %}
     {% endfor %}
   </div>
   {% if online %}
-  <section class="card stack" id="share-location" data-post="/app/courier/position" aria-labelledby="share-title" style="margin-top:24px">
+  <section class="card stack" id="share-location" data-post="/app/courier/position" aria-labelledby="share-title" style="margin-top:20px">
     <h3 id="share-title">Share your location</h3>
     <p class="caption">Your location is shared with Kigali Eats staff while you are online, so they can see who is free to take an order. When you carry an order it is also shared with the restaurant and, once you pick it up, the customer. Sharing stops when you go offline, unless you are still carrying an order. Keep this page open and your screen on.</p>
     <button class="btn btn-secondary btn-pill" type="button" hidden>Share my location</button>

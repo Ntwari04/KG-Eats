@@ -1,37 +1,16 @@
 {% extends "base.html" %}
+{% from "_icons.html" import mark %}
 {% block title %}Kigali Eats: welcome{% endblock %}
 {% block body %}
-<main class="welcome">
-  <div class="brand">
-    <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-      <rect width="40" height="40" rx="12" fill="#F4511E"/>
-      <path d="M10 21h20a10 9 0 0 1-20 0z" fill="#FFFFFF"/>
-      <path d="M15 17c-2-3 2-4 0-7M21 17c-2-3 2-4 0-7M27 17c-2-3 2-4 0-7" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
-    </svg>
-    <span>Kigali Eats</span>
-  </div>
+<main class="welcome on-dark">
+  <div class="brand">{{ mark(dark=True) }}<span>Kigali Eats</span></div>
 
-  <h1 class="welcome-title">Hot food from Kigali's kitchens, to your door.</h1>
+  <h1 class="welcome-title">Hot food from Kigali's kitchens, <em>to your door.</em></h1>
   <p class="muted" style="margin-top:12px">Order from nearby restaurants. Delivered by independent couriers.</p>
 
   <div class="welcome-art">
-    <svg viewBox="0 0 320 220" aria-hidden="true" focusable="false">
-      <circle cx="160" cy="112" r="98" fill="#EDEDED"/>
-      <ellipse cx="160" cy="184" rx="78" ry="8" fill="#C8C8C8"/>
-      <path d="M132 62c-9-11 9-17 0-30M160 62c-9-11 9-17 0-30M188 62c-9-11 9-17 0-30" fill="none" stroke="#595959" stroke-width="4" stroke-linecap="round"/>
-      <path d="M102 120c0-32 26-50 58-50s58 18 58 50z" fill="#FFFFFF" stroke="#111111" stroke-width="3"/>
-      <circle cx="132" cy="98" r="7" fill="#F4511E"/>
-      <circle cx="166" cy="88" r="7" fill="#F4511E"/>
-      <circle cx="190" cy="106" r="6" fill="#111111"/>
-      <circle cx="148" cy="112" r="5" fill="#111111"/>
-      <rect x="92" y="116" width="136" height="12" rx="6" fill="#111111"/>
-      <path d="M100 128h120a60 52 0 0 1-120 0z" fill="#F4511E"/>
-      <path d="M264 66c-13 0-22 10-22 22 0 16 22 38 22 38s22-22 22-38c0-12-9-22-22-22z" fill="#F4511E"/>
-      <circle cx="264" cy="88" r="8" fill="#FFFFFF"/>
-      <circle cx="58" cy="84" r="7" fill="#F4511E"/>
-      <circle cx="74" cy="150" r="5" fill="#C8C8C8"/>
-      <circle cx="256" cy="156" r="6" fill="#C8C8C8"/>
-    </svg>
+    <img src="/app/static/food/hero-burger.jpg" alt="" width="230" height="230">
+    <span class="welcome-badge">Pay with mobile money</span>
   </div>
 
   <ul class="facts">
@@ -40,7 +19,7 @@
     <li>No cash handed over at the door</li>
   </ul>
 
-  <a class="btn btn-pill" href="/app/sign-in">Get Started</a>
+  <a class="btn btn-pill btn-lime" href="/app/sign-in">Get Started</a>
   <div class="welcome-more">
     <span class="link muted">Deliver with us · coming soon</span>
     <span class="link muted">Add your restaurant · coming soon</span>

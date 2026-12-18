@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Your cart{% endblock %}
 {% block body %}
 <div class="pad cart-kit">
   <div class="kit-top">
-    <a class="kit-icon-btn" href="{{ '/app/restaurants/' ~ cart.restaurant_id if cart else '/app/' }}" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <a class="kit-icon-btn" href="{{ '/app/restaurants/' ~ cart.restaurant_id if cart else '/app/' }}" aria-label="Back">{{ icon('back', '') }}</a>
     <h1 class="kit-title">Cart</h1>
     <span class="kit-icon-btn" aria-hidden="true"></span>
   </div>
@@ -11,35 +12,45 @@
 <p class="card strong" role="status">{{ name }} was removed from your cart because it sold out.</p>
 {% endfor %}
 {% if not cart %}
-  <p class="muted">Your cart is empty.</p>
-  <a class="btn btn-pill" style="margin-top:12px" href="/app/">Find restaurants</a>
+  <div class="empty" style="margin-top:12px">
+    <svg class="empty-art" viewBox="0 0 148 120" aria-hidden="true">
+      <ellipse cx="74" cy="108" rx="44" ry="6" fill="#E8E8F0"/>
+      <path d="M30 52c-12-2-16-14-10-22 10 2 14 12 10 22z" fill="#C6F36B"/><path d="M118 52c12-2 16-14 10-22-10 2-14 12-10 22z" fill="#C6F36B"/>
+      <path d="M40 44h68l-6 58a6 6 0 0 1-6 5H52a6 6 0 0 1-6-5z" fill="#5145E5"/>
+      <path d="M58 48V36a16 16 0 0 1 32 0v12" fill="none" stroke="#2E2580" stroke-width="6" stroke-linecap="round"/>
+      <path d="M64 64v18M70 64v18M67 82v12M82 64c-4 4-6 10-6 18h6v12" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <h2>Your cart is empty</h2>
+    <p class="muted">Add some delicious food from a restaurant near you to get started.</p>
+    <a class="btn btn-pill" href="/app/">Find restaurants</a>
+  </div>
 {% else %}
-  <p class="kit-sub" style="margin-top:12px">From <strong>{{ cart.restaurant_name }}</strong></p>
+  <p class="cart-from">{{ icon('store', 'nav-icon') }}<span>From <strong>{{ cart.restaurant_name }}</strong></span></p>
   <ul class="cart-list">
     {% for line in cart.lines %}
     <li class="cart-line">
       <div class="card-row">
-        <span class="cart-thumb" aria-hidden="true">{% if line.photo %}<img src="/app/static/food/{{ line.photo }}" alt="" width="64" height="64" loading="lazy">{% else %}{{ line.name[:1] }}{% endif %}</span>
+        <span class="cart-thumb" aria-hidden="true">{% if line.photo %}<img src="/app/static/food/{{ line.photo }}" alt="" width="72" height="72" loading="lazy">{% else %}{{ line.name[:1] }}{% endif %}</span>
         <div class="dish-body">
           <span class="strong" style="display:block">{{ line.name }}</span>
-          <span class="caption" style="display:block">{{ cart.restaurant_name }} &middot; {{ line.unit_price_rwf|rwf }} each</span>
+          <span class="caption" style="display:block">{{ line.unit_price_rwf|rwf }} each</span>
           <span class="cart-price">{{ line.line_rwf|rwf }}</span>
         </div>
         <span class="cart-x">x{{ line.quantity }}</span>
       </div>
-      <form class="row" method="post" action="/app/cart/update" style="margin-top:12px">
+      <form class="cart-tools" method="post" action="/app/cart/update">
         <input type="hidden" name="item_id" value="{{ line.item_id }}">
         <span class="stepper">
           <button class="btn btn-secondary btn-step" type="submit" name="action" value="dec" aria-label="One less {{ line.name }}">&minus;</button>
           <span class="qty"><span class="visually-hidden">Quantity </span>{{ line.quantity }}</span>
           <button class="btn btn-secondary btn-step" type="submit" name="action" value="inc" aria-label="One more {{ line.name }}">+</button>
         </span>
-        <button class="link" type="submit" name="action" value="remove" style="border:0;background:none;font:inherit;font-weight:600;color:#171717">Remove</button>
+        <button class="link-remove" type="submit" name="action" value="remove">{{ icon('trash', '') }}Remove</button>
       </form>
     </li>
     {% endfor %}
   </ul>
-  <a class="link" href="/app/restaurants/{{ cart.restaurant_id }}">Add more items</a>
+  <a class="link" href="/app/restaurants/{{ cart.restaurant_id }}">{{ icon('plus', 'nav-icon') }}Add more items</a>
   <section class="cart-summary" aria-label="Order summary">
     {% if prep %}<div class="row"><span>Preparation time</span><strong>{{ prep }} min</strong></div>{% endif %}
     <div class="cart-promo">
@@ -48,7 +59,7 @@
     </div>
     <div class="row"><span>Delivery fee</span><span>Shown at checkout</span></div>
     <div class="row cart-total"><span>Food subtotal</span><strong>{{ cart.food_rwf|rwf }}</strong></div>
-    <a class="btn btn-pill btn-light" href="/app/checkout">Go to checkout</a>
+    <a class="btn btn-pill btn-lime" href="/app/checkout">Go to checkout {{ icon('arrow', '') }}</a>
   </section>
 {% endif %}
 </div>

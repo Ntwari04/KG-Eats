@@ -2,15 +2,22 @@
 {% block title %}{{ 'Payment failed' if failed else 'Waiting for mobile money' }}{% endblock %}
 {% block refresh %}{% if not failed %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block body %}
-<div class="pad stack" style="padding-top:48px">
+<div class="pad stack" style="padding-top:32px">
   {% if failed %}
+  <div class="empty">
+    <svg class="empty-art" viewBox="0 0 148 120" aria-hidden="true"><circle cx="74" cy="62" r="50" fill="#FDEDED"/><circle cx="74" cy="62" r="26" fill="#E05252"/><path d="M64 52l20 20M84 52 64 72" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/></svg>
   <h2>Payment failed</h2>
   <p class="muted">The payment of {{ order.total_rwf|rwf }} did not go through. You have not been charged. Try again, or cancel the order.</p>
-  <form method="post" action="/app/orders/{{ order.id }}/pay"><button class="btn" type="submit">Try again</button></form>
+  </div>
+  <form method="post" action="/app/orders/{{ order.id }}/pay"><button class="btn btn-pill" type="submit">Try again</button></form>
   {% else %}
-  <h2>Waiting for mobile money</h2>
-  <p class="muted">Approve the payment of {{ order.total_rwf|rwf }} on your phone with your PIN.</p>
-  <div class="card">
+  <div class="status-hero">
+    <span class="caption">Step 1 of 1 · mobile money</span>
+    <h2>Waiting for mobile money</h2>
+    <p>Approve the payment of {{ order.total_rwf|rwf }} on your phone with your PIN.</p>
+    <div class="skeleton" style="height:6px;margin-top:14px;opacity:.5" aria-hidden="true"></div>
+  </div>
+  <div class="card order-info">
     <div class="row"><span class="muted">To</span><span>Kigali Eats</span></div>
     <div class="row"><span class="muted">Amount</span><span class="strong">{{ order.total_rwf|rwf }}</span></div>
     <div class="row"><span class="muted">Method</span><span>MTN or Airtel</span></div>
