@@ -288,34 +288,48 @@ class DesignRuleTests(unittest.TestCase):
                 self.assertRegex(selector.lower(), r'error|danger|destructive|cancel|reject|alert', selector)
 
     # --- type, size, shape --------------------------------------------------------------------------------------
-    def test_body_text_is_16px_and_headings_are_heavy(self):
-        self.assertRegex(self.rule('body'), r'font:\s*400 16px/1\.5 var\(--font\)')
-        self.assertRegex(self.rule('h1'), r'font-weight:\s*800')
+    def test_body_text_is_compact_and_headings_are_not_too_heavy(self):
+        self.assertRegex(self.rule('body'), r'font:\s*400 14px/1\.5 var\(--font\)')
+        self.assertRegex(self.stripped(), r'h1, h2, h3\s*\{[^}]*font-weight:\s*700')
+        self.assertRegex(self.stripped(), r'(?:^|\})\s*h1\s*\{[^}]*font-size:\s*2[2-4]px')  # page titles 22-24
+        self.assertRegex(self.stripped(), r'(?:^|\})\s*h3\s*\{[^}]*font-size:\s*1[6-8]px')  # section headings 16-18
+        self.assertNotRegex(self.stripped(), r'font-weight:\s*800;|font:\s*800 ')  # 700 at most (the font file covers 400-800)
+        self.assertRegex(self.rule('.caption'), r'font-size:\s*1[12]px')  # supporting labels 11-12
 
-    def test_every_button_like_control_is_at_least_44px_tall(self):
+    def test_every_button_like_control_is_44px_on_touch_and_compact_only_with_a_mouse(self):
+        fine = ' '.join(self.media_blocks('pointer: fine'))
+        self.assertTrue(fine, 'a (pointer: fine) block makes controls compact for a mouse')
         found = {}
-        for selector, body in self.rules():
+        for selector, body in re.findall(r'([^{}]+)\{([^{}]*)\}', self.outside_media('pointer: fine')):
             m = re.search(r'min-height:\s*(\d+)px', body)
             for s in (x.strip() for x in selector.split(',')):
                 if m:
                     found[s] = max(found.get(s, 0), int(m.group(1)))
         for needed in ('button', '.btn', '.chip', 'input', 'select', '.nav a', '.link', '.side-link', '.seg a'):
-            self.assertGreaterEqual(found.get(needed, 0), 44, f'{needed} must have min-height >= 44px')
+            self.assertGreaterEqual(found.get(needed, 0), 44, f'{needed} must have min-height >= 44px on touch')
         for selector, height in found.items():
             if re.search(r'button|btn|chip|input|select|link|nav|seg', selector):
                 self.assertGreaterEqual(height, 44, selector)
+        for selector, body in re.findall(r'([^{}]+)\{([^{}]*)\}', fine):
+            m = re.search(r'min-height:\s*(\d+)px', body)
+            if m:
+                self.assertGreaterEqual(int(m.group(1)), 36, selector)  # compact, never cramped
+        self.assertRegex(fine, r'\.btn\s*\{\s*min-height:\s*4[0-4]px')  # primary 40-44
+        self.assertRegex(fine, r'\.btn-secondary[^{]*\{\s*min-height:\s*(3[89]|4[0-2])px')  # secondary 38-42
+        self.assertRegex(fine, r'\.side-link[^{]*\{\s*min-height:\s*(3[89]|4[0-2])px')  # sidebar rows 38-42
 
-    def test_buttons_are_indigo_pills_with_lime_and_quiet_variants(self):
+    def test_buttons_are_indigo_with_a_12px_radius_and_lime_and_quiet_variants(self):
         btn = self.rule('.btn')
         self.assertRegex(btn, r'background:\s*var\(--indigo\)')
         self.assertRegex(btn, r'color:\s*var\(--white\)')
-        self.assertRegex(btn, r'border-radius:\s*var\(--r-pill\)')
-        self.assertRegex(btn, r'min-height:\s*48px')
+        self.assertRegex(btn, r'border-radius:\s*var\(--r-md\)')
+        self.assertEqual(self.tokens()['--r-md'], '12px')  # buttons 10-12
+        self.assertRegex(btn, r'min-height:\s*44px')
         lime = self.rule('.btn-lime')
         self.assertRegex(lime, r'background:\s*var\(--lime\)')
         self.assertRegex(lime, r'color:\s*var\(--ink\)')  # never white on lime
         second = self.rule('.btn-secondary')
-        self.assertRegex(second, r'background:\s*var\(--white\)')
+        self.assertRegex(second, r'background:\s*var\(--glass-strong\)')
         self.assertRegex(second, r'color:\s*var\(--ink\)')
         self.assertRegex(self.rule('.btn-destructive'), r'color:\s*var\(--error-ink\)')
         for round_one in ('.btn-add', '.btn-step'):
@@ -324,12 +338,21 @@ class DesignRuleTests(unittest.TestCase):
             self.assertRegex(body, r'width:\s*44px')
             self.assertRegex(body, r'min-height:\s*44px')  # as tall as wide, or .btn's 48px makes an oval
 
-    def test_cards_share_one_radius_and_a_soft_shadow(self):
+    def test_cards_are_light_glass_with_one_radius_and_a_soft_shadow(self):
         card = self.rule('.card')
         self.assertRegex(card, r'border-radius:\s*var\(--r-lg\)')
+        self.assertEqual(self.tokens()['--r-lg'], '16px')  # cards 14-16
         self.assertRegex(card, r'box-shadow:\s*var\(--shadow-1\)')
-        self.assertRegex(card, r'background:\s*var\(--white\)')
-        self.assertRegex(self.rule('.screen'), r'background:\s*var\(--cloud\)')
+        self.assertRegex(card, r'background:\s*var\(--glass\)')
+        self.assertRegex(card, r'border:\s*1px solid var\(--glass-border\)')
+        self.assertRegex(card, r'padding:\s*1[2-6]px')
+        tokens = self.tokens()
+        for name in ('--glass', '--glass-strong'):  # white at 78-90 %
+            alpha = float(re.search(r'rgba\(255, 255, 255, (\.\d+)\)', tokens[name]).group(1))
+            self.assertTrue(.78 <= alpha <= .9, name)
+        self.assertRegex(tokens['--glass-blur'], r'blur\(1[2-8]px\)')
+        self.assertRegex(tokens['--page'], r'var\(--cloud\)$')  # a faint wash over Soft Cloud
+        self.assertRegex(self.rule('.screen'), r'background:\s*var\(--page\)')
 
     def test_status_pills_pair_a_soft_fill_with_a_readable_ink(self):
         for state, (fill, ink) in {'placed': ('--warning-soft', '--warning-ink'), 'live': ('--indigo-soft', '--indigo'),
@@ -345,38 +368,51 @@ class DesignRuleTests(unittest.TestCase):
         self.assertRegex(bar, r'position:\s*fixed')
         self.assertRegex(bar, r'env\(safe-area-inset-bottom')
         self.assertGreaterEqual(int(re.search(r'border-radius:\s*(\d+)px', bar).group(1)), 20)
-        self.assertRegex(bar, r'backdrop-filter:\s*blur\(')
+        self.assertRegex(bar, r'backdrop-filter:\s*var\(--glass-blur\)')
+        self.assertRegex(bar, r'background:\s*var\(--glass-strong\)')
         self.assertRegex(bar, r'box-shadow:\s*var\(--shadow-2\)')
         link = self.rule('.nav a')
         self.assertRegex(link, r'flex-direction:\s*column')
-        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', link).group(1)), 56)
+        self.assertEqual(int(re.search(r'min-height:\s*(\d+)px', link).group(1)), 56)  # a thumb's target, not taller
+        self.assertRegex(link, r'font-size:\s*1[12]px')  # small labels
         icon = self.rule('.nav-icon')
-        self.assertRegex(icon, r'width:\s*24px')
-        self.assertRegex(icon, r'height:\s*24px')
+        self.assertRegex(icon, r'width:\s*20px')
+        self.assertRegex(icon, r'height:\s*20px')
         self.assertRegex(self.rule('.nav a[aria-current="page"]'), r'color:\s*var\(--indigo\)')
+        self.assertRegex(self.rule('.nav a[aria-current="page"] .nav-pip'), r'background:\s*var\(--indigo-soft\)')
         base = (WEB / 'templates' / 'base.html').read_text(encoding='utf-8')
         self.assertIn('viewport-fit=cover', base)  # or env(safe-area-inset-*) is always 0
 
-    def test_the_cart_is_a_raised_indigo_circle_with_a_lime_count(self):
+    def test_the_cart_is_an_indigo_circle_inside_the_bar_with_a_lime_count(self):
         cart = self.rule('.nav-cart-bubble')
         self.assertRegex(cart, r'border-radius:\s*50%')
         self.assertRegex(cart, r'background:\s*var\(--indigo\)')
-        self.assertGreaterEqual(int(re.search(r'width:\s*(\d+)px', cart).group(1)), 56)
-        self.assertRegex(cart, r'margin-top:\s*-\d+px')  # it rises above the bar
+        self.assertEqual(int(re.search(r'width:\s*(\d+)px', cart).group(1)), 40)  # no oversized floating button
+        self.assertNotRegex(cart, r'margin(-top)?:\s*-\d\d')  # it sits in the bar instead of rising above it
         badge = self.rule('.nav-badge')
         self.assertRegex(badge, r'background:\s*var\(--lime\)')
         self.assertRegex(badge, r'color:\s*var\(--ink\)')
 
-    def test_the_courier_bar_is_dark_with_an_indigo_pill_on_the_current_tab(self):
-        self.assertRegex(self.rule('.nav-dark'), r'background:\s*var\(--ink\)')
+    def test_the_courier_bar_is_the_same_glass_with_a_soft_indigo_pill_on_the_current_tab(self):
+        base = (WEB / 'templates' / 'base.html').read_text(encoding='utf-8')
+        self.assertIn('<nav class="nav nav-dark" aria-label="Courier">', base)  # the shared glass bar, not a dark one
         on = self.rule('.nav-dark a[aria-current="page"]')
-        self.assertRegex(on, r'background:\s*var\(--indigo\)')
-        self.assertRegex(on, r'color:\s*var\(--white\)')
+        self.assertRegex(on, r'background:\s*var\(--indigo-soft\)')
+        self.assertRegex(on, r'color:\s*var\(--indigo\)')
+        online = self.rule('.nav-dark .nav-dot.on')  # the online dot stays easy to spot
+        self.assertRegex(online, r'background:\s*var\(--success\)')
+        self.assertRegex(online, r'var\(--lime\)')
 
-    def test_the_dashboard_sidebar_is_dark_collapses_and_shows_tips_when_collapsed(self):
-        self.assertRegex(self.rule('.side'), r'background:\s*var\(--ink\)')
-        self.assertRegex(self.rule('.side-link[aria-current="page"]'), r'background:\s*var\(--indigo\)')
-        self.assertRegex(self.rule('.shell.is-collapsed'), r'grid-template-columns:\s*76px')
+    def test_the_dashboard_sidebar_is_light_glass_collapses_and_shows_tips_when_collapsed(self):
+        side = self.rule('.side')
+        self.assertRegex(side, r'background:\s*var\(--glass\)')
+        self.assertRegex(side, r'backdrop-filter:\s*var\(--glass-blur\)')
+        self.assertRegex(side, r'color:\s*var\(--ink\)')
+        on = self.rule('.side-link[aria-current="page"]')
+        self.assertRegex(on, r'background:\s*var\(--indigo-soft\)')
+        self.assertRegex(on, r'color:\s*var\(--indigo\)')
+        self.assertRegex(self.rule('.shell'), r'grid-template-columns:\s*2(2[5-9]|3\d|40)px')  # 225-240 open
+        self.assertRegex(self.rule('.shell.is-collapsed'), r'grid-template-columns:\s*(6[6-9]|7[0-2])px')  # 66-72 shut
         self.assertRegex(self.rule('.shell.is-collapsed .side-label'), r'visually|clip|width:\s*1px')
         self.assertIn('.shell.is-collapsed .side-link:focus-visible::after', self.stripped())  # the tip on keyboard focus too
         self.assertRegex(self.rule('.shell'), r'transition:\s*grid-template-columns')  # a smooth open and close
@@ -480,9 +516,9 @@ class DesignRuleTests(unittest.TestCase):
         self.assertRegex(self.rule('.step.done:not(:last-child)::after'), r'background:\s*var\(--indigo\)')
         self.assertRegex(self.rule('.step.done::before'), r"content:\s*'\\2713'")  # a tick once a step is done
 
-    def test_the_welcome_pill_button_is_tall(self):
+    def test_the_welcome_button_is_a_little_taller_but_not_oversized(self):
         body = self.rule('.btn-pill')
-        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', body).group(1)), 52)
+        self.assertIn(int(re.search(r'min-height:\s*(\d+)px', body).group(1)), range(44, 50))
 
     def test_templates_do_no_money_arithmetic(self):
         for path in (WEB / 'templates').glob('*.html'):
@@ -1186,17 +1222,17 @@ class PageTests(PageHarness, unittest.TestCase):
         rules = DesignRuleTests.rules
         d = DesignRuleTests()
         d.css = css
-        self.assertRegex(d.rule('.food-add'), r'border-radius:\s*var\(--r-pill\)')
+        self.assertRegex(d.rule('.food-add'), r'border-radius:\s*var\(--r-md\)')
         self.assertRegex(d.rule('.food-add'), r'background:\s*var\(--lime\)')  # the lime action on the dark photo
         self.assertRegex(d.rule('.food-add'), r'color:\s*var\(--ink\)')
-        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', d.rule('.food-add')).group(1)), 56)
+        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', d.rule('.food-add')).group(1)), 48)
         self.assertRegex(d.rule('.food-total'), r'color:\s*var\(--white\)')  # a big white price on the dark glass
         self.assertRegex(d.rule('.food-photo'), r'object-fit:\s*cover')
         body = d.rule('.food-body')
         self.assertRegex(body, r'backdrop-filter:\s*blur')  # the translucent panel
         self.assertRegex(body, r'background:\s*rgba\(255, 255, 255, \.1\d?\)')  # frosted light glass, as in the kit, not a dark sheet
         self.assertRegex(body, r'border:\s*1px solid rgba\(255, 255, 255')
-        self.assertRegex(body, r'border-radius:\s*28px;')  # rounded on all four corners, floating above the photo's edge
+        self.assertRegex(body, r'border-radius:\s*var\(--r-xl\)')  # rounded on all four corners, floating above the photo's edge
         self.assertNotIn('.food-body::before', d.css)  # no drag handle: the panel cannot be dragged, so none is drawn
         self.assertRegex(d.rule('.food-buy'), r'position:\s*sticky')  # Add to cart stays in reach
         self.assertRegex(d.rule('.food-back'), r'backdrop-filter:\s*blur')  # a small frosted disc, so the arrow reads on any photo
@@ -1205,7 +1241,7 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertRegex(d.rule('.ing-art'), r'border:\s*1px solid rgba\(255, 255, 255')
         self.assertRegex(d.rule('.food-step'), r'width:\s*44px')
         self.assertRegex(d.rule('.food-step'), r'min-height:\s*44px')
-        self.assertRegex(d.rule('.ing-art'), r'width:\s*64px')
+        self.assertRegex(d.rule('.ing-art'), r'width:\s*56px')
         self.assertRegex(d.rule('.ing-art'), r'border-radius:\s*var\(--r-md\)')
         self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', d.rule('.star')).group(1)), 44)
 
@@ -3496,7 +3532,7 @@ class PageTests(PageHarness, unittest.TestCase):
         for b, path in ((self.owner_browser(), '/app/restaurant/orders'), (self.admin_browser(), '/app/admin/operations')):
             page = b.get(path).text
             self.assertIn('<body class="desk">', page)
-            self.assertRegex(page, r'<aside class="side on-dark" aria-label="(Restaurant|Admin) menu">')
+            self.assertRegex(page, r'<aside class="side" aria-label="(Restaurant|Admin) menu">')
             self.assertRegex(page, r'<button class="side-toggle" type="button" data-side-toggle aria-controls="shell" aria-expanded="true" aria-label="Collapse the menu" hidden>')
             self.assertIn('<script src="/app/static/shell.js"></script>', page)
             self.assertNotIn('<nav class="nav"', page)  # no phone bar on a desk page

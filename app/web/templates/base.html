@@ -16,7 +16,7 @@
 {% if rtab or atab %}
 <body class="desk">
 <div class="shell" id="shell">
-  <aside class="side on-dark" aria-label="{{ 'Restaurant' if rtab else 'Admin' }} menu">
+  <aside class="side" aria-label="{{ 'Restaurant' if rtab else 'Admin' }} menu">
     <div class="side-top">
       <a class="brand" href="{{ '/app/restaurant/dashboard' if rtab else '/app/admin/operations' }}">{{ mark(dark=True) }}<span>Kigali<br>Eats</span></a>
       <button class="side-toggle" type="button" data-side-toggle aria-controls="shell" aria-expanded="true" aria-label="Collapse the menu" hidden>{{ icon('collapse', 'side-icon') }}</button>
@@ -102,7 +102,7 @@
 </nav>
 {% endif %}
 {% if ctab %}
-<nav class="nav nav-dark on-dark" aria-label="Courier">
+<nav class="nav nav-dark" aria-label="Courier">
   <a href="/app/courier/offers"{% if ctab == 'offers' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('bike') }}</span><span>Deliveries</span>{% if online is defined and online is not none and ctab != 'offers' %}<span class="nav-dot {{ 'on' if online else 'off' }}" aria-hidden="true"></span>{% endif %}</a>
   <a href="/app/courier/earnings"{% if ctab == 'earnings' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('earnings') }}</span><span>Earnings</span></a>
   <a href="/app/courier/profile"{% if ctab == 'profile' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('profile') }}</span><span>Profile</span></a>

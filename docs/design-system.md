@@ -9,7 +9,7 @@ Indigo and lime, set in December 2026. It replaced the orange UI kit used before
 | `--indigo` | #5145E5 | Primary: buttons, links, the current tab, the focus ring, charts |
 | `--lime` | #C6F36B | Highlights: promotions, online status, badges, the raised cart badge, money stats on dark cards |
 | `--cloud` | #F8F8FC | Page background |
-| `--ink` | #191927 | Text, dark heroes, sidebars, the courier bar |
+| `--ink` | #191927 | Text and dark heroes |
 | `--white` | #FFFFFF | Cards and surfaces |
 | `--success` | #16A36A | Icons, dots and fills only |
 | `--warning` | #F3A712 | Icons, dots and fills only |
@@ -42,17 +42,22 @@ The rules that follow from these numbers:
 
 ## Type
 
-Plus Jakarta Sans for everything, served by the app from `app/web/static/fonts/`: latin and latin-ext subsets, weights 400 to 800, with only the latin file preloaded. Body text is 16 px on a 1.5 line height. Headings are weight 800 with slightly tight tracking. Numbers in tables and stats use tabular figures.
+Plus Jakarta Sans for everything, served by the app from `app/web/static/fonts/`: latin and latin-ext subsets, weights 400 to 800, with only the latin file preloaded. The type is compact: body text 14 px on a 1.5 line height, page titles 22 to 24 px, section headings 16 to 18 px, supporting labels 11 to 12 px. Nothing is heavier than 700. Inputs stay 16 px on touch screens so phones do not zoom in, and drop to 14 px with a mouse. Numbers in tables and stats use tabular figures.
 
 ## Shape and depth
 
-- Radii: `--r-sm` 12, `--r-md` 16, `--r-lg` 20 (every card), `--r-xl` 28 (heroes and sheets), `--r-pill` (buttons, chips, pills).
-- Shadows: `--shadow-1` on cards, `--shadow-2` on floating things (nav, menus), `--shadow-indigo` under primary buttons.
+Compact glass: a restrained glassmorphism on a minimalist SaaS layout.
+
+- Radii: `--r-sm` 10 (inputs, sidebar rows), `--r-md` 12 (buttons), `--r-lg` 16 (every card), `--r-xl` 20 (heroes and sheets), `--r-pill` (chips, pills, segmented tabs).
+- Glass: `--glass` (white at 84 %) for cards and panels, `--glass-strong` (90 %) for floating bars, menus and secondary buttons, `--glass-border` for their hairline border, `--indigo-glass` for quiet indigo tints (hover, table heads). The page is `--page`, Soft Cloud with a faint indigo and lime wash, so the glass reads as glass.
+- Blur (`--glass-blur`, 16 px) only where content scrolls underneath: the bottom bar, the sidebar, the top bar, the search field on the hero, menus and sign-in sheets. Cards do not blur; it costs a lot on phones and changes nothing on a flat page.
+- Shadows are soft: `--shadow-1` on cards, `--shadow-2` on floating things (nav, menus), `--shadow-indigo` under primary buttons.
+- Spacing is on a 4 px grid, mostly 8, 12, 16 and 24. Cards pad 12 to 16 px.
 - One gradient, `--hero`: ink to deep indigo to indigo, with a faint lime glow. It is used for dark heroes only.
 
 ## Components
 
-- **Buttons**: `.btn` is an indigo pill, at least 48 px tall. The variants are `.btn-lime` (the main action on a screen: place order, picked up, delivered), `.btn-secondary`, `.btn-dark`, `.btn-light` and `.btn-destructive`. `.btn-pill` is 56 px tall, `.btn-small` 44 px. `.btn-add` and `.btn-step` are 44 px circles.
+- **Buttons**: `.btn` is indigo with a 12 px radius, 44 px tall on touch screens and 42 px with a mouse. The variants are `.btn-lime` (the main action on a screen: place order, picked up, delivered), `.btn-secondary` (glass), `.btn-dark`, `.btn-light` and `.btn-destructive`; with a mouse they are 40 px. `.btn-pill` is 48 px tall, `.btn-small` 44 px on touch. `.btn-add` and `.btn-step` are 44 px circles.
 - **Status pills**: `.pill-placed` (warning), `.pill-live` (indigo), `.pill-delivered` (success), `.pill-cancelled` (error) and `.pill-quiet`. Each pairs a soft fill with a readable ink and always has a text label. The macro is `status_pill` in `_ui.html`.
 - **Icons**: line icons from `_icons.html` (`icon(name)`), drawn with `currentColor`, so they take the link's colour. They are decorative (`aria-hidden`) and always sit beside a text label or an `aria-label`.
 - **Charts**: drawn on the server as SVG by `app/web/charts.py` and the `_charts.html` macros. They are built only from real data. Each has an `aria-label` summary and an empty state when there is no data.
@@ -60,12 +65,12 @@ Plus Jakarta Sans for everything, served by the app from `app/web/static/fonts/`
 
 ## Navigation
 
-- **Customer (phone)**: a floating, frosted bottom bar with Home, Dishes, a raised indigo Cart in the middle, Orders and More. A lime badge counts the items in the cart. Orders shows a dot while an order is live, with a visually hidden "n active" for screen readers. The bar respects the safe area.
-- **Courier (phone)**: a dark bar with Deliveries, Earnings and Profile. The current tab is an indigo pill. Deliveries carries an online or offline dot on the other tabs. The online switch is in the header of the Deliveries page.
-- **Restaurant and admin (desk)**: a dark sidebar with grouped links, lime badges for new orders, alerts and couriers waiting, and tooltips when collapsed. `shell.js` collapses it to an icon rail and keeps that choice in `localStorage` (`ke-sidebar`). Below 1024 px it is an icon rail; below 640 px it becomes a top bar.
+- **Customer (phone)**: a compact floating glass bar with Home, Dishes, an indigo Cart circle in the middle (inside the bar, not raised), Orders and More. Icons are 20 px and labels 11 px; the current tab gets a soft indigo pip. A lime badge counts the items in the cart. Orders shows a dot while an order is live, with a visually hidden "n active" for screen readers. The bar respects the safe area.
+- **Courier (phone)**: the same glass bar with Deliveries, Earnings and Profile. The current tab widens into a soft indigo pill with its label. The online dot is green on a lime ring. Deliveries carries an online or offline dot on the other tabs. The online switch is in the header of the Deliveries page.
+- **Restaurant and admin (desk)**: a light glass sidebar, 232 px open and 68 px collapsed, with 40 px rows (44 px on touch), grouped links, a soft indigo fill and an indigo edge on the current page, lime badges for new orders, alerts and couriers waiting, and tooltips when collapsed. `shell.js` collapses it to an icon rail and keeps that choice in `localStorage` (`ke-sidebar`). Below 1024 px it is an icon rail; below 640 px it becomes a top bar.
 
 ## Interaction and motion
 
 - Hover styles live only under `@media (hover: hover)`, so a tap never leaves a stuck hover.
 - Transforms and animations (entrance rise, shimmer, chart draw, live pulse) live only under `prefers-reduced-motion: no-preference`. They last 150 to 350 ms on `--ease`.
-- Every control is at least 44 px tall. Disabled controls drop to 45% opacity and get `cursor: not-allowed`.
+- Every control is at least 44 px tall on touch screens. With a mouse (`pointer: fine`) controls are compact: 42 px primary buttons, 40 px secondary buttons, inputs and sidebar rows, 38 px chips and tabs. Disabled controls drop to 45% opacity and get `cursor: not-allowed`.
