@@ -42,12 +42,11 @@
       <div class="order-top">
         <span class="order-thumb" aria-hidden="true">{% if o.photo %}<img src="/app/static/food/{{ o.photo }}" alt="" width="72" height="72" loading="lazy">{% endif %}</span>
         <div class="grow">
-          <p class="order-id">#{{ o.short }}</p>
-          <p class="order-meta">{{ o.when }}</p>
+          <div class="order-head"><p class="order-id">#{{ o.short }}</p>{{ pill(o.status, labels[o.status]) }}</div>
           <p class="order-name">{{ o.restaurant_name }}</p>
+          <p class="order-meta">{{ o.when }}</p>
           <p class="order-meta">{{ o.item_count }} item{{ '' if o.item_count == 1 else 's' }} · {{ o.total_rwf|rwf }}</p>
         </div>
-        {{ pill(o.status, labels[o.status]) }}
       </div>
       <a class="btn btn-pill" style="margin-top:12px" href="/app/orders/{{ o.id }}">Track order</a>
     </article>
@@ -64,12 +63,11 @@
       <div class="order-top">
         <span class="order-thumb" aria-hidden="true">{% if o.photo %}<img src="/app/static/food/{{ o.photo }}" alt="" width="72" height="72" loading="lazy">{% endif %}</span>
         <div class="grow">
-          <p class="order-id">#{{ o.short }}</p>
-          <p class="order-meta">{{ o.when }}</p>
+          <div class="order-head"><p class="order-id">#{{ o.short }}</p>{{ pill(o.status, labels[o.status]) }}</div>
           <p class="order-name">{{ o.restaurant_name }}</p>
+          <p class="order-meta">{{ o.when }}</p>
           <p class="order-meta">{{ o.item_count }} item{{ '' if o.item_count == 1 else 's' }} · {{ o.total_rwf|rwf }}</p>
         </div>
-        {{ pill(o.status, labels[o.status]) }}
       </div>
       <div class="order-actions"><a class="btn btn-secondary btn-small" href="/app/orders/{{ o.id }}">View details {{ icon('arrow', '') }}</a></div>
     </article>

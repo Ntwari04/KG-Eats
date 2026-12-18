@@ -161,6 +161,15 @@ class MenuEditBody(Strict):
     available: StrictBool | None = None
 
 
+class NewDishBody(Strict):
+    restaurant_id: StrictStr
+    name: StrictStr
+    price_rwf: StrictInt
+    category: StrictStr
+    description: StrictStr = ''
+    ingredients: list[StrictStr] = []
+
+
 class CartItem(Strict):
     item_id: str
     quantity: int
@@ -482,6 +491,12 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     def owner_menu(user: dict = Depends(roles('restaurant'))):
         with db() as conn:
             return menu.list_owner_menu(conn, user['id'])
+
+    @app.post('/restaurant/menu', status_code=201)
+    def add_menu_item(body: NewDishBody, user: dict = Depends(roles('restaurant'))):
+        with db() as conn:
+            return menu.add_item(conn, user['id'], body.restaurant_id, menu_cfg, body.name, body.price_rwf,
+                                 body.category, body.description, ', '.join(body.ingredients))
 
     @app.patch('/restaurant/menu/{item_id}')
     def edit_menu_item(item_id: str, body: MenuEditBody, user: dict = Depends(roles('restaurant'))):

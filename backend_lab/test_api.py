@@ -59,6 +59,7 @@ MATRIX = {
     ('POST', '/orders/{order_id}/pay'): {'customer'},
     ('PATCH', '/restaurants/{restaurant_id}/location'): {'restaurant'},
     ('GET', '/restaurant/menu'): {'restaurant'},
+    ('POST', '/restaurant/menu'): {'restaurant'},
     ('PATCH', '/restaurant/menu/{item_id}'): {'restaurant'},
     ('GET', '/restaurant/orders'): {'restaurant'},
     ('GET', '/restaurant/earnings'): {'restaurant'},

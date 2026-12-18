@@ -6,12 +6,10 @@
   <span class="food-scrim"></span>
   <a class="food-back" href="/app/restaurants/{{ dish.restaurant_id }}" aria-label="Back to {{ dish.restaurant_name }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
   <div class="food-body">
-    <div class="food-head">
-      <div>
-        <h1 class="food-name">{{ dish.name }}</h1>
-        <p class="food-cat">{{ dish.restaurant_name }}</p>
-        <p class="food-price">{{ dish.price_rwf|rwf }}</p>
-      </div>
+    <h1 class="food-name">{{ dish.name }}</h1>
+    <p class="food-cat"><a href="/app/restaurants/{{ dish.restaurant_id }}">{{ dish.restaurant_name }}</a></p>
+    <div class="food-row">
+      <p class="food-price">{{ dish.price_rwf|rwf }}</p>
       <div class="food-qty" role="group" aria-label="Quantity">
         {% if quantity > 1 %}<a class="food-step" href="{{ base }}?qty={{ quantity - 1 }}" aria-label="One fewer">&minus;</a>{% else %}<span class="food-step" aria-disabled="true" aria-label="One fewer">&minus;</span>{% endif %}
         <span class="food-qty-value" aria-live="polite">{{ quantity }}</span>
@@ -31,7 +29,7 @@
     {% if ingredients %}
     <h2 class="food-h">Ingredients</h2>
     <ul class="ings">
-      {% for i in ingredients %}<li class="ing"><span class="ing-art" aria-hidden="true">{% if i.photo %}<img src="/app/static/food/{{ i.photo }}" alt="" width="64" height="64" loading="lazy">{% else %}{{ i.name[:1]|upper }}{% endif %}</span><span class="visually-hidden">{{ i.name }}</span></li>
+      {% for i in ingredients %}<li class="ing"><span class="ing-art" aria-hidden="true">{% if i.photo %}<img src="/app/static/food/{{ i.photo }}" alt="" width="64" height="64" loading="lazy">{% else %}{{ i.name[:1]|upper }}{% endif %}</span><span class="ing-name">{{ i.name }}</span></li>
       {% endfor %}
     </ul>
     {% endif %}

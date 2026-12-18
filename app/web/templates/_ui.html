@@ -2,3 +2,14 @@
 {% macro status_pill(status, label) -%}
 <span class="pill {{ 'pill-delivered' if status == 'delivered' else 'pill-cancelled' if status == 'cancelled' else 'pill-placed' if status == 'placed' else 'pill-live' }}">{{ label }}</span>
 {%- endmacro %}
+
+{# One order in a list, the same on the restaurant dashboard and the orders board: the dishes first, then
+   the short id, date and item count, the status, and what the restaurant receives. #}
+{% macro order_row(o, label) -%}
+<li class="list-row order-row">
+  <span class="dish-art" aria-hidden="true">{% if o.photo %}<img src="/app/static/food/{{ o.photo }}" alt="" width="48" height="48" loading="lazy">{% else %}#{% endif %}</span>
+  <span class="grow"><span class="row-title">{{ o.title }}</span><span class="caption">#{{ o.short }} · {{ o.stamp }} · {{ o.count }} item{{ '' if o.count == 1 else 's' }}</span></span>
+  {{ status_pill(o.status, label) }}
+  <span class="row-money"><span class="strong num">{{ o.restaurant_receives_rwf|rwf }}</span><span class="caption">You receive</span></span>
+</li>
+{%- endmacro %}

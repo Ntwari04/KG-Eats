@@ -17,12 +17,15 @@
         <input type="hidden" name="lng" value="">
         <button class="btn" type="submit">Use my current location</button>
       </form>
-      <form method="post" action="/app/restaurant/location" class="row">
+      <form method="post" action="/app/restaurant/location" class="area-form">
         <input type="hidden" name="restaurant_id" value="{{ r.id }}">
-        <select name="area" aria-label="Area for {{ r.name }}">
-          {% for area in areas %}<option value="{{ loop.index0 }}">{{ area.name }}</option>{% endfor %}
-        </select>
-        <button class="btn btn-secondary" type="submit" style="width:auto">Use this area</button>
+        <label for="area-{{ r.id }}">Or choose your area</label>
+        <div class="area-pick">
+          <select id="area-{{ r.id }}" name="area">
+            {% for area in areas %}<option value="{{ loop.index0 }}">{{ area.name }}</option>{% endfor %}
+          </select>
+          <button class="btn btn-secondary" type="submit">Use this area</button>
+        </div>
       </form>
     </article>
     {% endfor %}

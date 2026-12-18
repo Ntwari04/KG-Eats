@@ -1,4 +1,4 @@
-"""Menu editing: change a dish's price or mark it sold out.
+"""Menu editing: add a dish, change its price or mark it sold out.
 
 Rules (docs/build-plan.md, both still open for the team to confirm):
 - A price is a whole number of RWF, a multiple of price_step_rwf, at least
@@ -14,6 +14,7 @@ update_item runs in the caller's transaction and raises before writing, so a
 bad price never leaves a half-applied edit.
 """
 import json
+import uuid
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -93,6 +94,56 @@ def update_item(conn, owner_id, item_id, cfg, price_rwf=None, available=None):
         record_catalog_event(conn, owner_id, 'menu_item', item_id, 'availability_changed',
                              str(row['available']).lower(), str(new_available).lower())
     return {'id': row['id'], 'name': row['name'], 'price_rwf': new_price, 'available': new_available}
+
+
+MIN_NAME, MAX_NAME = 2, 60
+
+
+def check_name(value):
+    """A dish name: 2 to 60 characters of plain text, spaces at either end dropped."""
+    if type(value) is not str:
+        raise ValueError('The dish name must be text.')
+    if any(ord(ch) < 32 for ch in value):
+        raise ValueError('The dish name cannot contain control characters.')
+    value = ' '.join(value.split())
+    if len(value) < MIN_NAME:
+        raise ValueError('Give the dish a name of at least 2 letters.')
+    if len(value) > MAX_NAME:
+        raise ValueError(f'Keep the dish name to {MAX_NAME} characters or fewer.')
+    return value
+
+
+def add_item(conn, owner_id, restaurant_id, cfg, name, price_rwf, category, description='', ingredients_raw=''):
+    """Add a dish to a restaurant this user owns. It is on sale at once. Every field is checked before
+    anything is written; a restaurant the user does not own gets the same "not found" as one that does not
+    exist. Returns the dish."""
+    from app import dish_details  # dish_details has no menu import, so this cannot loop
+    from app.restaurants import RestaurantNotYours
+    role = conn.execute(text('SELECT role FROM users WHERE id = :i'), {'i': owner_id}).scalar()
+    if role != 'restaurant':
+        raise PermissionError('Restaurant owners only')
+    owned = conn.execute(text('SELECT id FROM restaurants WHERE id = :r AND owner_id = :o FOR UPDATE'),
+                         {'r': restaurant_id, 'o': owner_id}).first()
+    if owned is None:
+        raise RestaurantNotYours('Restaurant not found')
+    name = check_name(name)
+    check_price(price_rwf, cfg)
+    category = dish_details.check_category(category)
+    description = dish_details.check_description(description)
+    ingredients = dish_details.parse_ingredients(ingredients_raw)
+    taken = conn.execute(text('SELECT 1 FROM menu_items WHERE restaurant_id = :r AND lower(name) = lower(:n)'),
+                         {'r': restaurant_id, 'n': name}).first()
+    if taken:  # the restaurant row lock above keeps two adds of the same name from both passing
+        raise ValueError(f'You already have a dish called {name}.')
+    item_id = 'm-' + uuid.uuid4().hex
+    conn.execute(text(
+        'INSERT INTO menu_items (id, restaurant_id, name, price_rwf, available, category, description, ingredients) '
+        'VALUES (:i, :r, :n, :p, true, :c, :d, :g)'),
+        {'i': item_id, 'r': restaurant_id, 'n': name, 'p': price_rwf, 'c': category, 'd': description,
+         'g': ', '.join(ingredients)})
+    record_catalog_event(conn, owner_id, 'menu_item', item_id, 'item_added', None, f'{name} · {price_rwf}')
+    return {'id': item_id, 'restaurant_id': restaurant_id, 'name': name, 'price_rwf': price_rwf, 'available': True,
+            'category': category, 'description': description, 'ingredients': ingredients}
 
 
 def list_owner_menu(conn, owner_id):

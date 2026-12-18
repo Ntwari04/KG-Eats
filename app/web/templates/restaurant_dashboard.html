@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_charts.html" import line_chart, bar_chart %}
-{% from "_ui.html" import status_pill %}
+{% from "_ui.html" import order_row %}
 {% block title %}Dashboard · {{ shop }}{% endblock %}
 {% block body %}
 <div class="page-title">
@@ -23,12 +23,7 @@
     {% if recent %}
     <ul class="list-rows">
       {% for o in recent %}
-      <li class="list-row">
-        <span class="dish-art" aria-hidden="true">{% if o.photo %}<img src="/app/static/food/{{ o.photo }}" alt="" width="48" height="48" loading="lazy">{% else %}#{% endif %}</span>
-        <span class="grow"><span class="strong" style="display:block">#{{ o.short }} · {{ o.when }}</span><span class="caption">{{ o.count }} item{{ '' if o.count == 1 else 's' }}</span></span>
-        {{ status_pill(o.status, labels[o.status]) }}
-        <span class="strong num">{{ o.subtotal_rwf|rwf }}</span>
-      </li>
+      {{ order_row(o, labels[o.status]) }}
       {% endfor %}
     </ul>
     {% else %}

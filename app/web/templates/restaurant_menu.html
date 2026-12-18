@@ -8,10 +8,12 @@
       <h2>Menu and availability</h2>
       <p>{{ counts.all }} dish{{ '' if counts.all == 1 else 'es' }} · {{ counts.available }} available. Turning off availability hides the dish from customers at once.</p>
     </div>
+    <a class="btn btn-small" href="#add-dish">{{ icon('plus', '') }}Add a dish</a>
   </div>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
   {% for key, dishes in groups.items() %}
-  <section class="panel" style="margin-top:16px" aria-labelledby="shop-{{ key[0] }}">
+  <section class="panel" id="menu-{{ key[0] }}" style="margin-top:16px" aria-labelledby="shop-{{ key[0] }}">
     <div class="panel-head" style="flex-wrap:wrap">
       <h3 id="shop-{{ key[0] }}">{{ key[1] }}</h3>
       <form class="prep-form" method="post" action="/app/restaurant/{{ key[0] }}/prep-time">
@@ -22,26 +24,23 @@
     </div>
     <div class="menu-grid">
       {% for d in dishes %}
-      <article class="card menu-card">
-        <div class="menu-photo">{% if photos[d.id] %}<img src="/app/static/food/{{ photos[d.id] }}" alt="" width="400" height="225" loading="lazy">{% endif %}</div>
+      <article class="card menu-card{% if not d.available %} is-out{% endif %}">
+        <div class="menu-photo">{% if photos[d.id] %}<img src="/app/static/food/{{ photos[d.id] }}" alt="" width="400" height="225" loading="lazy">{% endif %}{% if not d.available %}<span class="badge pill-quiet">Sold out</span>{% endif %}</div>
         <div class="menu-card-body">
-          <div class="row">
-            <div>
-              <span class="strong" style="display:block">{{ d.name }}</span>
-              <span class="strong price" style="display:block">{{ d.price_rwf|rwf }}</span>
-            </div>
-            <span class="badge{% if not d.available %} pill-quiet{% endif %}">{{ 'Available' if d.available else 'Sold out' }}</span>
+          <div>
+            <span class="row-title">{{ d.name }}</span>
+            <span class="strong price">{{ d.price_rwf|rwf }}</span>
           </div>
           <form method="post" action="/app/restaurant/menu/{{ d.id }}">
             <input type="hidden" name="available" value="{{ 'false' if d.available else 'true' }}">
-            <button class="toggle{% if d.available %} is-on{% endif %}" type="submit">{{ 'Mark sold out' if d.available else 'Make available' }}<span class="switch" aria-hidden="true"></span></button>
+            <button class="toggle{% if d.available %} is-on{% endif %}" type="submit" role="switch" aria-checked="{{ 'true' if d.available else 'false' }}" aria-label="{{ d.name }} available to order">Available to order<span class="switch" aria-hidden="true"></span></button>
           </form>
-          <form class="row" method="post" action="/app/restaurant/menu/{{ d.id }}">
-            <input type="number" name="price" min="{{ rules.min_price_rwf }}" step="{{ rules.price_step_rwf }}" inputmode="numeric" placeholder="New price" aria-label="New price for {{ d.name }} in RWF">
+          <form class="price-form" method="post" action="/app/restaurant/menu/{{ d.id }}">
+            <input type="number" name="price" min="{{ rules.min_price_rwf }}" max="{{ rules.max_price_rwf }}" step="{{ rules.price_step_rwf }}" inputmode="numeric" placeholder="New price" aria-label="New price for {{ d.name }} in RWF">
             <button class="btn btn-secondary btn-small" type="submit">Save price</button>
           </form>
           <details class="more-edit">
-            <summary>Edit description, ingredients and category {{ icon('down', '') }}</summary>
+            <summary>Edit details {{ icon('down', '') }}</summary>
             <form class="stack" method="post" action="/app/restaurant/menu/{{ d.id }}/details" style="margin-top:8px">
               <label>Description
                 <textarea name="description" maxlength="400" rows="3">{{ written[d.id][0] }}</textarea>
@@ -61,8 +60,53 @@
     </div>
   </section>
   {% else %}
-  <div class="empty"><h3>No dishes yet</h3><p class="muted">You have no dishes yet.</p></div>
+  <div class="empty" style="margin-top:16px"><h3>No dishes yet</h3><p class="muted">Add your first dish below. Customers can order it straight away.</p></div>
   {% endfor %}
-  <p class="caption" style="margin-top:16px">Turning off availability hides the dish from customers at once.</p>
+
+  <details class="add-dish" id="add-dish"{% if add_error or not groups %} open{% endif %}>
+    <summary>
+      <span class="add-dish-icon" aria-hidden="true">{{ icon('plus', '') }}</span>
+      <span class="grow"><span class="row-title">Add a dish</span><span class="caption">It goes on sale as soon as you save it.</span></span>
+      {{ icon('down', '') }}
+    </summary>
+    <form class="add-dish-form" method="post" action="/app/restaurant/menu/new">
+      {% if add_error %}<div class="field-wide"><p class="error" role="alert">{{ add_error }}</p></div>{% endif %}
+      {% if owned|length > 1 %}
+      <div class="field field-wide">
+        <label for="new-restaurant">Restaurant</label>
+        <select id="new-restaurant" name="restaurant_id" required>
+          {% for r in owned %}<option value="{{ r.id }}"{% if adding.restaurant_id == r.id %} selected{% endif %}>{{ r.name }}</option>{% endfor %}
+        </select>
+      </div>
+      {% elif owned %}
+      <input type="hidden" name="restaurant_id" value="{{ owned[0].id }}">
+      {% endif %}
+      <div class="field">
+        <label for="new-name">Dish name</label>
+        <input id="new-name" type="text" name="name" value="{{ adding.name }}" minlength="2" maxlength="60" autocomplete="off" required>
+      </div>
+      <div class="field">
+        <label for="new-price">Price in RWF</label>
+        <input id="new-price" type="number" name="price" min="{{ rules.min_price_rwf }}" max="{{ rules.max_price_rwf }}" step="{{ rules.price_step_rwf }}" inputmode="numeric" value="{{ adding.price }}" aria-describedby="new-price-hint" required>
+        <span class="hint" id="new-price-hint">{{ rules.min_price_rwf|rwf }} to {{ rules.max_price_rwf|rwf }}, in steps of {{ rules.price_step_rwf }}</span>
+      </div>
+      <div class="field">
+        <label for="new-category">Category</label>
+        <input id="new-category" type="text" name="category" value="{{ adding.category }}" maxlength="30" placeholder="For example Chicken" required>
+      </div>
+      <div class="field">
+        <label for="new-ingredients">Ingredients</label>
+        <input id="new-ingredients" type="text" name="ingredients" value="{{ adding.ingredients }}" maxlength="400" aria-describedby="new-ingredients-hint">
+        <span class="hint" id="new-ingredients-hint">Separate them with commas. Up to 12.</span>
+      </div>
+      <div class="field field-wide">
+        <label for="new-description">Description</label>
+        <textarea id="new-description" name="description" maxlength="400" rows="3">{{ adding.description }}</textarea>
+      </div>
+      <p class="hint field-wide">The photo is chosen from the dish name.</p>
+      <div class="field-wide add-dish-actions"><button class="btn" type="submit">{{ icon('plus', '') }}Add dish</button></div>
+    </form>
+  </details>
 </div>
+<script src="/app/static/open-details.js"></script>
 {% endblock %}

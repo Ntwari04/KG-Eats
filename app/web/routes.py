@@ -214,6 +214,16 @@ def dish_photo(name, item_id):
     return stand_in_photo(item_id), ''
 
 
+def order_title(items):
+    """What an order row leads with: the dishes, not an id. 'Isombe, Brochettes', or 'A, B + 2 more'."""
+    names = [i['name'] for i in items]
+    if not names:
+        return 'Order'
+    if len(names) <= 2:
+        return ', '.join(names)
+    return f"{', '.join(names[:2])} + {len(names) - 2} more"
+
+
 def ingredient_photo(name):
     lowered = name.casefold()
     for word, file in INGREDIENT_PHOTOS:
@@ -988,10 +998,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         offset = timedelta(minutes=web_cfg.utc_offset_minutes)
         recent = sorted(rows, key=lambda r: (r['created_at'], r['id']), reverse=True)[:6]
         for row in recent:
-            row['short'] = row['id'][:8]
-            row['count'] = sum(i['quantity'] for i in row['items'])
-            row['when'] = (row['created_at'] + offset).strftime('%d %b, %H:%M')
-            row['photo'] = dish_photo(row['items'][0]['name'], row['id'])[0] if row['items'] else None
+            order_row_fields(row, offset)
         today = local_now().date()
         return page(request, 'restaurant_dashboard.html', summary=summary, report=report, recent=recent,
                     labels=BOARD_STATUS_LABEL, rating=dish_details.rating_text(summary['rating_tenths']),
@@ -999,18 +1006,27 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                     volume=charts.bars(charts.days(summary['orders_by_day'], today)),
                     rtab='dashboard', **shop(request, user=user))
 
+    def order_row_fields(row, offset):
+        """The fields one order row shows, the same on the dashboard and the board."""
+        row['short'] = row['id'][:8]
+        row['count'] = sum(i['quantity'] for i in row['items'])
+        row['title'] = order_title(row['items'])
+        row['stamp'] = (row['created_at'] + offset).strftime('%d %b, %H:%M')
+        first = row['items'][0]['name'] if row['items'] else None
+        row['photo'] = dish_photo(first, first)[0] if first else None  # one dish, one photo, on every row
+
     def render_board(request, user, error=None, status=200):
         with db() as conn:
             rows = order_flow.list_restaurant_orders(conn, user['id'])
         offset = timedelta(minutes=web_cfg.utc_offset_minutes)
         for row in rows:
-            row['count'] = sum(i['quantity'] for i in row['items'])
-            row['short'] = row['id'][:8]
+            order_row_fields(row, offset)
             row['when'] = (row['created_at'] + offset).strftime('%H:%M')
         columns = {name: [r for r in rows if r['status'] in states] for name, states in BOARD.items()}
         done = sorted((r for r in rows if r['status'] == 'delivered'), key=lambda r: (r['created_at'], r['id']),
                       reverse=True)[:BOARD_DONE]
-        return page(request, 'restaurant_orders.html', status, columns=columns, any_orders=any(columns.values()),
+        return page(request, 'restaurant_orders.html', status, columns=columns,
+                    any_orders=any(columns.values()) or bool(done),
                     done=done, rtab='orders', refresh=True, error=error, **shop(request, user=user))
 
     @router.get('/restaurant/orders')
@@ -1053,7 +1069,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         return page(request, 'restaurant_courier.html', order=order, short=order_id[:8], rtab='orders',
                     **shop(request, user=user))
 
-    def menu_page_response(request, user, status=200, error=None):
+    def menu_page_response(request, user, status=200, error=None, adding=None, add_error=None):
         with db() as conn:
             dishes = menu.list_owner_menu(conn, user['id'])
         groups = {}
@@ -1065,12 +1081,30 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         photos = {d['id']: dish_photo(d['name'], d['id'])[0] for d in dishes}
         return page(request, 'restaurant_menu.html', status, groups=groups, rules=menu_cfg, error=error, written=written, prep=prep,
                     photos=photos, counts={'all': len(dishes), 'available': sum(1 for d in dishes if d['available'])},
-                    categories=categories,
+                    categories=categories, adding=adding or {}, add_error=add_error,
                     rtab='menu', **shop(request, user=user))
 
     @router.get('/restaurant/menu')
     def restaurant_menu_page(request: Request, user: dict = Depends(restaurant)):
         return menu_page_response(request, user)
+
+    @router.post('/restaurant/menu/new', dependencies=[Depends(same_origin)])
+    def add_dish(request: Request, restaurant_id: str = Form(''), name: str = Form(''), price: str = Form(''),
+                 category: str = Form(''), description: str = Form(''), ingredients: str = Form(''),
+                 user: dict = Depends(restaurant)):
+        typed = {'restaurant_id': restaurant_id, 'name': name, 'price': price, 'category': category,
+                 'description': description, 'ingredients': ingredients}
+        try:
+            if not (price.isascii() and price.isdigit()) or len(price) > 12:
+                raise ValueError('Enter the price as a whole number of RWF, for example 4500.')
+            with db() as conn:
+                menu.add_item(conn, user['id'], restaurant_id, menu_cfg, name, int(price), category, description,
+                              ingredients)
+        except restaurants.RestaurantNotYours:
+            raise WebError(404, 'We could not find that restaurant.')
+        except ValueError as exc:
+            return menu_page_response(request, user, 400, adding=typed, add_error=str(exc))
+        return go(f'/app/restaurant/menu#menu-{restaurant_id}')
 
     @router.post('/restaurant/menu/{item_id}', dependencies=[Depends(same_origin)])
     def edit_dish(request: Request, item_id: str, price: str | None = Form(None), available: str | None = Form(None),

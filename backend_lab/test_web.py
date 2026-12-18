@@ -63,6 +63,7 @@ if READY:
     import sqlalchemy as sa
     from app import discovery, earnings, kyc, menu as menu_service, order_flow, quoting, restaurants as restaurant_service
     from app.api import create_app
+    from app.web import routes as web_routes
     from app.auth import AuthConfig, AuthService
     from app.delivery import DeliveryConfig
     from app.payments.provider import SimulatedProvider
@@ -1090,12 +1091,12 @@ class PageTests(PageHarness, unittest.TestCase):
         t = self.browser().get(self.DISH).text
         self.assertRegex(t, r'(?s)<section class="food">.*<a class="food-back" href="/app/restaurants/r1" aria-label="Back to Imizi Kitchen">')
         self.assertIn('<h1 class="food-name">Isombe</h1>', t)
-        self.assertIn('<p class="food-cat">Imizi Kitchen</p>', t)
+        self.assertIn('<p class="food-cat"><a href="/app/restaurants/r1">Imizi Kitchen</a></p>', t)
         self.assertIn(f'<p class="food-price">{fmt.rwf(4500)}</p>', t)
         self.assertIn('Cassava leaves cooked slowly.', t)
         self.assertRegex(t, r'<span class="food-pill"><svg[^>]*>.*?</svg>35 min</span>')
         self.assertRegex(t, r'<h2 class="food-h">Ingredients</h2>')
-        chips = re.findall(r'<li class="ing"><span class="ing-art"[^>]*>(?:<img[^>]*>|[^<]*)</span><span class="visually-hidden">([^<]+)</span></li>', t)
+        chips = re.findall(r'<li class="ing"><span class="ing-art"[^>]*>(?:<img[^>]*>|[^<]*)</span><span class="ing-name">([^<]+)</span></li>', t)
         self.assertEqual(chips, ['Cassava leaves', 'Onion', 'Tomato', 'Salt'])
         self.assertIn('/app/static/food/ing-onion.jpg', t)   # a known ingredient gets its photo
         self.assertIn('/app/static/food/ing-tomato.jpg', t)
@@ -1196,7 +1197,8 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertRegex(body, r'background:\s*rgba\(255, 255, 255, \.1\d?\)')  # frosted light glass, as in the kit, not a dark sheet
         self.assertRegex(body, r'border:\s*1px solid rgba\(255, 255, 255')
         self.assertRegex(body, r'border-radius:\s*28px;')  # rounded on all four corners, floating above the photo's edge
-        self.assertRegex(d.rule('.food-body::before'), r'width:\s*36px')  # the drag handle at the top of the panel
+        self.assertNotIn('.food-body::before', d.css)  # no drag handle: the panel cannot be dragged, so none is drawn
+        self.assertRegex(d.rule('.food-buy'), r'position:\s*sticky')  # Add to cart stays in reach
         self.assertRegex(d.rule('.food-back'), r'backdrop-filter:\s*blur')  # a small frosted disc, so the arrow reads on any photo
         self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', d.rule('.food-back')).group(1)), 44)
         self.assertRegex(d.rule('.food-pill'), r'border:\s*1px solid rgba\(255, 255, 255')
@@ -1363,7 +1365,7 @@ class PageTests(PageHarness, unittest.TestCase):
         t = self.browser().get(self.DISH).text
         self.assertIn('Slow cooked.', t)
         self.assertIn('45 min', t)
-        self.assertRegex(t, r'<span class="visually-hidden">Onion</span>')
+        self.assertRegex(t, r'<span class="ing-name">Onion</span>')  # the name shows under the tile
 
     def test_bad_owner_details_are_refused_with_a_message_and_change_nothing(self):
         o = self.owner_browser()
@@ -2206,6 +2208,35 @@ class PageTests(PageHarness, unittest.TestCase):
         self.api(courier, 'POST', f'/courier/orders/{oid}/delivered', json={})
         self.assertEqual(where(), [])  # delivered orders leave the board
 
+    def test_order_rows_name_the_dishes_and_match_on_the_dashboard_and_the_board(self):
+        oid = self.paid_order(('m1', 'm3'))  # 11,000 food, 1,650 commission, 9,350 to the restaurant
+        owner, courier = self.owner_browser(), self.courier_token()
+        for action in ('accept', 'preparing', 'ready'):
+            owner.post(f'/app/restaurant/orders/{oid}/{action}')
+        for step in ('offers/{}/accept', 'orders/{}/picked-up', 'orders/{}/delivered'):
+            self.api(courier, 'POST', '/courier/' + step.format(oid), json={})
+        board = owner.get('/app/restaurant/orders').text
+        self.assertNotIn('No orders yet', board)  # completed orders count as orders
+        for page in (owner.get('/app/restaurant/dashboard').text, board.split('id="col-completed"')[1]):
+            row = re.search(rf'(?s)<li class="list-row order-row">(?:(?!</li>).)*#{oid[:8]}.*?</li>', page).group(0)
+            self.assertRegex(row, r'<span class="row-title">Isombe, Brochettes</span>')
+            self.assertRegex(row, rf'#{oid[:8]} · \d\d [A-Z][a-z]{{2}}, \d\d:\d\d · 2 items')
+            self.assertIn(fmt.rwf(9_350), row)
+            self.assertIn('You receive', row)
+            self.assertNotIn('Order #', row)
+
+    def test_order_titles_shorten_long_orders(self):
+        self.assertEqual(web_routes.order_title([{'name': 'Isombe'}]), 'Isombe')
+        self.assertEqual(web_routes.order_title([{'name': 'A'}, {'name': 'B'}]), 'A, B')
+        self.assertEqual(web_routes.order_title([{'name': n} for n in 'ABCD']), 'A, B + 2 more')
+        self.assertEqual(web_routes.order_title([]), 'Order')
+
+    def test_the_location_card_labels_the_area_picker(self):
+        page = self.owner_browser().get('/app/restaurant/location').text
+        self.assertRegex(page, r'<label for="area-r1">Or choose your area</label>')
+        self.assertRegex(page, r'<select id="area-r1" name="area">')
+        self.assertNotIn('style="width:auto"', page)
+
     def test_buttons_follow_the_state_machine(self):
         oid = self.paid_order()
         owner = self.owner_browser()
@@ -2315,6 +2346,100 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertEqual(other.post('/app/restaurant/menu/m1', data={'price': '9000'}).status_code, 404)
         self.assertEqual(other.post('/app/restaurant/menu/nope', data={'price': '9000'}).status_code, 404)
         self.assertEqual(self.one("SELECT price_rwf FROM menu_items WHERE id='m1'")[0], 4500)
+
+    # --- adding a dish ---------------------------------------------------------------------------------
+    def new_dish_form(self, **change):
+        type(self).n += 1
+        form = {'restaurant_id': 'r2', 'name': f'Goat brochette {self.n}', 'price': '3500', 'category': 'Grill',
+                'description': 'Charcoal grilled goat on a skewer.', 'ingredients': 'Goat, Onion, Pili pili'}
+        form.update(change)
+        return form
+
+    def test_the_menu_page_has_an_add_dish_form_with_labels_and_price_rules(self):
+        cfg = menu_service.load_menu_config()
+        page = self.owner_browser().get('/app/restaurant/menu').text
+        form = re.search(r'(?s)<form[^>]*action="/app/restaurant/menu/new".*?</form>', page).group(0)
+        for field in ('name', 'price', 'category', 'description', 'ingredients'):
+            self.assertRegex(form, rf'<label for="new-{field}"')
+        self.assertRegex(form, r'<select[^>]*name="restaurant_id"')  # owner-1 has two restaurants to choose from
+        self.assertRegex(form, rf'<input[^>]*name="price"[^>]*min="{cfg.min_price_rwf}"[^>]*max="{cfg.max_price_rwf}"'
+                               rf'[^>]*step="{cfg.price_step_rwf}"')
+        for required in ('name', 'price', 'category'):
+            self.assertRegex(form, rf'<input[^>]*name="{required}"[^>]*required')
+        self.assertIn('href="#add-dish"', page)  # the header button jumps to the form
+
+    def test_one_restaurant_needs_no_restaurant_picker(self):
+        page = self.owner_browser('+250788300003').get('/app/restaurant/menu').text
+        form = re.search(r'(?s)<form[^>]*action="/app/restaurant/menu/new".*?</form>', page).group(0)
+        self.assertNotIn('<select', form)
+        self.assertRegex(form, r'<input type="hidden" name="restaurant_id" value="r9">')
+
+    def test_the_owner_adds_a_dish_and_customers_can_order_it(self):
+        owner, form = self.owner_browser(), self.new_dish_form()
+        r = owner.post('/app/restaurant/menu/new', data=form)
+        self.assertEqual((r.status_code, r.headers['location']), (303, '/app/restaurant/menu#menu-r2'))
+        row = self.one('SELECT id, price_rwf, available, category, description, ingredients FROM menu_items '
+                       'WHERE restaurant_id = :r AND name = :n', r='r2', n=form['name'])
+        self.assertEqual(tuple(row[1:]), (3500, True, 'Grill', 'Charcoal grilled goat on a skewer.', 'Goat, Onion, Pili pili'))
+        with self.engine.begin() as c:
+            self.assertIn(row[0], {m['id'] for m in quoting.menu(c, 'r2')})
+        self.assertIn(form['name'], owner.get('/app/restaurant/menu').text)
+        event = self.one("SELECT actor_id, event, new_value FROM catalog_events WHERE subject_type = 'menu_item' "
+                         "AND subject_id = :i", i=row[0])
+        self.assertEqual(tuple(event), ('owner-1', 'item_added', f'{form["name"]} · 3500'))
+
+    def test_a_bad_new_dish_shows_the_error_keeps_what_was_typed_and_adds_nothing(self):
+        owner = self.owner_browser()
+        bad = {'no name': {'name': '  '}, 'one letter': {'name': 'x'}, 'long name': {'name': 'x' * 61},
+               'control': {'name': 'Bad\x07name'}, 'no price': {'price': ''}, 'below floor': {'price': '400'},
+               'off step': {'price': '1250'}, 'over ceiling': {'price': '2000000'}, 'text price': {'price': 'abc'},
+               'huge price': {'price': '9' * 30}, 'no category': {'category': ''},
+               'long description': {'description': 'x' * 401}, 'too many ingredients': {'ingredients': ','.join('abcdefghijklm')},
+               'duplicate': {'name': 'burger'}}  # r2 already has "Burger", in any case
+        for label, change in bad.items():
+            with self.subTest(label):
+                form = self.new_dish_form(**change)
+                r = owner.post('/app/restaurant/menu/new', data=form)
+                self.assertEqual(r.status_code, 400, label)
+                self.assertIn('class="error"', r.text)
+                self.assertIn('<details class="add-dish" id="add-dish" open>', r.text)  # the form stays open
+                kept = 'Charcoal grilled goat on a skewer.' if label != 'long description' else 'value="Grill"'
+                self.assertIn(kept, r.text)  # what was typed is kept
+                self.assertEqual(self.one("SELECT count(*) FROM menu_items WHERE restaurant_id = 'r2' "
+                                          "AND lower(name) = lower(:n)", n=form['name'])[0], 1 if label == 'duplicate' else 0)
+
+    def test_nobody_adds_a_dish_to_someone_elses_restaurant(self):
+        other, cust = self.owner_browser('+250788300003'), self.browser()
+        form = self.new_dish_form()
+        self.assertEqual(other.post('/app/restaurant/menu/new', data=form).status_code, 404)
+        self.assertEqual(other.post('/app/restaurant/menu/new', data=self.new_dish_form(restaurant_id='nope')).status_code, 404)
+        self.assertEqual(cust.post('/app/restaurant/menu/new', data=form).status_code, 403)
+        self.assertEqual(self.one("SELECT count(*) FROM menu_items WHERE name = :n", n=form['name'])[0], 0)
+
+    def test_the_api_adds_a_dish_with_the_same_rules(self):
+        token = self.known_token('+250788300002')
+        type(self).n += 1
+        name = f'Api dish {self.n}'
+        body = {'restaurant_id': 'r2', 'name': name, 'price_rwf': 4000, 'category': 'Grill',
+                'description': '', 'ingredients': ['Beef', 'Salt']}
+        r = self.api(token, 'POST', '/restaurant/menu', json=body)
+        self.assertEqual(r.status_code, 201, r.text)
+        self.assertEqual({k: r.json()[k] for k in ('name', 'price_rwf', 'available', 'category')},
+                         {'name': name, 'price_rwf': 4000, 'available': True, 'category': 'Grill'})
+        self.assertEqual(self.api(token, 'POST', '/restaurant/menu', json={**body, 'price_rwf': 4000.5}).status_code, 422)
+        self.assertEqual(self.api(token, 'POST', '/restaurant/menu', json={**body, 'name': f'{name} 2', 'price_rwf': 3}).status_code, 400)
+        self.assertEqual(self.api(token, 'POST', '/restaurant/menu', json={**body, 'restaurant_id': 'r9'}).status_code, 404)
+        cust = self.api_token('+250788300099')
+        self.assertEqual(self.api(cust, 'POST', '/restaurant/menu', json={**body, 'name': f'{name} 3'}).status_code, 403)
+
+    def test_the_menu_explains_availability_once_and_uses_a_real_switch(self):
+        page = self.owner_browser().get('/app/restaurant/menu').text
+        self.assertEqual(page.count('Turning off availability hides the dish from customers at once.'), 1)
+        self.assertRegex(page, r'<button class="toggle is-on" type="submit" role="switch" aria-checked="true" '
+                               r'aria-label="Isombe available to order">Available to order')
+        self.assertRegex(page, r'<button class="toggle" type="submit" role="switch" aria-checked="false" '
+                               r'aria-label="Fish available to order">Available to order')
+        self.assertNotIn('Mark sold out', page)
 
     # --- R03 payouts --------------------------------------------------------------------------------------
     def test_payouts_totals_match_delivered_orders_only(self):

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_ui.html" import status_pill %}
+{% from "_ui.html" import status_pill, order_row %}
 {% block title %}Orders{% endblock %}
 {% block refresh %}<meta http-equiv="refresh" content="15">{% endblock %}
 {% macro order_card(o) %}
@@ -64,7 +64,7 @@
     {% if done %}
     <ul class="list-rows">
       {% for o in done %}
-      <li class="list-row"><span class="grow"><span class="strong" style="display:block">Order #{{ o.short }}</span><span class="caption">{{ o.count }} item{{ '' if o.count == 1 else 's' }} · {{ o.when }}</span></span>{{ status_pill('delivered', 'Delivered') }}<span class="strong num">{{ o.restaurant_receives_rwf|rwf }}</span></li>
+      {{ order_row(o, 'Delivered') }}
       {% endfor %}
     </ul>
     {% else %}
