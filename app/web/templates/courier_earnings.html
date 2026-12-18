@@ -14,6 +14,17 @@
     <div class="card" data-week="{{ report.week_rwf }}"><p class="caption">Last 7 days</p><p class="stat">{{ report.week_rwf|rwf }}</p></div>
     <div class="card" data-total="{{ report.total_rwf }}"><p class="caption">All time</p><p class="stat">{{ report.total_rwf|rwf }}</p></div>
   </div>
+  <section class="card payout-card" style="margin-top:12px" aria-labelledby="payout-title">
+    <div class="panel-head"><h3 id="payout-title">Owed to you</h3><span class="stat">{{ statement.owed_rwf|rwf }}</span></div>
+    <p class="caption">Paid out so far {{ statement.paid_rwf|rwf }}{% if statement.pending_rwf %} · {{ statement.pending_rwf|rwf }} on its way{% endif %}.{% if statement.phone %} Sent to {{ statement.phone|phone }} by mobile money.{% endif %}</p>
+    {% if statement.payouts %}
+    <ul class="payout-list">
+      {% for p in statement.payouts %}
+      <li><span>{{ p.when }}</span><span class="strong nowrap">{{ p.amount_rwf|rwf }}</span><span class="pill {{ 'pill-delivered' if p.status == 'paid' else 'pill-placed' if p.status == 'pending' else 'pill-cancelled' }}">{{ labels[p.status] }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
   <section class="card" style="margin-top:12px" aria-labelledby="week-title">
     <div class="panel-head"><h3 id="week-title">This week</h3><span class="caption">RWF a day</span></div>
     {{ bar_chart(week, 'Earnings each day this week', ' RWF', lime=True) }}
@@ -37,6 +48,6 @@
   {% else %}
   <div class="empty" style="margin-top:12px"><p class="muted">No deliveries yet. What you earn shows here.</p></div>
   {% endif %}
-  <p class="caption" style="margin-top:16px">Pay plus tip for each delivered order. Tips are all yours. Paying money out to couriers is not set up yet.</p>
+  <p class="caption" style="margin-top:16px">Pay plus tip for each delivered, paid order. Tips are all yours. A failed payout stays owed and is sent again.</p>
 </div>
 {% endblock %}

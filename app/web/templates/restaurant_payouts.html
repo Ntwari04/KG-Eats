@@ -5,13 +5,13 @@
 {% block body %}
 <div class="pad">
   <div class="page-title">
-    <div><h2>Sales, commission and earnings</h2><p>Only delivered orders count.</p></div>
+    <div><h2>Sales, commission and payouts</h2><p>Only delivered, paid orders count.</p></div>
   </div>
   <div class="panels even" style="margin-top:0">
-    <section class="balance-card on-dark" aria-label="Earned so far">
-      <p class="balance-label">Earned so far</p>
-      <p class="balance-amount">{{ report.receives_rwf|rwf }}</p>
-      <p class="caption" style="color:inherit;opacity:.86;margin-top:6px">Payout status: not set up yet. Money is held until paying out to restaurants starts.</p>
+    <section class="balance-card on-dark" aria-label="Owed to you">
+      <p class="balance-label">Owed to you</p>
+      <p class="balance-amount">{{ statement.totals.owed_rwf|rwf }}</p>
+      <p class="caption" style="color:inherit;opacity:.86;margin-top:6px">Paid out so far {{ statement.totals.paid_rwf|rwf }}{% if statement.totals.pending_rwf %} · {{ statement.totals.pending_rwf|rwf }} on its way{% endif %}. Kigali Eats sends what is owed to {% for r in statement.restaurants %}{{ r.phone|phone }}{% if not loop.last %}, {% endif %}{% endfor %} by mobile money.</p>
     </section>
     <div class="stats" style="grid-template-columns:1fr">
       <div class="kpi"><span class="kpi-icon">{{ icon('cart', '') }}</span><span><span class="caption">Food sales</span><span class="stat">{{ report.food_rwf|rwf }}</span></span></div>
@@ -19,11 +19,31 @@
       <div class="kpi"><span class="kpi-icon lime">{{ icon('cash', '') }}</span><span><span class="caption">You receive</span><span class="stat">{{ report.receives_rwf|rwf }}</span></span></div>
     </div>
   </div>
+  <div class="section-head"><h3>Payouts</h3>{% if statement.payouts %}<span class="badge">{{ statement.payouts|length }}</span>{% endif %}</div>
+  {% if statement.payouts %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>Date</th><th>Amount</th><th>Sent to</th><th>Status</th></tr></thead>
+    <tbody>
+      {% for p in statement.payouts %}
+      <tr>
+        <td>{{ p.when }}</td>
+        <td class="strong nowrap">{{ p.amount_rwf|rwf }}</td>
+        <td>{{ p.payee_phone|phone }}</td>
+        <td><span class="pill {{ 'pill-delivered' if p.status == 'paid' else 'pill-placed' if p.status == 'pending' else 'pill-cancelled' }}">{{ labels[p.status] }}</span>{% if p.status == 'failed' %}<span class="caption" style="display:block">Still owed; we will send it again.</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty" style="margin-top:12px"><p class="muted">No payouts yet. Each payout appears here with its status.</p></div>
+  {% endif %}
   <div class="section-head"><h3>Delivered orders</h3></div>
   {% if report.orders %}
   <div class="table-scroll">
   <table class="table">
-    <thead><tr><th>Order</th><th>Date</th><th>Food</th><th>Commission</th><th>You receive</th><th>Status</th></tr></thead>
+    <thead><tr><th>Order</th><th>Date</th><th>Food</th><th>Commission</th><th>You receive</th></tr></thead>
     <tbody>
       {% for o in report.orders %}
       <tr>
@@ -32,7 +52,6 @@
         <td>{{ o.food_rwf|rwf }}</td>
         <td>{{ o.commission_rwf|rwf }}</td>
         <td class="strong">{{ o.receives_rwf|rwf }}</td>
-        <td>{{ status_pill('placed', 'Earned, not paid out') }}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -41,6 +60,6 @@
   {% else %}
   <div class="empty" style="margin-top:12px"><p class="muted">No delivered orders yet. Figures fill in from real orders.</p></div>
   {% endif %}
-  <p class="caption" style="margin-top:16px">Only delivered orders count. Paying money out to restaurants is not set up yet.</p>
+  <p class="caption" style="margin-top:16px">Only delivered, paid orders count. A failed payout stays owed and is sent again.</p>
 </div>
 {% endblock %}

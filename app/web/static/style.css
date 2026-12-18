@@ -144,6 +144,7 @@ a.btn { text-decoration: none; }
 .empty h2, .empty h3 { font-size: 17px; }
 .empty p { max-width: 32ch; }
 .empty .btn { margin-top: 8px; width: auto; min-width: 200px; }
+.panel .empty { padding: 16px; border: 0; background: none; box-shadow: none; }  /* already inside a surface */
 
 /* Skeletons: a still grey block, which shimmers only for people who welcome motion. */
 .skeleton { border-radius: var(--r-sm); background: var(--border); }
@@ -696,10 +697,16 @@ p.hint { margin: 0; }
 .detail-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px 16px; margin: 0; }
 .detail-list dt { font-size: 12px; font-weight: 500; color: var(--muted-ink); }
 .detail-list dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 /* the browser's own "Choose file" button, in the design's soft indigo (courier photos and dish photos) */
 input[type="file"] { font-size: 13px; color: var(--muted-ink); }
 input[type="file"]::file-selector-button { margin-right: 10px; padding: 0 14px; min-height: 44px; border: 0; border-radius: var(--r-sm);
   background: var(--indigo-soft); color: var(--indigo-strong); font: 600 13px var(--font); cursor: pointer; }
+.payout-card .panel-head { margin-bottom: 2px; }
+.payout-list { display: grid; gap: 0; margin: 10px 0 0; padding: 0; list-style: none; }
+.payout-list li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; min-height: 40px; font-size: 13px; border-top: 1px solid var(--border); }
+.nowrap { white-space: nowrap; }
+.pad > .panel + .panel { margin-top: 16px; }
 
 /* Maps */
 .map-wrap { position: relative; }

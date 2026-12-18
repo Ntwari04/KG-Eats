@@ -32,7 +32,7 @@ from pathlib import Path
 from app import scanner as scanning
 from app import surfaces
 from app import tracking as courier_tracking
-from app import dish_photos, onboarding
+from app import dish_photos, onboarding, payouts
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -76,6 +76,7 @@ STATUS_LABEL = {'placed': 'Order placed', 'accepted': 'Restaurant accepted', 'pr
 FINISHED = ('delivered', 'cancelled')
 KYC_TABS = {'pending': 'Pending', 'approved': 'Approved', 'suspended': 'Suspended', 'rejected': 'Rejected'}
 RESTAURANT_TABS = {'pending': 'Pending', 'approved': 'Approved', 'rejected': 'Rejected'}
+PAYOUT_LABEL = {'pending': 'On its way', 'paid': 'Paid', 'failed': 'Failed'}
 DOCUMENT_LABEL = {'id': 'National ID photo', 'selfie': 'Selfie', 'licence': 'Driving licence'}
 PHOTO_NAME = {'id': 'national ID', 'selfie': 'face (a selfie)', 'licence': 'driving licence'}
 VEHICLE_LABEL = {'motorbike': 'Motorbike', 'bicycle': 'Bicycle', 'on_foot': 'On foot'}
@@ -1233,7 +1234,15 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     def payouts_page(request: Request, user: dict = Depends(restaurant)):
         with db() as conn:
             report = earnings.restaurant_earnings(conn, user['id'])
-        return page(request, 'restaurant_payouts.html', report=report, rtab='payouts', **shop(request, user=user))
+            statement = payouts.restaurant_statement(conn, user['id'])
+        stamp_payouts(statement['payouts'])
+        return page(request, 'restaurant_payouts.html', report=report, statement=statement, labels=PAYOUT_LABEL,
+                    rtab='payouts', **shop(request, user=user))
+
+    def stamp_payouts(rows):
+        offset = timedelta(minutes=web_cfg.utc_offset_minutes)
+        for row in rows:
+            row['when'] = (row['created_at'] + offset).strftime('%d %b %Y')
 
     def location_response(request, user, status=200, error=None):
         return page(request, 'restaurant_location.html', status, areas=web_cfg.areas, error=error, rtab='location',
@@ -1462,10 +1471,13 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         offset = web_cfg.utc_offset_minutes
         with db() as conn:
             report = earnings.courier_earnings(conn, user['id'], now(), offset)
+            statement = payouts.courier_statement(conn, user['id'], limit=10)
+        stamp_payouts(statement['payouts'])
         for row in report['deliveries']:
             row['short'] = row['id'][:8]
             row['when'] = (row['delivered_at'] + timedelta(minutes=offset)).strftime('%d %b, %H:%M')
-        return page(request, 'courier_earnings.html', report=report, ctab='earnings', online=courier_online_now(user),
+        return page(request, 'courier_earnings.html', report=report, statement=statement, labels=PAYOUT_LABEL,
+                    ctab='earnings', online=courier_online_now(user),
                     week=charts.bars(charts.days(charts.by_local_day(
                         [(d['delivered_at'], d['earned_rwf']) for d in report['deliveries']], offset), local_now().date())))
 
@@ -1598,6 +1610,54 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         except ValueError as exc:
             return render_restaurant_queue(request, user, 'pending', 400, str(exc))
         return go('/app/admin/restaurants')
+
+    # --- admin: paying restaurants and couriers ---------------------------------------------------------------
+    def render_payouts(request, user, code=200, error=None):
+        with db() as conn:
+            owed = payouts.balances(conn, user['id'])
+            latest = payouts.recent(conn, user['id'])
+        offset = timedelta(minutes=web_cfg.utc_offset_minutes)
+        for row in latest:
+            row['when'] = (row['created_at'] + offset).strftime('%d %b, %H:%M')
+        return page(request, 'admin_payouts.html', code, owed=owed, latest=latest, error=error,
+                    labels=PAYOUT_LABEL, demo=simulated_payments, atab='payouts')
+
+    @router.get('/admin/payouts')
+    def admin_payouts(request: Request, user: dict = Depends(admin)):
+        return render_payouts(request, user)
+
+    if simulated_payments:  # stands in for the provider's answer, which a real provider sends by itself
+        def demo_settle(outcome):
+            @router.post(f'/admin/payouts/{{payout_id}}/demo-{outcome}', dependencies=[Depends(same_origin)])
+            def settle(payout_id: str, user: dict = Depends(admin)):
+                try:
+                    with db() as conn:
+                        payouts.apply_outcome(conn, payout_id, outcome, now(),
+                                              'Marked failed in the demo' if outcome == 'failed' else None)
+                except payouts.PayeeNotFound:
+                    raise WebError(404, 'We could not find that payout.')
+                except payouts.PayoutStateError as exc:
+                    raise WebError(409, str(exc))
+                return go('/app/admin/payouts')
+
+        demo_settle('paid')
+        demo_settle('failed')
+
+    @router.post('/admin/payouts/{kind}/{payee_id}', dependencies=[Depends(same_origin)])
+    def admin_pay(request: Request, kind: str, payee_id: str, user: dict = Depends(admin)):
+        if kind not in payouts.KINDS:
+            raise WebError(404, 'We could not find that page.')
+        try:
+            with db() as conn:
+                sent = payouts.pay(conn, provider, user['id'], kind, payee_id, now())
+        except payouts.PayeeNotFound:
+            raise WebError(404, f'We could not find that {kind}.')
+        except payouts.PayoutStateError as exc:
+            return render_payouts(request, user, 409, str(exc))
+        if sent['status'] == 'failed':
+            return render_payouts(request, user, 502, f'The payout failed: {sent["failure_reason"]}. '
+                                                      'The money is still owed; try again later.')
+        return go('/app/admin/payouts')
 
     def render_queue(request, user, status, code=200, error=None):
         return page(request, 'admin_couriers.html', code, rows=applications(user, status), current=status,

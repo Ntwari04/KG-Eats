@@ -35,7 +35,7 @@ from app.placement import BelowMinimumOrder, ItemUnavailable
 from app.payments import service as payments
 from app.payments.provider import ProviderError, SimulatedProvider
 from app.pricing import load_pricing_config
-from app import auth_trail, availability, dish_photos, onboarding, retention, stats
+from app import auth_trail, availability, dish_photos, onboarding, payouts, retention, stats
 from app.reconciliation import reconciliation_report
 from app.web import config as web_config
 from app.web import routes as web_routes
@@ -611,6 +611,29 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         report['scanner'] = {'state': scanning.status(app.state.scanner)}  # after the connection is released
         return report
 
+    # --- payouts ---------------------------------------------------------------
+    @app.get('/admin/payouts')
+    def payout_balances(user: dict = Depends(roles('admin'))):
+        with db() as conn:
+            return payouts.balances(conn, user['id'])
+
+    @app.post('/admin/payouts/{kind}/{payee_id}', status_code=201)
+    def send_payout(kind: str, payee_id: str, user: dict = Depends(roles('admin'))):
+        if kind not in payouts.KINDS:
+            raise HTTPException(404, 'Not found')
+        with db() as conn:
+            return payouts.pay(conn, provider, user['id'], kind, payee_id, now())
+
+    @app.get('/restaurant/payouts')
+    def restaurant_payouts(user: dict = Depends(roles('restaurant'))):
+        with db() as conn:
+            return payouts.restaurant_statement(conn, user['id'])
+
+    @app.get('/courier/payouts')
+    def courier_payouts(user: dict = Depends(roles('courier'))):
+        with db() as conn:
+            return payouts.courier_statement(conn, user['id'])
+
     # --- test-only ---------------------------------------------------------------------
     if simulated_payments:
         @app.post('/payments/simulated/{payment_id}/outcome')
@@ -631,6 +654,8 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         return handler
 
     app.add_exception_handler(ValueError, problem(400))
+    app.add_exception_handler(payouts.PayoutStateError, problem(409))
+    app.add_exception_handler(payouts.PayeeNotFound, problem(404))
     app.add_exception_handler(onboarding.ApplicationStateError, problem(409))
     app.add_exception_handler(onboarding.ApplicationNotFound, problem(404))
     app.add_exception_handler(documents.UploadTooLarge, problem(413))

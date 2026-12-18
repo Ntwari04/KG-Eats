@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Payouts{% endblock %}
+{% macro owed_table(rows, kind, title) %}
+<section class="panel" aria-labelledby="owed-{{ kind }}">
+  <div class="panel-head"><h3 id="owed-{{ kind }}">{{ title }}</h3></div>
+  {% if rows %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>Name</th><th>Payout number</th><th>Earned</th><th>Paid out</th><th>Owed</th><th></th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td class="strong">{{ r.name or 'Unnamed' }}</td>
+        <td>{{ r.phone|phone if r.phone else 'None on file' }}</td>
+        <td>{{ r.earned_rwf|rwf }}</td>
+        <td>{{ r.paid_rwf|rwf }}</td>
+        <td class="strong nowrap">{{ r.owed_rwf|rwf }}</td>
+        <td>
+          {% if r.pending_rwf %}<span class="pill pill-placed">{{ r.pending_rwf|rwf }} on its way</span>
+          {% elif r.owed_rwf > 0 and r.phone %}
+          <form method="post" action="/app/admin/payouts/{{ kind }}/{{ r.id }}"><button class="btn btn-small" type="submit" aria-label="Pay {{ r.owed_rwf|rwf }} to {{ r.name }}">Pay {{ r.owed_rwf|rwf }}</button></form>
+          {% elif r.owed_rwf > 0 %}<span class="caption">No number to pay</span>
+          {% else %}<span class="caption">Settled</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty"><p class="muted">Nobody has earned anything yet.</p></div>
+  {% endif %}
+</section>
+{% endmacro %}
+{% block body %}
+<div class="pad">
+  <div class="page-title"><div><h2>Payouts</h2><p>What each restaurant and courier earned from delivered, paid orders, and what is still owed. Pay sends the whole amount owed to their mobile-money number.</p></div></div>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if demo %}<p class="caption" style="margin-bottom:12px">Payments are simulated: no money moves, and you confirm each payout yourself below.</p>{% endif %}
+  {{ owed_table(owed.restaurant, 'restaurant', 'Restaurants') }}
+  {{ owed_table(owed.courier, 'courier', 'Couriers') }}
+  <section class="panel" aria-labelledby="latest-payouts">
+    <div class="panel-head"><h3 id="latest-payouts">Latest payouts</h3></div>
+    {% if latest %}
+    <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>When</th><th>To</th><th>Number</th><th>Amount</th><th>Status</th>{% if demo %}<th></th>{% endif %}</tr></thead>
+      <tbody>
+        {% for p in latest %}
+        <tr>
+          <td>{{ p.when }}</td>
+          <td>{{ p.payee_name or 'Unnamed' }} <span class="caption">{{ 'Restaurant' if p.payee_kind == 'restaurant' else 'Courier' }}</span></td>
+          <td>{{ p.payee_phone|phone }}</td>
+          <td class="strong nowrap">{{ p.amount_rwf|rwf }}</td>
+          <td><span class="pill {{ 'pill-delivered' if p.status == 'paid' else 'pill-placed' if p.status == 'pending' else 'pill-cancelled' }}">{{ labels[p.status] }}</span>{% if p.failure_reason %}<span class="caption" style="display:block">{{ p.failure_reason }}</span>{% endif %}</td>
+          {% if demo %}<td>{% if p.status == 'pending' %}<div class="row-actions">
+            <form method="post" action="/app/admin/payouts/{{ p.id }}/demo-paid"><button class="btn btn-secondary btn-small" type="submit">Demo: paid</button></form>
+            <form method="post" action="/app/admin/payouts/{{ p.id }}/demo-failed"><button class="btn btn-secondary btn-small" type="submit">Demo: failed</button></form>
+          </div>{% endif %}</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="empty"><p class="muted">No payouts yet.</p></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

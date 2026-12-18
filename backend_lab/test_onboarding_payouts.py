@@ -1,4 +1,5 @@
-"""Restaurants applying to join (app/onboarding.py, migration 0025). Pure checks always run; the rest need Postgres like the page tests.
+"""Restaurants applying to join (app/onboarding.py, migration 0025) and payouts to restaurants and couriers
+(app/payouts.py, migration 0026). Pure checks always run; the rest need Postgres like the page tests.
 """
 import re
 import sys
@@ -9,10 +10,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app import onboarding  # noqa: E402
+from app.payments.provider import ProviderError, SimulatedProvider  # noqa: E402
 from test_web import NOW, PageHarness, READY, SKIP, client  # noqa: E402
 
 try:
     import sqlalchemy as sa
+    from app import payouts
     from app.api import create_app
 except ImportError:
     sa = None
@@ -33,6 +36,22 @@ class PureTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 onboarding.parse_percent(bad, cfg)
         self.assertEqual(onboarding.percent_text(1250), '12.5%')
+
+    def test_the_simulated_provider_records_a_payout_and_refuses_nonsense(self):
+        p = SimulatedProvider()
+        ref = p.disburse('+250788123456', 5000, 'payout-1')
+        self.assertTrue(ref.startswith('SIMPAY-'))
+        self.assertEqual(p.disbursements, [('+250788123456', 5000, 'payout-1')])
+        for phone, amount, reference in (('12', 5000, 'x'), ('+250788123456', 0, 'x'), ('+250788123456', 1.5, 'x'),
+                                         ('+250788123456', 100, '')):
+            with self.assertRaises(ProviderError):
+                p.disburse(phone, amount, reference)
+
+
+class RefusingProvider(SimulatedProvider):
+    def disburse(self, payee_phone, amount_rwf, reference):
+        raise ProviderError('The payee number is not registered for mobile money')
+
 
 @unittest.skipUnless(READY, SKIP)
 class OnboardingTests(PageHarness, unittest.TestCase):
@@ -201,6 +220,145 @@ class OnboardingTests(PageHarness, unittest.TestCase):
         r = client(self.sites['admin']).post('/auth/request-code', json={'phone': phone})
         self.assertNotIn(phone, [p for p, _ in self.sender.sent])
         self.assertIsNone(self.known_token(phone), r.text)
+
+
+@unittest.skipUnless(READY, SKIP)
+class PayoutTests(PageHarness, unittest.TestCase):
+    def delivered_order(self, tip='0'):
+        b = self.browser()
+        oid = self.placed_order_id(b, tip=tip) if tip != '0' else self.placed_order_id(b)
+        self.pay(b, oid)
+        owner = self.known_token('+250788300002')
+        for step in ('accept', 'preparing', 'ready'):
+            self.assertEqual(self.api(owner, 'POST', f'/restaurant/orders/{oid}/{step}').status_code, 200)
+        courier = self.courier_token()
+        for path in (f'/courier/offers/{oid}/accept', f'/courier/orders/{oid}/picked-up',
+                     f'/courier/orders/{oid}/delivered'):
+            self.assertEqual(self.api(courier, 'POST', path).status_code, 200, path)
+        courier_id = self.api(courier, 'GET', '/me').json()['id']
+        return oid, courier_id, courier
+
+    def admin_browser(self):
+        b = client(self.app)
+        b.cookies.set('ke_session', self.known_token('+250788300001'))
+        return b
+
+    def owed(self, kind, payee):
+        with self.engine.connect() as c:
+            return payouts.balance(c, kind, payee)
+
+    def test_what_is_owed_is_the_share_of_delivered_paid_orders(self):
+        oid, courier_id, _ = self.delivered_order()
+        sub, commission, pay, tip = self.one('SELECT subtotal_rwf, commission_rwf, courier_pay_rwf, tip_rwf '
+                                             'FROM orders WHERE id = :i', i=oid)
+        before = self.owed('restaurant', 'r1')
+        self.assertGreaterEqual(before['owed_rwf'], sub - commission)
+        self.assertEqual(self.owed('courier', courier_id),
+                         {'earned_rwf': pay + tip, 'paid_rwf': 0, 'pending_rwf': 0, 'owed_rwf': pay + tip})
+
+    def test_paying_sends_everything_owed_once_and_settles_on_the_providers_answer(self):
+        _, courier_id, _ = self.delivered_order()
+        owed = self.owed('courier', courier_id)['owed_rwf']
+        with self.engine.begin() as c:
+            p = payouts.pay(c, self.provider, 'admin-1', 'courier', courier_id, NOW)
+        self.assertEqual((p['status'], p['amount_rwf'], p['payee_phone']), ('pending', owed, '+250788123456'))
+        self.assertIn(('+250788123456', owed, p['id']), self.provider.disbursements)
+        self.assertEqual(self.owed('courier', courier_id)['owed_rwf'], 0)
+        with self.engine.begin() as c, self.assertRaisesRegex(payouts.PayoutStateError, 'already on its way'):
+            payouts.pay(c, self.provider, 'admin-1', 'courier', courier_id, NOW)
+        with self.engine.begin() as c:
+            payouts.apply_outcome(c, p['id'], 'paid', NOW)
+            payouts.apply_outcome(c, p['id'], 'paid', NOW)  # the same answer twice changes nothing
+        self.assertEqual(self.owed('courier', courier_id)['paid_rwf'], owed)
+        with self.engine.begin() as c, self.assertRaises(payouts.PayoutStateError):
+            payouts.apply_outcome(c, p['id'], 'failed', NOW)
+        with self.engine.begin() as c, self.assertRaisesRegex(payouts.PayoutStateError, 'Nothing is owed'):
+            payouts.pay(c, self.provider, 'admin-1', 'courier', courier_id, NOW)
+
+    def test_a_failed_payout_is_owed_again(self):
+        _, courier_id, _ = self.delivered_order()
+        owed = self.owed('courier', courier_id)['owed_rwf']
+        with self.engine.begin() as c:
+            p = payouts.pay(c, self.provider, 'admin-1', 'courier', courier_id, NOW)
+            payouts.apply_outcome(c, p['id'], 'failed', NOW, 'Number not registered')
+        self.assertEqual(self.owed('courier', courier_id)['owed_rwf'], owed)
+        with self.engine.begin() as c:  # and it can be paid again
+            self.assertEqual(payouts.pay(c, self.provider, 'admin-1', 'courier', courier_id, NOW)['status'], 'pending')
+
+    def test_a_provider_refusal_is_recorded_as_failed_and_nothing_is_lost(self):
+        _, courier_id, _ = self.delivered_order()
+        owed = self.owed('courier', courier_id)['owed_rwf']
+        with self.engine.begin() as c:
+            p = payouts.pay(c, RefusingProvider(), 'admin-1', 'courier', courier_id, NOW)
+        self.assertEqual(p['status'], 'failed')
+        self.assertIn('not registered', p['failure_reason'])
+        self.assertEqual(self.owed('courier', courier_id)['owed_rwf'], owed)
+
+    def test_only_an_admin_pays(self):
+        _, courier_id, _ = self.delivered_order()
+        with self.engine.begin() as c, self.assertRaises(PermissionError):
+            payouts.pay(c, self.provider, 'owner-1', 'courier', courier_id, NOW)
+        owner = client(self.app)
+        owner.cookies.set('ke_session', self.known_token('+250788300002'))
+        self.assertEqual(owner.post('/app/admin/payouts/restaurant/r1').status_code, 403)
+        self.assertEqual(self.admin_browser().post('/app/admin/payouts/restaurant/nope').status_code, 404)
+        self.assertEqual(self.admin_browser().post('/app/admin/payouts/elephant/r1').status_code, 404)
+
+    def test_the_admin_payouts_page_pays_and_the_demo_confirms(self):
+        self.delivered_order()
+        admin = self.admin_browser()
+        html = admin.get('/app/admin/payouts').text
+        self.assertIn('Imizi Kitchen', html)
+        self.assertRegex(html, r'side-link" href="/app/admin/payouts"')
+        self.assertIn('action="/app/admin/payouts/restaurant/r1"', html)
+        owed = self.owed('restaurant', 'r1')['owed_rwf']
+        r = admin.post('/app/admin/payouts/restaurant/r1')
+        self.assertEqual(r.status_code, 303, r.text)
+        html = admin.get('/app/admin/payouts').text
+        self.assertIn('On its way', html)
+        pid = self.one("SELECT id FROM payouts WHERE restaurant_id = 'r1' AND status = 'pending'")[0]
+        self.assertEqual(admin.post(f'/app/admin/payouts/{pid}/demo-paid').status_code, 303)
+        self.assertEqual(self.owed('restaurant', 'r1')['owed_rwf'], 0)
+        self.assertEqual(self.owed('restaurant', 'r1')['paid_rwf'] >= owed, True)
+        self.assertEqual(admin.post('/app/admin/payouts/restaurant/r1').status_code, 409)  # nothing left to pay
+
+    def test_the_restaurant_sees_what_is_owed_and_what_was_paid(self):
+        self.delivered_order()
+        owner = client(self.app)
+        owner.cookies.set('ke_session', self.known_token('+250788300002'))
+        html = owner.get('/app/restaurant/payouts').text
+        self.assertNotIn('not set up yet', html)
+        self.assertIn('Owed to you', html)
+        with self.engine.begin() as c:
+            p = payouts.pay(c, self.provider, 'admin-1', 'restaurant', 'r1', NOW)
+            payouts.apply_outcome(c, p['id'], 'paid', NOW)
+        html = owner.get('/app/restaurant/payouts').text
+        self.assertIn('Paid out', html)
+        self.assertRegex(html, r'(?s)<h3>Payouts</h3>.*Paid')
+
+    def test_the_courier_sees_what_is_owed_and_what_was_paid(self):
+        _, courier_id, token = self.delivered_order()
+        b = client(self.app)
+        b.cookies.set('ke_session', token)
+        html = b.get('/app/courier/earnings').text
+        self.assertNotIn('not set up yet', html)
+        self.assertIn('Owed to you', html)
+        with self.engine.begin() as c:
+            payouts.pay(c, self.provider, 'admin-1', 'courier', courier_id, NOW)
+        self.assertIn('On its way', b.get('/app/courier/earnings').text)
+
+    def test_the_api_lists_balances_and_pays(self):
+        _, courier_id, token = self.delivered_order()
+        admin = self.api_token('+250788300001')
+        listed = self.api(admin, 'GET', '/admin/payouts').json()
+        self.assertIn(courier_id, [r['id'] for r in listed['courier']])
+        r = self.api(admin, 'POST', f'/admin/payouts/courier/{courier_id}')
+        self.assertEqual((r.status_code, r.json()['status']), (201, 'pending'))
+        self.assertEqual(self.api(admin, 'POST', f'/admin/payouts/courier/{courier_id}').status_code, 409)
+        mine = self.api(token, 'GET', '/courier/payouts').json()
+        self.assertEqual(mine['pending_rwf'], r.json()['amount_rwf'])
+        owner = self.known_token('+250788300002')
+        self.assertIn('restaurants', self.api(owner, 'GET', '/restaurant/payouts').json())
 
 
 if __name__ == '__main__':
