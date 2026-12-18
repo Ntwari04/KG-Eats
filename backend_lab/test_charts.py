@@ -58,6 +58,14 @@ class LineChartTests(unittest.TestCase):
         self.assertEqual(c['peak']['value'], 120000)
         self.assertTrue(c['has_data'])
 
+    def test_the_peak_label_stays_inside_the_drawing_on_the_last_day(self):
+        c = charts.line(self.days)  # the peak is today, the right-most point
+        tip = c['peak']['tip_x']
+        self.assertLessEqual(tip + 36, c['width'])
+        self.assertLessEqual(tip, c['peak']['x'])
+        first = charts.line(charts.days({date(2026, 12, 12): 5}, TODAY))['peak']
+        self.assertGreaterEqual(first['tip_x'] - 36, 0)
+
     def test_an_empty_week_says_so_instead_of_drawing_a_flat_line(self):
         self.assertFalse(charts.line(charts.days({}, TODAY))['has_data'])
 

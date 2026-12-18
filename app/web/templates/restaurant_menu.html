@@ -14,10 +14,9 @@
   <section class="panel" style="margin-top:16px" aria-labelledby="shop-{{ key[0] }}">
     <div class="panel-head" style="flex-wrap:wrap">
       <h3 id="shop-{{ key[0] }}">{{ key[1] }}</h3>
-      <form class="row" method="post" action="/app/restaurant/{{ key[0] }}/prep-time" style="align-items:flex-end">
-        <label class="grow">Prep time (minutes)
-          <input type="number" name="minutes" min="5" max="180" inputmode="numeric" value="{{ prep[key[0]] }}" required style="max-width:140px">
-        </label>
+      <form class="prep-form" method="post" action="/app/restaurant/{{ key[0] }}/prep-time">
+        <label for="prep-{{ key[0] }}">Prep time (minutes)</label>
+        <input id="prep-{{ key[0] }}" type="number" name="minutes" min="5" max="180" inputmode="numeric" value="{{ prep[key[0]] }}" required>
         <button class="btn btn-secondary btn-small" type="submit">Save</button>
       </form>
     </div>

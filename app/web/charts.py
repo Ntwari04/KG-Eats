@@ -6,6 +6,7 @@ labels, so templates draw without doing any arithmetic. Labels use integer arith
 from datetime import timedelta
 
 WIDTH, HEIGHT = 560, 220          # the drawing's own units; the SVG scales to its box
+TIP_HALF = 38                     # half the peak label's width, plus a little air
 LEFT, RIGHT, TOP, BOTTOM = 44, 12, 14, 30
 
 
@@ -77,6 +78,8 @@ def line(series):
     base = TOP + plot_h
     area = f"{path} L{points[-1]['x']} {base} L{points[0]['x']} {base} Z" if points else ''
     best = max(points, key=lambda p: (p['value'], p['x'])) if points else None
+    if best:  # the label above the peak stays inside the drawing, even on the first or last day
+        best = {**best, 'tip_x': min(max(best['x'], TIP_HALF), WIDTH - TIP_HALF)}
     return {'points': points, 'path': path, 'area': area, 'ticks': ticks, 'peak': best, 'has_data': peak > 0,
             'width': WIDTH, 'height': HEIGHT, 'left': LEFT, 'right': WIDTH - RIGHT, 'base': base}
 

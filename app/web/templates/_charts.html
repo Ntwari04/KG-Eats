@@ -7,7 +7,7 @@
   <path class="chart-area" d="{{ c.area }}"/>
   <path class="chart-line" d="{{ c.path }}"/>
   {% for p in c.points %}<circle class="chart-point" cx="{{ p.x }}" cy="{{ p.y }}" r="4"/><text class="chart-axis" x="{{ p.x }}" y="{{ c.base + 20 }}" text-anchor="middle">{{ p.label }}</text>{% endfor %}
-  {% set k = c.peak %}<g aria-hidden="true"><rect class="chart-tip" x="{{ k.x - 36 }}" y="{{ k.y - 34 }}" width="72" height="24" rx="8"/><text class="chart-tip-text" x="{{ k.x }}" y="{{ k.y - 22 }}" text-anchor="middle" dominant-baseline="middle">{{ k.text }}{{ unit[:-1] if k.value == 1 and unit.endswith('s') else unit }}</text></g>
+  {% set k = c.peak %}<g aria-hidden="true"><rect class="chart-tip" x="{{ k.tip_x - 36 }}" y="{{ k.y - 34 }}" width="72" height="24" rx="8"/><text class="chart-tip-text" x="{{ k.tip_x }}" y="{{ k.y - 22 }}" text-anchor="middle" dominant-baseline="middle">{{ k.text }}{{ unit[:-1] if k.value == 1 and unit.endswith('s') else unit }}</text></g>
 </svg>
 {% else %}
 <div class="chart-empty"><p>Nothing in the last 7 days yet.<br>The chart fills in from real orders.</p></div>
