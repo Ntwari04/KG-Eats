@@ -11,6 +11,7 @@ Paying money out to restaurants is not built yet, so this is "earned", not "paid
 from datetime import timedelta
 
 from app.auth import text
+from app.dish_details import average_tenths
 
 
 def restaurant_earnings(conn, owner_id, limit=200):
@@ -63,3 +64,35 @@ def courier_earnings(conn, courier_id, now, utc_offset_minutes, limit=100):
         + base + " ORDER BY e.at DESC, o.id DESC LIMIT :n"), params).mappings().all()
     return {'today_rwf': int(today), 'week_rwf': int(week), 'total_rwf': int(total),
             'deliveries': [{**dict(r), 'earned_rwf': r['pay_rwf'] + r['tip_rwf']} for r in rows]}
+
+
+def restaurant_summary(conn, owner_id, now, utc_offset_minutes, days=7):
+    """The restaurant dashboard's figures, for every restaurant this owner has.
+
+    delivered: delivered orders ever (as on the payouts page); live: paid orders still on their way through the kitchen
+    or to the customer; rating: the average stars customers gave, in tenths; the last `days` local days of delivered
+    food sales and delivered orders, by the day each order was placed. Whole RWF, integer arithmetic only."""
+    role = conn.execute(text('SELECT role FROM users WHERE id = :i'), {'i': owner_id}).scalar()
+    if role != 'restaurant':
+        raise PermissionError('Restaurant owners only')
+    offset = timedelta(minutes=utc_offset_minutes)
+    local = now + offset
+    since = local.replace(hour=0, minute=0, second=0, microsecond=0) - offset - timedelta(days=days - 1)
+    mine = "FROM orders o JOIN restaurants r ON r.id = o.restaurant_id WHERE r.owner_id = :o "
+    delivered, live = conn.execute(text(
+        "SELECT COUNT(*) FILTER (WHERE o.status = 'delivered'), "
+        "COUNT(*) FILTER (WHERE o.status NOT IN ('delivered','cancelled') AND o.payment_status = 'paid') " + mine),
+        {'o': owner_id}).one()
+    stars, reviews = conn.execute(text(
+        'SELECT COALESCE(SUM(v.stars), 0), COUNT(*) FROM order_reviews v JOIN restaurants r ON r.id = v.restaurant_id '
+        'WHERE r.owner_id = :o'), {'o': owner_id}).one()
+    rows = conn.execute(text(
+        "SELECT o.created_at, o.subtotal_rwf " + mine + "AND o.status = 'delivered' AND o.created_at >= :since "
+        "AND o.created_at <= :now"), {'o': owner_id, 'since': since, 'now': now}).all()
+    sales, counts = {}, {}
+    for moment, food in rows:
+        day = (moment + offset).date()
+        sales[day] = sales.get(day, 0) + int(food)
+        counts[day] = counts.get(day, 0) + 1
+    return {'delivered': int(delivered), 'live': int(live), 'rating_tenths': average_tenths(int(stars), int(reviews)),
+            'reviews': int(reviews), 'sales_by_day': sales, 'orders_by_day': counts}

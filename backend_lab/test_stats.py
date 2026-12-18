@@ -21,7 +21,7 @@ from app.stats import OperationsConfig  # noqa: E402
 
 if pg_testdb.AVAILABLE:
     import sqlalchemy as sa
-    from app import availability
+    from app import availability, earnings
     from app.payments.service import load_payments_config
     from app.placement import place_order
     from app.pricing import load_pricing_config, order_split
@@ -115,7 +115,7 @@ class StatsTests(unittest.TestCase):
     def setUp(self):  # every test starts from an empty set of orders (event tables only grow, so they are bypassed)
         with self.engine.begin() as c:
             c.execute(sa.text('SET LOCAL session_replication_role = replica'))
-            for table in ('order_events', 'payment_events', 'payments', 'order_items', 'orders'):
+            for table in ('order_reviews', 'order_events', 'payment_events', 'payments', 'order_items', 'orders'):
                 c.execute(sa.text(f'DELETE FROM {table}'))
             c.execute(sa.text('UPDATE couriers SET online = false'))
 
@@ -296,6 +296,62 @@ class StatsTests(unittest.TestCase):
         for who in ('cust', 'owner', 'cour', 'nobody'):
             with self.subTest(who=who), self.assertRaises(PermissionError):
                 self.get(who=who)
+        with self.engine.connect() as c:
+            for who in ('cust', 'owner', 'cour'):
+                with self.subTest(who=who), self.assertRaises(PermissionError):
+                    stats.trend(c, who, NOW, 120)
+                with self.subTest(who=who), self.assertRaises(PermissionError):
+                    stats.top_restaurants(c, who)
+
+    # --- the overview's charts and leader board ---------------------------------------------------
+    def review(self, order_id, restaurant, stars):
+        with self.engine.begin() as c:
+            c.execute(sa.text('DELETE FROM order_reviews WHERE order_id = :o'), {'o': order_id})
+            c.execute(sa.text("INSERT INTO order_reviews (order_id, restaurant_id, user_id, stars) VALUES (:o,:r,'cust',:s)"),
+                      {'o': order_id, 'r': restaurant, 's': stars})
+
+    def test_the_week_counts_real_orders_by_local_day_and_platform_take_of_delivered_ones(self):
+        today = (NOW + timedelta(minutes=120)).date()
+        self.make('delivered', take=1600, created=NOW - timedelta(days=1))
+        self.make('delivered', take=900, created=NOW - timedelta(days=1))
+        self.make('placed', created=NOW)  # an order today, not yet delivered: counted as an order, earns nothing yet
+        self.make('placed', payment='unpaid', created=NOW)  # never paid: not a real order
+        self.make('delivered', take=5000, created=NOW - timedelta(days=30))  # outside the week
+        with self.engine.connect() as c:
+            t = stats.trend(c, 'admin', NOW, 120)
+        yesterday = today - timedelta(days=1)
+        self.assertEqual(t['orders'], {yesterday: 2, today: 1})
+        self.assertEqual(t['revenue'], {yesterday: 2500})
+        self.assertTrue(all(type(v) is int for v in list(t['orders'].values()) + list(t['revenue'].values())))
+
+    def test_top_restaurants_rank_by_delivered_orders_with_sales_and_rating(self):
+        a = self.make('delivered', food=9000, restaurant='r1')
+        self.make('delivered', food=4000, restaurant='r1')
+        b = self.make('delivered', food=6500, restaurant='r2')
+        self.make('cancelled', food=99999, restaurant='r2')  # never counts
+        self.review(a, 'r1', 5)
+        self.review(b, 'r2', 3)
+        with self.engine.connect() as c:
+            top = stats.top_restaurants(c, 'admin')
+        self.assertEqual([(r['name'], r['orders'], r['food_sales_rwf']) for r in top],
+                         [('Imizi Kitchen', 2, 13000), ('Moto Burger', 1, 6500)])
+        self.assertEqual((top[0]['rating_tenths'], top[0]['reviews']), (50, 1))
+
+    def test_a_restaurant_summary_is_its_own_and_counts_like_the_payouts_page(self):
+        today = (NOW + timedelta(minutes=120)).date()
+        a = self.make('delivered', food=9000, restaurant='r1', created=NOW - timedelta(days=2))
+        self.make('delivered', food=4000, restaurant='r1', created=NOW)
+        self.make('preparing', food=3000, restaurant='r1')  # live now
+        self.make('placed', food=3000, restaurant='r1', payment='unpaid')  # not real yet: not live
+        self.make('delivered', food=6500, restaurant='r2')  # someone else's
+        self.review(a, 'r1', 4)
+        with self.engine.connect() as c:
+            s = earnings.restaurant_summary(c, 'owner', NOW, 120)
+            with self.assertRaises(PermissionError):
+                earnings.restaurant_summary(c, 'cust', NOW, 120)
+        self.assertEqual((s['delivered'], s['live'], s['rating_tenths'], s['reviews']), (2, 1, 40, 1))
+        self.assertEqual(s['sales_by_day'], {today - timedelta(days=2): 9000, today: 4000})
+        self.assertEqual(s['orders_by_day'], {today - timedelta(days=2): 1, today: 1})
 
 
 if __name__ == '__main__':

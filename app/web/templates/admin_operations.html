@@ -1,13 +1,20 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_charts.html" import line_chart, bar_chart %}
+{% from "_ui.html" import status_pill %}
 {% block title %}Live operations · Kigali Eats{% endblock %}
 {% block refresh %}<meta http-equiv="refresh" content="15">{% endblock %}
 {% block body %}
 <div class="pad">
-  <h2>Live operations</h2>
+  <div class="page-title">
+    <div><h2>Platform overview</h2><p>Live insights across the Kigali Eats platform.</p></div>
+    <a class="btn btn-secondary btn-small" href="/app/admin/map">{{ icon('map', '') }}Courier map</a>
+  </div>
   <p class="caption">Delivered orders only count food sales and platform earnings once they are paid.</p>
+  <div class="alerts">
   {% set sweep = report.sweep %}
   {% if sweep.state == 'running' %}
-  <p class="caption" data-sweep="running">Payment sweep: running. Last round {{ sweep.minutes_since }} minute{{ '' if sweep.minutes_since == 1 else 's' }} ago.</p>
+  <p class="health ok caption" data-sweep="running"><span class="dot" aria-hidden="true"></span>Payment sweep: running. Last round {{ sweep.minutes_since }} minute{{ '' if sweep.minutes_since == 1 else 's' }} ago.</p>
   {% elif sweep.state == 'never' %}
   <p class="error" role="alert" data-sweep="never">The payment sweep has never run, so unpaid payments stay pending. Start the server with its sweep on, or schedule python -m app.sweep.</p>
   {% elif sweep.state == 'stale' %}
@@ -18,27 +25,55 @@
 
   {% set scan = report.scanner.state %}
   {% if scan == 'ok' %}
-  <p class="caption" data-scanner="ok">Photo virus scan: on, and the scanner answers.</p>
+  <p class="health ok caption" data-scanner="ok"><span class="dot" aria-hidden="true"></span>Photo virus scan: on, and the scanner answers.</p>
   {% elif scan == 'down' %}
   <p class="error" role="alert" data-scanner="down">The photo virus scanner cannot be reached, so courier photo uploads are being refused until it is back.</p>
   {% else %}
-  <p class="caption" data-scanner="off">Photo virus scan: off. Courier photos are stored without being scanned.</p>
+  <p class="health caption" data-scanner="off"><span class="dot" aria-hidden="true"></span>Photo virus scan: off. Courier photos are stored without being scanned.</p>
   {% endif %}
-
-  <div class="stats" style="margin-top:12px">
-    <div class="card"><p class="caption">Orders delivered</p><p class="stat" data-stat="delivered">{{ report.delivered.orders }}</p></div>
-    <div class="card"><p class="caption">Food sales</p><p class="stat" data-stat="food">{{ report.delivered.food_sales_rwf|rwf }}</p></div>
-    <div class="card"><p class="caption">Platform earnings</p><p class="stat" data-stat="platform">{{ report.delivered.platform_earnings_rwf|rwf }}</p></div>
   </div>
 
-  <div class="stats" style="margin-top:12px">
-    <div class="card"><p class="caption">Orders in progress</p><p class="stat" data-stat="in_progress">{{ report.now.orders_in_progress }}</p></div>
-    <div class="card"><p class="caption">Couriers online</p><p class="stat" data-stat="online">{{ report.now.couriers_online }}</p></div>
-    <div class="card"><p class="caption">Waiting for a courier</p><p class="stat" data-stat="waiting">{{ report.now.waiting_for_courier }}</p></div>
-    <div class="card"><p class="caption">Payments to reconcile</p><p class="stat" data-stat="reconcile">{{ report.now.payments_to_reconcile }}</p></div>
+  <div class="kpis" style="margin-top:16px">
+    <div class="kpi"><span class="kpi-icon">{{ icon('cart', '') }}</span><span><span class="stat" data-stat="delivered">{{ report.delivered.orders }}</span><span class="caption">Orders delivered</span></span></div>
+    <div class="kpi"><span class="kpi-icon ok">{{ icon('store', '') }}</span><span><span class="stat" data-stat="food">{{ report.delivered.food_sales_rwf|rwf }}</span><span class="caption">Food sales</span></span></div>
+    <div class="kpi"><span class="kpi-icon lime">{{ icon('cash', '') }}</span><span><span class="stat" data-stat="platform">{{ report.delivered.platform_earnings_rwf|rwf }}</span><span class="caption">Platform earnings</span></span></div>
+    <div class="kpi"><span class="kpi-icon">{{ icon('bike', '') }}</span><span><span class="stat" data-stat="online">{{ report.now.couriers_online }}</span><span class="caption">Couriers online</span></span></div>
+  </div>
+  <div class="kpis" style="margin-top:16px">
+    <div class="kpi"><span class="kpi-icon">{{ icon('pulse', '') }}</span><span><span class="stat" data-stat="in_progress">{{ report.now.orders_in_progress }}</span><span class="caption">Orders in progress</span></span></div>
+    <div class="kpi"><span class="kpi-icon warn">{{ icon('clock', '') }}</span><span><span class="stat" data-stat="waiting">{{ report.now.waiting_for_courier }}</span><span class="caption">Waiting for a courier</span></span></div>
+    <div class="kpi"><span class="kpi-icon warn">{{ icon('alert', '') }}</span><span><span class="stat" data-stat="reconcile">{{ report.now.payments_to_reconcile }}</span><span class="caption">Payments to reconcile</span></span></div>
   </div>
 
-  <h3 style="margin-top:24px">Live orders</h3>
+  <div class="panels">
+    <section class="panel" aria-labelledby="trend-title">
+      <div class="panel-head"><h3 id="trend-title">Order trend</h3><span class="caption">Paid orders a day · last 7 days</span></div>
+      {{ line_chart(orders_week, 'Paid orders each day this week', ' orders') }}
+    </section>
+    <section class="panel" aria-labelledby="top-title">
+      <div class="panel-head"><h3 id="top-title">Top restaurants</h3><span class="caption">By delivered orders</span></div>
+      {% if top %}
+      <ol class="list-rows">
+        {% for r in top %}
+        <li class="list-row">
+          <span class="rank" aria-hidden="true">{{ loop.index }}</span>
+          <span class="dish-art" aria-hidden="true">{% if r.photo %}<img src="/app/static/food/{{ r.photo }}" alt="" width="48" height="48" loading="lazy">{% endif %}</span>
+          <span class="grow"><span class="strong" style="display:block">{{ r.name }}</span><span class="caption">{{ r.orders }} order{{ '' if r.orders == 1 else 's' }} · {{ r.food_sales_rwf|rwf }}</span></span>
+          <span class="strong">{% if r.rating %}{{ r.rating }} {{ icon('star', 'verified-tick') }}{% else %}<span class="caption">No ratings</span>{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <div class="chart-empty"><p>No delivered orders yet.</p></div>
+      {% endif %}
+    </section>
+  </div>
+  <section class="panel" style="margin-top:16px" aria-labelledby="take-title">
+    <div class="panel-head"><h3 id="take-title">Platform earnings</h3><span class="caption">Delivered and paid · by the day the order was placed</span></div>
+    {{ bar_chart(revenue_week, 'Platform earnings each day this week', ' RWF') }}
+  </section>
+
+  <div class="section-head"><h3>Live orders</h3>{% if badges and badges.alerts %}<span class="pill pill-placed">{{ badges.alerts }} need{{ 's' if badges.alerts == 1 else '' }} attention</span>{% endif %}</div>
   {% if report.live_orders %}
   <div class="table-scroll">
   <table class="table">
@@ -49,16 +84,16 @@
       <td>{{ o.order_id[:8] }}</td>
       <td>{{ o.restaurant_name }}</td>
       <td>{{ o.courier_name or 'No courier yet' }}</td>
-      <td>{{ labels[o.status] }}</td>
+      <td>{{ status_pill(o.status, labels[o.status]) }}</td>
       <td>{{ o.minutes_in_status }} min</td>
-      <td>{% if o.alert %}<span class="badge">{{ alerts[o.alert] }}</span>{% else %}—{% endif %}</td>
+      <td>{% if o.alert %}<span class="badge pill-placed">{{ alerts[o.alert] }}</span>{% else %}—{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
   {% else %}
-  <p class="muted" style="margin-top:12px">No orders yet.</p>
+  <div class="empty" style="margin-top:12px"><p class="muted">No orders yet.</p></div>
   {% endif %}
 </div>
 {% endblock %}

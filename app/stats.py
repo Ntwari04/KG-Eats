@@ -23,9 +23,11 @@ the numbers shipped are placeholders for the team to agree.
 import json
 import os
 from dataclasses import dataclass, fields
+from datetime import timedelta
 from pathlib import Path
 
 from app import heartbeat
+from app.dish_details import average_tenths
 from app.auth import text
 from app.reconciliation import reconciliation_report
 
@@ -129,3 +131,54 @@ def admin_stats(conn, admin_id, now, cfg, payments_cfg):
         'live_orders': live,
         'sweep': heartbeat.status(conn, heartbeat.PAYMENT_SWEEP, now, cfg.sweep_stale_minutes),
     }
+
+
+def _week_start(now, utc_offset_minutes, days=7):
+    """The UTC moment the local day `days - 1` days before today began (so the window holds `days` local days)."""
+    offset = timedelta(minutes=utc_offset_minutes)
+    local = now + offset
+    return local.replace(hour=0, minute=0, second=0, microsecond=0) - offset - timedelta(days=days - 1)
+
+
+def _by_local_day(rows, utc_offset_minutes):
+    offset = timedelta(minutes=utc_offset_minutes)
+    out = {}
+    for moment, value in rows:
+        day = (moment + offset).date()
+        out[day] = out.get(day, 0) + int(value)
+    return out
+
+
+def trend(conn, admin_id, now, utc_offset_minutes, days=7):
+    """The overview's charts: real orders placed per local day, and what the platform earned on delivered ones.
+
+    A real order is one that was paid (refunds included: it still happened). Earnings count delivered, paid orders,
+    like the totals above, on the day the order was placed. Whole numbers only."""
+    if conn.execute(text('SELECT role FROM users WHERE id = :i'), {'i': admin_id}).scalar() != 'admin':
+        raise PermissionError('Admin only')
+    since = _week_start(now, utc_offset_minutes, days)
+    rows = conn.execute(text(
+        "SELECT created_at, status, payment_status, platform_take_rwf FROM orders "
+        "WHERE created_at >= :since AND created_at <= :now AND payment_status IN ('paid','refund_pending','refunded')"),
+        {'since': since, 'now': now}).mappings().all()
+    orders = _by_local_day([(r['created_at'], 1) for r in rows], utc_offset_minutes)
+    revenue = _by_local_day([(r['created_at'], r['platform_take_rwf']) for r in rows
+                             if r['status'] == 'delivered' and r['payment_status'] == 'paid'], utc_offset_minutes)
+    return {'orders': orders, 'revenue': {d: v for d, v in revenue.items() if v}}
+
+
+def top_restaurants(conn, admin_id, limit=5):
+    """Restaurants with the most delivered, paid orders: name, orders, food sales and their average rating."""
+    if conn.execute(text('SELECT role FROM users WHERE id = :i'), {'i': admin_id}).scalar() != 'admin':
+        raise PermissionError('Admin only')
+    rows = conn.execute(text(
+        "SELECT r.id, r.name, COUNT(o.id) AS orders, COALESCE(SUM(o.subtotal_rwf), 0) AS food, "
+        "(SELECT COUNT(*) FROM order_reviews v WHERE v.restaurant_id = r.id) AS reviews, "
+        "(SELECT COALESCE(SUM(v.stars), 0) FROM order_reviews v WHERE v.restaurant_id = r.id) AS stars "
+        "FROM restaurants r JOIN orders o ON o.restaurant_id = r.id "
+        "WHERE o.status = 'delivered' AND o.payment_status = 'paid' "
+        "GROUP BY r.id, r.name ORDER BY orders DESC, food DESC, r.name LIMIT :n"), {'n': limit}).mappings().all()
+    return [{'id': r['id'], 'name': r['name'], 'orders': int(r['orders']), 'food_sales_rwf': int(r['food']),
+             'reviews': int(r['reviews']),
+             'rating_tenths': average_tenths(int(r['stars']), int(r['reviews']))}
+            for r in rows]

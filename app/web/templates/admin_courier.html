@@ -3,7 +3,7 @@
 {% block body %}
 <div class="pad stack">
   <a class="link" href="/app/admin/couriers?status={{ c.status }}">Back to the queue</a>
-  <h2>{{ c.full_name }}</h2>
+  <div class="page-title"><div><h2>{{ c.full_name }}</h2><p>Courier application</p></div></div>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   <div class="card">
     <div class="row"><span class="caption">Status</span><span class="badge">{{ c.status|capitalize }}</span></div>

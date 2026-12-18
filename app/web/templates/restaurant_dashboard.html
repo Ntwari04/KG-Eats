@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_charts.html" import line_chart, bar_chart %}
+{% from "_ui.html" import status_pill %}
+{% block title %}Dashboard · {{ shop }}{% endblock %}
+{% block body %}
+<div class="page-title">
+  <div>
+    <h2>Dashboard</h2>
+    <p>How your kitchen is doing. Every figure comes from real orders.</p>
+  </div>
+  <a class="btn btn-small" href="/app/restaurant/orders">{{ icon('orders', '') }}Open the orders board{% if new_orders %} · {{ new_orders }} new{% endif %}</a>
+</div>
+<div class="kpis">
+  <div class="kpi"><span class="kpi-icon">{{ icon('cart', '') }}</span><span><span class="stat" data-stat="delivered">{{ summary.delivered }}</span><span class="caption">Delivered orders</span></span></div>
+  <div class="kpi"><span class="kpi-icon lime">{{ icon('cash', '') }}</span><span><span class="stat" data-stat="receives">{{ report.receives_rwf|rwf }}</span><span class="caption">You receive, from {{ report.food_rwf|rwf }} sales</span></span></div>
+  <div class="kpi"><span class="kpi-icon warn">{{ icon('star', '') }}</span><span><span class="stat" data-stat="rating">{{ rating or '–' }}</span><span class="caption">{% if summary.reviews %}Average rating · {{ summary.reviews }} review{{ '' if summary.reviews == 1 else 's' }}{% else %}No ratings yet{% endif %}</span></span></div>
+  <div class="kpi"><span class="kpi-icon ok">{{ icon('pulse', '') }}</span><span><span class="stat" data-stat="live">{{ summary.live }}</span><span class="caption">Orders in progress now</span></span></div>
+</div>
+<div class="panels">
+  <section class="panel" aria-labelledby="recent-title">
+    <div class="panel-head"><h3 id="recent-title">Recent orders</h3><a class="see-all" href="/app/restaurant/orders">See all {{ icon('arrow', '') }}</a></div>
+    {% if recent %}
+    <ul class="list-rows">
+      {% for o in recent %}
+      <li class="list-row">
+        <span class="dish-art" aria-hidden="true">{% if o.photo %}<img src="/app/static/food/{{ o.photo }}" alt="" width="48" height="48" loading="lazy">{% else %}#{% endif %}</span>
+        <span class="grow"><span class="strong" style="display:block">#{{ o.short }} · {{ o.when }}</span><span class="caption">{{ o.count }} item{{ '' if o.count == 1 else 's' }}</span></span>
+        {{ status_pill(o.status, labels[o.status]) }}
+        <span class="strong num">{{ o.subtotal_rwf|rwf }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="chart-empty"><p>No orders yet. Paid orders appear here.</p></div>
+    {% endif %}
+  </section>
+  <section class="panel" aria-labelledby="sales-title">
+    <div class="panel-head"><h3 id="sales-title">Sales overview</h3><span class="caption">Last 7 days · delivered food sales</span></div>
+    {{ line_chart(sales, 'Food sales each day this week', ' RWF') }}
+  </section>
+</div>
+<div class="panels even">
+  <section class="panel" aria-labelledby="volume-title">
+    <div class="panel-head"><h3 id="volume-title">Order performance</h3><span class="caption">Delivered orders a day</span></div>
+    {{ bar_chart(volume, 'Delivered orders each day this week') }}
+  </section>
+  <section class="panel" aria-labelledby="money-title">
+    <div class="panel-head"><h3 id="money-title">Money so far</h3><a class="see-all" href="/app/restaurant/payouts">Payouts {{ icon('arrow', '') }}</a></div>
+    <div class="order-info">
+      <div class="row"><span>Food sales</span><span>{{ report.food_rwf|rwf }}</span></div>
+      <div class="row"><span>Commission{% if report.commission_bps is not none %} ({{ report.commission_bps|percent }}){% endif %}</span><span>{{ report.commission_rwf|rwf }}</span></div>
+      <div class="row total"><span>You receive</span><span>{{ report.receives_rwf|rwf }}</span></div>
+    </div>
+    <p class="caption" style="margin-top:12px">Only delivered orders count. Paying money out to restaurants is not set up yet.</p>
+  </section>
+</div>
+{% endblock %}

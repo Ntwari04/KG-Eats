@@ -36,6 +36,7 @@ from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
 from app.orders import InvalidTransition, RoleNotAllowed
 from app.payments import service as payments
 from app.placement import BelowMinimumOrder, ItemUnavailable
+from app.web import charts
 from app.web import format as fmt
 from app.web import more
 
@@ -296,10 +297,49 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     def db():
         return engine.begin()
 
+    def viewer(request):
+        """Who is signed in on this request, or None: only for the small counts the menus show."""
+        token = request.cookies.get(session_cookie)
+        if not token:
+            return None
+        try:
+            with db() as conn:
+                return app.state.auth.authenticate(conn, token, now())
+        except AuthError:
+            return None
+
+    def live_order_count(user):
+        """Orders still on their way to this customer: the dot on the bottom bar's Orders tab."""
+        if not user or user['role'] != 'customer':
+            return 0
+        with db() as conn:
+            return conn.execute(text("SELECT COUNT(*) FROM orders WHERE customer_id = :c "
+                                     "AND status NOT IN ('delivered', 'cancelled')"), {'c': user['id']}).scalar()
+
+    def admin_badges(user, report=None):
+        """The admin sidebar's counts: courier applications waiting for a decision, live orders with an alert."""
+        if not user or user['role'] != 'admin':
+            return {}
+        with db() as conn:
+            pending = conn.execute(text("SELECT COUNT(*) FROM couriers WHERE status = 'pending'")).scalar()
+            if report is None:
+                report = stats.admin_stats(conn, user['id'], now(), operations_cfg, payments_cfg)
+        return {'couriers': pending, 'alerts': sum(1 for o in report['live_orders'] if o['alert'])}
+
     def page(request, template, status=200, **context):
-        if 'tab' in context:  # the customer's bottom bar shows how many items wait in the cart
+        if 'tab' in context:  # the customer's bottom bar: items waiting in the cart, orders still on their way
             context['cart_count'] = sum(read_cart(request)['i'].values())
+            if 'nav_live' not in context:
+                context['nav_live'] = live_order_count(viewer(request))
+        if 'atab' in context and 'badges' not in context:
+            context['badges'] = admin_badges(viewer(request))
         return templates.TemplateResponse(request, template, context, status_code=status)
+
+    def local_now():
+        return now() + timedelta(minutes=web_cfg.utc_offset_minutes)
+
+    def first_name(full):
+        return ((full or '').strip().split(' ') or [''])[0] or None
 
     def go(to, request=None, cart=None):
         response = RedirectResponse(to, status_code=303)
@@ -473,8 +513,13 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         elif sort == 'fee':
             rows = sorted(rows, key=lambda r: (r['delivery_fee_rwf'], r['distance_m'], r['id']))
         photos = {r['id']: stand_in_photo(r['id']) for r in rows}
+        with db() as conn:
+            name = conn.execute(text('SELECT full_name FROM users WHERE id = :i'), {'i': user['id']}).scalar()
+        hour = local_now().hour
+        greeting = 'Good morning' if hour < 12 else 'Good afternoon' if hour < 18 else 'Good evening'
         return page(request, 'home.html', restaurants=rows, here=here, tab='home', q=q, sort=sort,
-                    sorts=list(HOME_SORTS.items()), photos=photos)
+                    sorts=list(HOME_SORTS.items()), photos=photos, greeting=greeting, first=first_name(name),
+                    hero=_food_file('hero-burger.jpg'), promo=_food_file('promo-skewers.jpg'))
 
     # --- discovery: every dish we can deliver, two to a row ----------------------------------------------
     @router.get('/discover')
@@ -492,7 +537,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         for dish in rows + hot:
             dish['photo'] = dish_photo(dish['name'], dish['id'])[0]  # decorative; the name sits beside it
         return page(request, 'discover.html', dishes=rows, popular=hot, cats=cats, category=category, q=q,
-                    here=here, tab='home')
+                    here=here, tab='discover')
 
     # --- C05: restaurant ---------------------------------------------------------------------------------
     @router.get('/restaurants/{restaurant_id}')
@@ -516,8 +561,11 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         if bar is not None:
             cart, removed = without_sold_out(bar, cart)
         count = sum(cart['i'].values()) if cart['r'] == restaurant_id else 0
+        for dish in dishes:
+            dish['photo'] = dish_photo(dish['name'], dish['id'])[0]  # decorative; the name sits beside it
         response = page(request, 'restaurant.html', restaurant_id=restaurant_id, name=name, dishes=dishes,
-                        info=nearby.get(restaurant_id), bar=bar, count=count, removed=removed, tab='home')
+                        info=nearby.get(restaurant_id), bar=bar, count=count, removed=removed, tab='home',
+                        photo=stand_in_photo(restaurant_id))
         if removed:
             write_cart(request, response, cart)
         return response
@@ -880,12 +928,21 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
 
     # --- C12: orders -------------------------------------------------------------------------------------
     @router.get('/orders')
-    def orders_page(request: Request, user: dict = Depends(customer)):
+    def orders_page(request: Request, view: str = 'all', user: dict = Depends(customer)):
         with db() as conn:
             rows = order_flow.list_customer_orders(conn, user['id'])
+        offset = timedelta(minutes=web_cfg.utc_offset_minutes)
+        for r in rows:
+            r['short'] = r['id'][:8]
+            r['when'] = (r['created_at'] + offset).strftime('%d %b, %H:%M')
+            r['photo'] = stand_in_photo(r['restaurant_name'])  # decorative, like the home page's cards
         active = [r for r in rows if r['status'] not in FINISHED]
         past = [r for r in rows if r['status'] in FINISHED]
-        return page(request, 'orders.html', active=active, past=past, labels=STATUS_LABEL, tab='orders')
+        view = view if view in ('all', 'active', 'past') else 'all'
+        return page(request, 'orders.html', active=active if view != 'past' else [],
+                    past=past if view != 'active' else [], counts={'all': len(rows), 'active': len(active),
+                                                                   'past': len(past)},
+                    view=view, labels=STATUS_LABEL, tab='orders', nav_live=len(active))
 
     # --- C13: more (was account) ------------------------------------------------------------------------------------
     def set_session(request, response, token):
@@ -901,22 +958,52 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
 
     # --- restaurant board: R01 orders, R02 menu, R03 payouts, plus location ------------------------
     BOARD = {'New': ('placed',), 'Preparing': ('accepted', 'preparing'), 'Ready': ('ready', 'picked_up')}
+    BOARD_DONE = 6  # the Completed column shows the newest few delivered orders
 
     def shop(request, **context):
-        """Context every restaurant page shares: the header's name and the active tab."""
+        """Context every restaurant page shares: the header's name, the active tab, and how many new orders wait."""
+        user = context.pop('user')
         with db() as conn:
-            owned = restaurants.list_owned(conn, context.pop('user')['id'])
-        return dict(context, shop=', '.join(r['name'] for r in owned) or 'Your restaurant', owned=owned)
+            owned = restaurants.list_owned(conn, user['id'])
+            waiting = conn.execute(text(
+                "SELECT COUNT(*) FROM orders o JOIN restaurants r ON r.id = o.restaurant_id "
+                "WHERE r.owner_id = :u AND o.status = 'placed' AND o.payment_status = 'paid'"), {'u': user['id']}).scalar()
+        return dict(context, shop=', '.join(r['name'] for r in owned) or 'Your restaurant', owned=owned,
+                    new_orders=waiting)
+
+    @router.get('/restaurant/dashboard')
+    def restaurant_dashboard(request: Request, user: dict = Depends(restaurant)):
+        with db() as conn:
+            summary = earnings.restaurant_summary(conn, user['id'], now(), web_cfg.utc_offset_minutes)
+            report = earnings.restaurant_earnings(conn, user['id'], limit=1)
+            rows = order_flow.list_restaurant_orders(conn, user['id'])
+        offset = timedelta(minutes=web_cfg.utc_offset_minutes)
+        recent = sorted(rows, key=lambda r: (r['created_at'], r['id']), reverse=True)[:6]
+        for row in recent:
+            row['short'] = row['id'][:8]
+            row['count'] = sum(i['quantity'] for i in row['items'])
+            row['when'] = (row['created_at'] + offset).strftime('%d %b, %H:%M')
+            row['photo'] = dish_photo(row['items'][0]['name'], row['id'])[0] if row['items'] else None
+        today = local_now().date()
+        return page(request, 'restaurant_dashboard.html', summary=summary, report=report, recent=recent,
+                    labels=BOARD_STATUS_LABEL, rating=dish_details.rating_text(summary['rating_tenths']),
+                    sales=charts.line(charts.days(summary['sales_by_day'], today)),
+                    volume=charts.bars(charts.days(summary['orders_by_day'], today)),
+                    rtab='dashboard', **shop(request, user=user))
 
     def render_board(request, user, error=None, status=200):
         with db() as conn:
             rows = order_flow.list_restaurant_orders(conn, user['id'])
+        offset = timedelta(minutes=web_cfg.utc_offset_minutes)
         for row in rows:
             row['count'] = sum(i['quantity'] for i in row['items'])
             row['short'] = row['id'][:8]
+            row['when'] = (row['created_at'] + offset).strftime('%H:%M')
         columns = {name: [r for r in rows if r['status'] in states] for name, states in BOARD.items()}
+        done = sorted((r for r in rows if r['status'] == 'delivered'), key=lambda r: (r['created_at'], r['id']),
+                      reverse=True)[:BOARD_DONE]
         return page(request, 'restaurant_orders.html', status, columns=columns, any_orders=any(columns.values()),
-                    rtab='orders', refresh=True, error=error, **shop(request, user=user))
+                    done=done, rtab='orders', refresh=True, error=error, **shop(request, user=user))
 
     @router.get('/restaurant/orders')
     def board_page(request: Request, user: dict = Depends(restaurant)):
@@ -967,7 +1054,9 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         with db() as conn:
             written, prep = dish_details.owner_details(conn, user['id'])
             categories = dish_details.owner_categories(conn, user['id'])
+        photos = {d['id']: dish_photo(d['name'], d['id'])[0] for d in dishes}
         return page(request, 'restaurant_menu.html', status, groups=groups, rules=menu_cfg, error=error, written=written, prep=prep,
+                    photos=photos, counts={'all': len(dishes), 'available': sum(1 for d in dishes if d['available'])},
                     categories=categories,
                     rtab='menu', **shop(request, user=user))
 
@@ -1121,8 +1210,20 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             row['short'] = row['id'][:8]
         with db() as conn:
             online = conn.execute(text('SELECT online FROM couriers WHERE user_id = :i'), {'i': user['id']}).scalar()
+            name = conn.execute(text('SELECT full_name FROM couriers WHERE user_id = :i'), {'i': user['id']}).scalar()
+            report = earnings.courier_earnings(conn, user['id'], now(), web_cfg.utc_offset_minutes)
+        today = local_now().date()
+        offset = timedelta(minutes=web_cfg.utc_offset_minutes)
+        done_today = sum(1 for d in report['deliveries'] if (d['delivered_at'] + offset).date() == today)
+        hour = local_now().hour
         return page(request, 'courier_offers.html', status, offers=offers, current=current, error=error,
-                    online=online, ctab='offers')
+                    online=online, ctab='offers', first=first_name(name), done_today=done_today,
+                    today_rwf=report['today_rwf'],
+                    greeting='Good morning' if hour < 12 else 'Good afternoon' if hour < 18 else 'Good evening')
+
+    def courier_online_now(user):
+        with db() as conn:
+            return conn.execute(text('SELECT online FROM couriers WHERE user_id = :i'), {'i': user['id']}).scalar()
 
     @router.post('/courier/online', dependencies=[Depends(same_origin)])
     def courier_online(request: Request, online: str = Form(''), user: dict = Depends(courier)):
@@ -1162,7 +1263,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             raise WebError(404, 'We could not find that delivery.')
         order['short'] = order['id'][:8]
         order['earn_rwf'] = order['courier_pay_rwf'] + order['tip_rwf']
-        return page(request, 'courier_order.html', status, order=order, error=error, ctab='offers')
+        return page(request, 'courier_order.html', status, order=order, error=error, ctab='offers',
+                    online=courier_online_now(user))
 
     @router.get('/courier/orders/{order_id}')
     def courier_order_page(request: Request, order_id: str, user: dict = Depends(courier)):
@@ -1212,23 +1314,34 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         for row in report['deliveries']:
             row['short'] = row['id'][:8]
             row['when'] = (row['delivered_at'] + timedelta(minutes=offset)).strftime('%d %b, %H:%M')
-        return page(request, 'courier_earnings.html', report=report, ctab='earnings')
+        return page(request, 'courier_earnings.html', report=report, ctab='earnings', online=courier_online_now(user),
+                    week=charts.bars(charts.days(charts.by_local_day(
+                        [(d['delivered_at'], d['earned_rwf']) for d in report['deliveries']], offset), local_now().date())))
 
     @router.get('/courier/profile')
     def courier_profile_page(request: Request, user: dict = Depends(courier)):
         with db() as conn:
             application = kyc.get_application(conn, user['id'])
         return page(request, 'courier_profile.html', user=user, application=application,
-                    vehicle=VEHICLE_LABEL.get(application['vehicle'], application['vehicle']), ctab='profile')
+                    vehicle=VEHICLE_LABEL.get(application['vehicle'], application['vehicle']), ctab='profile',
+                    online=courier_online_now(user))
 
     # --- admin: live operations (board A02) ------------------------------------------------------------
     @router.get('/admin/operations')
     def admin_operations(request: Request, user: dict = Depends(admin)):
         with db() as conn:
             report = stats.admin_stats(conn, user['id'], now(), operations_cfg, payments_cfg)
+            week = stats.trend(conn, user['id'], now(), web_cfg.utc_offset_minutes)
+            top = stats.top_restaurants(conn, user['id'])
         report['scanner'] = {'state': scanning.status(app.state.scanner)}
+        for row in top:
+            row['rating'] = dish_details.rating_text(row['rating_tenths'])
+            row['photo'] = stand_in_photo(row['id'])
+        today = local_now().date()
         return page(request, 'admin_operations.html', report=report, labels=BOARD_STATUS_LABEL,
-                    alerts=ALERT_LABEL, atab='operations')
+                    alerts=ALERT_LABEL, atab='operations', badges=admin_badges(user, report), top=top,
+                    orders_week=charts.line(charts.days(week['orders'], today)),
+                    revenue_week=charts.bars(charts.days(week['revenue'], today)))
 
     # --- admin: where the couriers are -------------------------------------------------------------------
     @router.get('/admin/map')

@@ -1,0 +1,25 @@
+{# Server-drawn charts (app/web/charts.py did the arithmetic). Each has a text summary for screen readers. #}
+{% macro line_chart(c, label, unit='') -%}
+{% if c.has_data %}
+<svg class="chart" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ label }}: {% for p in c.points %}{{ p.label }} {{ p.text }}{{ unit[:-1] if p.value == 1 and unit.endswith('s') else unit }}{{ ', ' if not loop.last }}{% endfor %}">
+  <defs><linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5145E5" stop-opacity=".22"/><stop offset="1" stop-color="#5145E5" stop-opacity="0"/></linearGradient></defs>
+  {% for t in c.ticks %}<line class="chart-grid" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ t.y }}" y2="{{ t.y }}"/><text class="chart-axis" x="{{ c.left - 8 }}" y="{{ t.y }}" text-anchor="end" dominant-baseline="middle">{{ t.label }}</text>{% endfor %}
+  <path class="chart-area" d="{{ c.area }}"/>
+  <path class="chart-line" d="{{ c.path }}"/>
+  {% for p in c.points %}<circle class="chart-point" cx="{{ p.x }}" cy="{{ p.y }}" r="4"/><text class="chart-axis" x="{{ p.x }}" y="{{ c.base + 20 }}" text-anchor="middle">{{ p.label }}</text>{% endfor %}
+  {% set k = c.peak %}<g aria-hidden="true"><rect class="chart-tip" x="{{ k.x - 36 }}" y="{{ k.y - 34 }}" width="72" height="24" rx="8"/><text class="chart-tip-text" x="{{ k.x }}" y="{{ k.y - 22 }}" text-anchor="middle" dominant-baseline="middle">{{ k.text }}{{ unit[:-1] if k.value == 1 and unit.endswith('s') else unit }}</text></g>
+</svg>
+{% else %}
+<div class="chart-empty"><p>Nothing in the last 7 days yet.<br>The chart fills in from real orders.</p></div>
+{% endif %}
+{%- endmacro %}
+{% macro bar_chart(c, label, unit='', lime=False) -%}
+{% if c.has_data %}
+<svg class="chart" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ label }}: {% for b in c.bars %}{{ b.label }} {{ b.text }}{{ unit[:-1] if b.value == 1 and unit.endswith('s') else unit }}{{ ', ' if not loop.last }}{% endfor %}">
+  {% for t in c.ticks %}<line class="chart-grid" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ t.y }}" y2="{{ t.y }}"/><text class="chart-axis" x="{{ c.left - 8 }}" y="{{ t.y }}" text-anchor="end" dominant-baseline="middle">{{ t.label }}</text>{% endfor %}
+  {% for b in c.bars %}<rect class="chart-bar{% if b.top %} {{ 'lime' if lime else 'is-top' }}{% endif %}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="6"/>{% if b.top %}<text class="chart-axis" x="{{ b.cx }}" y="{{ b.y - 8 }}" text-anchor="middle">{{ b.text }}{{ unit[:-1] if b.value == 1 and unit.endswith('s') else unit }}</text>{% endif %}<text class="chart-axis" x="{{ b.cx }}" y="{{ c.base + 20 }}" text-anchor="middle">{{ b.label }}</text>{% endfor %}
+</svg>
+{% else %}
+<div class="chart-empty"><p>Nothing in the last 7 days yet.<br>The chart fills in from real orders.</p></div>
+{% endif %}
+{%- endmacro %}

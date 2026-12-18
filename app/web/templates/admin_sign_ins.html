@@ -2,10 +2,10 @@
 {% block title %}Sign-in trail · Kigali Eats{% endblock %}
 {% block body %}
 <div class="pad">
-  <h2>Sign-in trail</h2>
+  <div class="page-title"><div><h2>Sign-in trail</h2></div></div>
   <p class="caption">Newest first. This page shows phone numbers and the network address each attempt came from, so it is for admins only. Codes are never kept. Records are kept for {{ kept_days }} days, then removed.</p>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  <form method="get" action="/app/admin/sign-ins" class="stack" style="margin-top:12px">
+  <form method="get" action="/app/admin/sign-ins" class="panel stack" style="margin-top:12px">
     <label class="caption" for="phone">Phone number</label>
     <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="0788 123 456" value="{{ form.phone }}">
     <label class="caption" for="ip">Network address</label>

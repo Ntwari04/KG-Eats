@@ -1,17 +1,29 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import status_pill %}
 {% block title %}Payouts{% endblock %}
 {% block body %}
 <div class="pad">
-  <h2>Sales, commission and earnings</h2>
-  <div class="stats" style="margin-top:12px">
-    <div class="card"><p class="caption">Food sales</p><p class="stat">{{ report.food_rwf|rwf }}</p></div>
-    <div class="card"><p class="caption">Commission{% if report.commission_bps is not none %} ({{ report.commission_bps|percent }}){% endif %}</p><p class="stat">{{ report.commission_rwf|rwf }}</p></div>
-    <div class="card"><p class="caption">You receive</p><p class="stat">{{ report.receives_rwf|rwf }}</p></div>
+  <div class="page-title">
+    <div><h2>Sales, commission and earnings</h2><p>Only delivered orders count.</p></div>
   </div>
-  <h3 style="margin-top:24px">Delivered orders</h3>
+  <div class="panels even" style="margin-top:0">
+    <section class="balance-card on-dark" aria-label="Earned so far">
+      <p class="balance-label">Earned so far</p>
+      <p class="balance-amount">{{ report.receives_rwf|rwf }}</p>
+      <p class="caption" style="color:inherit;opacity:.86;margin-top:6px">Payout status: not set up yet. Money is held until paying out to restaurants starts.</p>
+    </section>
+    <div class="stats" style="grid-template-columns:1fr">
+      <div class="kpi"><span class="kpi-icon">{{ icon('cart', '') }}</span><span><span class="caption">Food sales</span><span class="stat">{{ report.food_rwf|rwf }}</span></span></div>
+      <div class="kpi"><span class="kpi-icon warn">{{ icon('payouts', '') }}</span><span><span class="caption">Commission{% if report.commission_bps is not none %} ({{ report.commission_bps|percent }}){% endif %}</span><span class="stat">{{ report.commission_rwf|rwf }}</span></span></div>
+      <div class="kpi"><span class="kpi-icon lime">{{ icon('cash', '') }}</span><span><span class="caption">You receive</span><span class="stat">{{ report.receives_rwf|rwf }}</span></span></div>
+    </div>
+  </div>
+  <div class="section-head"><h3>Delivered orders</h3></div>
   {% if report.orders %}
+  <div class="table-scroll">
   <table class="table">
-    <thead><tr><th>Order</th><th>Date</th><th>Food</th><th>Commission</th><th>You receive</th></tr></thead>
+    <thead><tr><th>Order</th><th>Date</th><th>Food</th><th>Commission</th><th>You receive</th><th>Status</th></tr></thead>
     <tbody>
       {% for o in report.orders %}
       <tr>
@@ -20,12 +32,14 @@
         <td>{{ o.food_rwf|rwf }}</td>
         <td>{{ o.commission_rwf|rwf }}</td>
         <td class="strong">{{ o.receives_rwf|rwf }}</td>
+        <td>{{ status_pill('placed', 'Earned, not paid out') }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
-  <p class="muted" style="margin-top:12px">No delivered orders yet. Figures fill in from real orders.</p>
+  <div class="empty" style="margin-top:12px"><p class="muted">No delivered orders yet. Figures fill in from real orders.</p></div>
   {% endif %}
   <p class="caption" style="margin-top:16px">Only delivered orders count. Paying money out to restaurants is not set up yet.</p>
 </div>

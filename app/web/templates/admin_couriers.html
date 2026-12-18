@@ -2,7 +2,7 @@
 {% block title %}Courier verification{% endblock %}
 {% block body %}
 <div class="pad">
-  <h2>Review queue</h2>
+  <div class="page-title"><div><h2>Review queue</h2><p>Check each courier's documents, then approve, reject or suspend.</p></div></div>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   <div class="chips" style="margin-top:12px">
     {% for key, label in tabs.items() %}
@@ -10,6 +10,7 @@
     {% endfor %}
   </div>
   {% if rows %}
+  <div class="table-scroll">
   <table class="table">
     <thead><tr><th>Courier name</th><th>Vehicle</th><th>Submitted</th><th>Status</th><th></th></tr></thead>
     <tbody>
@@ -18,14 +19,15 @@
         <td class="strong">{{ r.full_name }}</td>
         <td>{{ r.vehicle_label }}</td>
         <td>{{ r.submitted }}</td>
-        <td>{{ r.status|capitalize }}</td>
+        <td><span class="pill {{ 'pill-delivered' if r.status == 'approved' else 'pill-placed' if r.status == 'pending' else 'pill-cancelled' }}">{{ r.status|capitalize }}</span></td>
         <td><a class="link" href="/app/admin/couriers/{{ r.user_id }}">Review</a></td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
-  <p class="muted" style="margin-top:12px">Nobody is {{ current }} right now.</p>
+  <div class="empty" style="margin-top:12px"><p class="muted">Nobody is {{ current }} right now.</p></div>
   {% endif %}
 </div>
 {% endblock %}

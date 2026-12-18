@@ -277,10 +277,10 @@ class TrailTests(unittest.TestCase):
     def test_the_admin_header_has_the_third_tab_and_marks_it(self):
         b = self.browser()
         trail, ops = b.get('/app/admin/sign-ins').text, b.get('/app/admin/operations').text
-        self.assertRegex(trail, r'<a href="/app/admin/sign-ins" aria-current="page">Sign-in trail</a>')
-        self.assertNotRegex(trail, r'<a href="/app/admin/operations" aria-current="page"')
+        self.assertRegex(trail, r'<a class="side-link" href="/app/admin/sign-ins" data-tip="Sign-in trail" aria-current="page"><svg.*?</svg><span class="side-label">Sign-in trail</span>')
+        self.assertNotRegex(trail, r'href="/app/admin/operations"[^>]*aria-current="page"')
         self.assertIn('href="/app/admin/sign-ins"', ops)
-        self.assertNotRegex(ops, r'<a href="/app/admin/sign-ins" aria-current="page"')
+        self.assertNotRegex(ops, r'href="/app/admin/sign-ins"[^>]*aria-current="page"')
 
 
 def client_get(app, path):

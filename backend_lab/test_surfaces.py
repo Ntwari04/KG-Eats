@@ -69,7 +69,7 @@ class PureTests(unittest.TestCase):
     def test_where_each_account_lands(self):
         self.assertEqual(surfaces.landing('all', 'customer'), '/app/')
         self.assertEqual(surfaces.landing('customer', 'customer'), '/app/')
-        self.assertEqual(surfaces.landing('restaurant', 'restaurant'), '/app/restaurant/orders')
+        self.assertEqual(surfaces.landing('restaurant', 'restaurant'), '/app/restaurant/dashboard')
         self.assertEqual(surfaces.landing('courier', 'courier'), '/app/courier/offers')
         self.assertEqual(surfaces.landing('courier', 'customer'), '/app/courier/apply')
         self.assertEqual(surfaces.landing('admin', 'admin'), '/app/admin/couriers')
@@ -78,7 +78,7 @@ class PureTests(unittest.TestCase):
     def test_each_sites_home_page_is_served_by_that_site(self):
         self.assertEqual(surfaces.home('all'), '/app/')
         self.assertEqual(surfaces.home('customer'), '/app/')
-        self.assertEqual(surfaces.home('restaurant'), '/app/restaurant/orders')
+        self.assertEqual(surfaces.home('restaurant'), '/app/restaurant/dashboard')
         self.assertEqual(surfaces.home('courier'), '/app/courier/offers')
         self.assertEqual(surfaces.home('admin'), '/app/admin/couriers')
         for site in SITES:
@@ -92,7 +92,7 @@ class PureTests(unittest.TestCase):
         # shared by every site
         ('GET', '/health', SITES), ('GET', '/', SITES), ('GET', '/app/sign-in', SITES), ('POST', '/app/sign-in', SITES),
         ('POST', '/app/verify', SITES), ('POST', '/app/sign-out', SITES), ('POST', '/app/sign-out-everywhere', SITES),
-        ('GET', '/app/privacy', SITES), ('GET', '/app/static/style.css', SITES), ('GET', '/app/static/fonts/inter-latin.woff2', SITES),
+        ('GET', '/app/privacy', SITES), ('GET', '/app/static/style.css', SITES), ('GET', '/app/static/fonts/plus-jakarta-sans-latin.woff2', SITES),
         ('POST', '/auth/request-code', SITES), ('POST', '/auth/verify', SITES), ('POST', '/auth/sign-out', SITES),
         ('GET', '/me', SITES),
         # the customer site
@@ -232,7 +232,7 @@ class SiteTests(PageHarness, unittest.TestCase):
                 b = client(self.sites[site])
                 self.assertEqual(b.get('/app/sign-in').status_code, 200)
                 self.assertEqual(b.get('/health').status_code, 200)
-                self.assertEqual(b.get('/app/static/fonts/inter-latin.woff2').status_code, 200)
+                self.assertEqual(b.get('/app/static/fonts/plus-jakarta-sans-latin.woff2').status_code, 200)
                 self.assertEqual(b.get('/app/privacy').status_code, 200)
 
     def test_the_other_sites_pages_do_not_exist_here(self):
@@ -300,7 +300,7 @@ class SiteTests(PageHarness, unittest.TestCase):
 
     # --- signing in -------------------------------------------------------------------------------------------
     def test_each_site_signs_its_own_audience_in_with_its_own_cookie(self):
-        cases = (('customer', None, '/app/'), ('restaurant', 'restaurant', '/app/restaurant/orders'),
+        cases = (('customer', None, '/app/'), ('restaurant', 'restaurant', '/app/restaurant/dashboard'),
                  ('courier', 'courier', '/app/courier/offers'), ('admin', 'admin', '/app/admin/couriers'))
         for n, (site, role, landing) in enumerate(cases):
             with self.subTest(site=site):

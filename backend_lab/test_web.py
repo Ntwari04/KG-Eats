@@ -28,8 +28,24 @@ from app.web.config import WebConfig, load_web_config  # noqa: E402
 
 WEB = ROOT / 'app' / 'web'
 STYLE = (WEB / 'static' / 'style.css')
-PALETTE = {'#111111', '#595959', '#C8C8C8', '#E2E2E2', '#EDEDED', '#F5F5F5', '#FFFFFF', '#9A3B1F',
-           '#F4511E', '#171717', '#999999', '#FAFAFA', '#080808'}  # the last five: the food-delivery UI kit (orange #F4511E is the accent everywhere; the old dark green is gone)
+# The brand palette (CLAUDE.md) and the few shades derived from it, all declared once in style.css's :root.
+BRAND = {'--indigo': '#5145E5', '--lime': '#C6F36B', '--cloud': '#F8F8FC', '--ink': '#191927', '--white': '#FFFFFF',
+         '--success': '#16A36A', '--warning': '#F3A712', '--error': '#E05252', '--muted': '#77778A', '--border': '#E8E8F0'}
+SHADES = {'--indigo-strong': '#4338CA', '--indigo-soft': '#EEEDFD', '--indigo-on-dark': '#A59FF5', '--indigo-deep': '#2E2580',
+          '--lime-strong': '#B5E655', '--ink-2': '#24243A', '--muted-ink': '#6A6A7E', '--on-dark-muted': '#A9A9BD',
+          '--success-ink': '#0E7A4F', '--success-soft': '#E7F6EF', '--warning-ink': '#8A5A00', '--warning-soft': '#FEF4E1',
+          '--error-ink': '#C53D3D', '--error-soft': '#FDEDED'}
+PALETTE = set(BRAND.values()) | set(SHADES.values())
+
+
+def contrast(a, b):
+    """WCAG contrast ratio of two #RRGGBB colours."""
+    def lum(h):
+        c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
 
 try:
     with warnings.catch_warnings():
@@ -158,71 +174,31 @@ class WebConfigTests(unittest.TestCase):
 
 
 class DesignRuleTests(unittest.TestCase):
-    """StyleGuide.dc.html and CLAUDE.md: palette, fonts, 44 px buttons, hover/focus/disabled states."""
+    """The indigo and lime design system (CLAUDE.md, docs/design-system.md): tokens, contrast, 44 px targets,
+    hover/focus/disabled states, the floating bottom bars and the dashboard sidebar."""
 
     def setUp(self):
         self.css = STYLE.read_text(encoding='utf-8')
 
-    def rules(self):
-        return re.findall(r'([^{}]+)\{([^{}]*)\}', re.sub(r'/\*.*?\*/', '', self.css, flags=re.S))
-
-    def test_only_palette_colours(self):
-        used = {c.upper() for c in re.findall(r'#[0-9A-Fa-f]{3,8}\b', self.css)}
-        self.assertEqual(used - {c.upper() for c in PALETTE}, set(), 'colour outside the style guide')
-        self.assertIn('#F4511E', used)
-        self.assertNotIn('#0A4D2E', used)  # the old dark green was replaced by the kit palette everywhere
-
-    def test_no_dark_green_anywhere_in_the_web_app(self):
-        for path in sorted(STYLE.parent.parent.rglob('*')):
-            if path.suffix in ('.html', '.css', '.py', '.svg', '.js'):
-                text = path.read_text(encoding='utf-8')
-                self.assertNotRegex(text, r'(?i)0A4D2E', path.name)
-                self.assertNotRegex(text, r'(?i)dark green|turns green', path.name)
-
-    def test_orange_is_an_accent_and_never_the_colour_of_small_text(self):
-        # #F4511E on white is about 3.6:1: fine for icons and large bold figures, too weak for small text.
-        for selector in ('a', '.link', '.back-pill', '.btn-secondary', '.nav a[aria-current="page"]', '.tabs a[aria-current="page"]'):
-            body = self.rule(selector)
-            colour = re.search(r'(?<![-\w])color:\s*(#[0-9A-Fa-f]{6})', body)
-            self.assertIsNotNone(colour, selector)
-            self.assertNotEqual(colour.group(1).upper(), '#F4511E', selector)
-        self.assertRegex(self.rule('.nav a[aria-current="page"] .nav-icon'), r'#F4511E')  # the icon carries the accent
-        self.assertRegex(self.rule('.nav a[aria-current="page"]'), r'inset 0 3px 0 #F4511E')
-        self.assertRegex(self.rule('.tabs a[aria-current="page"]'), r'inset 0 -3px 0 #F4511E')
-
-    def test_error_colour_only_on_error_rules(self):
-        for selector, body in self.rules():
-            if '#9A3B1F' in body.upper():
-                self.assertRegex(selector.lower(), r'error|danger|destructive', selector)
-
-    def test_fonts(self):
-        self.assertIn("'Bricolage Grotesque'", self.css)
-        self.assertIn('Inter', self.css)
-
-    def test_every_button_like_control_is_at_least_44px_tall(self):
-        found = {}
-        for selector, body in self.rules():
-            m = re.search(r'min-height:\s*(\d+)px', body)
-            for s in (x.strip() for x in selector.split(',')):
-                if m:
-                    found[s] = max(found.get(s, 0), int(m.group(1)))
-        for needed in ('button', '.btn', '.chip', 'input', 'select', '.nav a', '.link', '.tabs a'):
-            self.assertGreaterEqual(found.get(needed, 0), 44, f'{needed} must have min-height >= 44px')
-        for selector, height in found.items():
-            if re.search(r'button|btn|chip|input|select|link|nav|tabs', selector):
-                self.assertGreaterEqual(height, 44, selector)
-
-    def test_interaction_states_exist(self):
-        for state in (':hover', ':focus-visible', ':disabled', ':active', 'prefers-reduced-motion'):
-            self.assertIn(state, self.css, state)
-        self.assertRegex(self.css, r'focus-visible[^}]*outline:\s*3px solid #F4511E')
-        self.assertRegex(self.rule('button:focus-visible'), r'outline:\s*3px solid #F4511E')  # the main focus ring itself, not just the star rating's
-        self.assertRegex(self.rule('.star:has(input:focus-visible)'), r'outline:\s*3px solid #F4511E')
-        self.assertRegex(self.css, r'disabled[^}]*opacity:\s*\.45')
-
-    # --- hover, press and motion (micro-interactions) -------------------------------------------------------------
+    # --- helpers ------------------------------------------------------------------------------------------------
     def stripped(self):
         return re.sub(r'/\*.*?\*/', '', self.css, flags=re.S)
+
+    def rules(self):
+        return re.findall(r'([^{}]+)\{([^{}]*)\}', self.stripped())
+
+    def rule(self, selector):
+        for sel, body in self.rules():
+            if selector in [x.strip() for x in sel.split(',')]:
+                return body
+        self.fail(f'no rule for {selector}')
+
+    def tokens(self):
+        root = re.search(r':root\s*\{([^}]*)\}', self.stripped()).group(1)
+        return {name: value.strip() for name, value in re.findall(r'(--[\w-]+):\s*([^;]+);', root)}
+
+    def colour(self, name):
+        return self.tokens()[name].upper()
 
     def media_blocks(self, wanted):
         """The inside of every @media block whose condition contains `wanted`, braces matched properly."""
@@ -246,14 +222,175 @@ class DesignRuleTests(unittest.TestCase):
             css = css.replace(block, '')
         return css
 
-    def rule(self, selector):
-        for sel, body in self.rules():
-            if selector in [x.strip() for x in sel.split(',')]:
-                return body
-        self.fail(f'no rule for {selector}')
+    # --- palette ------------------------------------------------------------------------------------------------
+    def test_the_brand_palette_is_declared_once_as_tokens(self):
+        tokens = self.tokens()
+        for name, value in BRAND.items():
+            self.assertEqual(tokens.get(name, '').upper(), value, name)
+        self.assertRegex(tokens['--font'], r"^'Plus Jakarta Sans'")
+
+    def test_hex_colours_live_only_in_the_tokens(self):
+        root = re.search(r':root\s*\{[^}]*\}', self.stripped()).group(0)
+        outside = re.sub(r'url\("data:[^"]*"\)', '', self.stripped().replace(root, ''))  # drawings may name their own colours
+        self.assertEqual(re.findall(r'#[0-9A-Fa-f]{3,8}\b', outside), [], 'components use var(--token), never raw hex')
+        used = {c.upper() for c in re.findall(r'#[0-9A-Fa-f]{3,8}\b', root)}
+        self.assertEqual(used - PALETTE, set(), 'colour outside the design system')
+
+    def test_the_old_orange_design_is_gone_everywhere(self):
+        for path in sorted(STYLE.parent.parent.rglob('*')):
+            if path.suffix in ('.html', '.css', '.js'):
+                text = path.read_text(encoding='utf-8')
+                for old in ('F4511E', '171717', '9A3B1F', '0A4D2E', 'Bricolage'):
+                    self.assertNotIn(old.upper(), text.upper(), f'{path.name}: {old}')
+
+    def test_templates_only_draw_with_palette_colours(self):
+        for path in (WEB / 'templates').glob('*.html'):
+            used = {c.upper() for c in re.findall(r'#[0-9A-Fa-f]{6}\b', path.read_text(encoding='utf-8'))}
+            self.assertEqual(used - PALETTE, set(), path.name)
+
+    def test_every_text_pairing_meets_wcag_aa(self):
+        c = self.colour
+        pairs = {  # (text, background): what each pairing is used for
+            ('--white', '--indigo'): 'primary buttons, the active sidebar item',
+            ('--indigo', '--white'): 'links, prices, the current tab',
+            ('--indigo', '--cloud'): 'links on the page background',
+            ('--indigo', '--indigo-soft'): 'the chosen chip, status pills',
+            ('--ink', '--lime'): 'lime buttons and the online badge',
+            ('--lime', '--ink'): 'figures on dark panels',
+            ('--ink', '--white'): 'body text',
+            ('--muted-ink', '--white'): 'small secondary text',
+            ('--muted-ink', '--cloud'): 'small secondary text on the page',
+            ('--on-dark-muted', '--ink'): 'secondary text in the sidebar and dark headers',
+            ('--on-dark-muted', '--ink-2'): 'secondary text on raised dark cards',
+            ('--indigo-on-dark', '--ink'): 'accents on dark surfaces',
+            ('--error-ink', '--white'): 'error messages',
+            ('--error-ink', '--error-soft'): 'the cancelled pill',
+            ('--success-ink', '--success-soft'): 'the delivered pill',
+            ('--warning-ink', '--warning-soft'): 'the new-order pill',
+        }
+        for (fg, bg), use in pairs.items():
+            with self.subTest(use):
+                self.assertGreaterEqual(contrast(c(fg), c(bg)), 4.5, f'{fg} on {bg}')
+
+    def test_faint_brand_colours_are_never_small_text(self):
+        # muted #77778A is 4.4:1 on white, error 3.8:1, success 3.2:1, warning 2:1, lime 1.2:1: icons, dots and fills only
+        for selector, body in self.rules():
+            for faint in ('--muted', '--error', '--success', '--warning'):
+                if re.search(rf'(?<![-\w])color:\s*var\({faint}\)', body):
+                    self.assertRegex(selector, r'placeholder|icon|svg|chevron|dot|star|::before|::after', selector)
+            if re.search(r'(?<![-\w])color:\s*var\(--lime\)', body) and not re.search(r'background:\s*var\(--ink', body):
+                self.assertRegex(selector, r'on-dark|dark|side|hero|head|balance|stat|earn|icon|svg|dot', selector)  # lime text sits on ink only
+
+    def test_error_colours_only_on_error_rules(self):
+        for selector, body in self.rules():
+            if re.search(r'var\(--error', body):
+                self.assertRegex(selector.lower(), r'error|danger|destructive|cancel|reject|alert', selector)
+
+    # --- type, size, shape --------------------------------------------------------------------------------------
+    def test_body_text_is_16px_and_headings_are_heavy(self):
+        self.assertRegex(self.rule('body'), r'font:\s*400 16px/1\.5 var\(--font\)')
+        self.assertRegex(self.rule('h1'), r'font-weight:\s*800')
+
+    def test_every_button_like_control_is_at_least_44px_tall(self):
+        found = {}
+        for selector, body in self.rules():
+            m = re.search(r'min-height:\s*(\d+)px', body)
+            for s in (x.strip() for x in selector.split(',')):
+                if m:
+                    found[s] = max(found.get(s, 0), int(m.group(1)))
+        for needed in ('button', '.btn', '.chip', 'input', 'select', '.nav a', '.link', '.side-link', '.seg a'):
+            self.assertGreaterEqual(found.get(needed, 0), 44, f'{needed} must have min-height >= 44px')
+        for selector, height in found.items():
+            if re.search(r'button|btn|chip|input|select|link|nav|seg', selector):
+                self.assertGreaterEqual(height, 44, selector)
+
+    def test_buttons_are_indigo_pills_with_lime_and_quiet_variants(self):
+        btn = self.rule('.btn')
+        self.assertRegex(btn, r'background:\s*var\(--indigo\)')
+        self.assertRegex(btn, r'color:\s*var\(--white\)')
+        self.assertRegex(btn, r'border-radius:\s*var\(--r-pill\)')
+        self.assertRegex(btn, r'min-height:\s*48px')
+        lime = self.rule('.btn-lime')
+        self.assertRegex(lime, r'background:\s*var\(--lime\)')
+        self.assertRegex(lime, r'color:\s*var\(--ink\)')  # never white on lime
+        second = self.rule('.btn-secondary')
+        self.assertRegex(second, r'background:\s*var\(--white\)')
+        self.assertRegex(second, r'color:\s*var\(--ink\)')
+        self.assertRegex(self.rule('.btn-destructive'), r'color:\s*var\(--error-ink\)')
+        for round_one in ('.btn-add', '.btn-step'):
+            body = self.rule(round_one)
+            self.assertRegex(body, r'border-radius:\s*50%')
+            self.assertRegex(body, r'width:\s*44px')
+            self.assertRegex(body, r'min-height:\s*44px')  # as tall as wide, or .btn's 48px makes an oval
+
+    def test_cards_share_one_radius_and_a_soft_shadow(self):
+        card = self.rule('.card')
+        self.assertRegex(card, r'border-radius:\s*var\(--r-lg\)')
+        self.assertRegex(card, r'box-shadow:\s*var\(--shadow-1\)')
+        self.assertRegex(card, r'background:\s*var\(--white\)')
+        self.assertRegex(self.rule('.screen'), r'background:\s*var\(--cloud\)')
+
+    def test_status_pills_pair_a_soft_fill_with_a_readable_ink(self):
+        for state, (fill, ink) in {'placed': ('--warning-soft', '--warning-ink'), 'live': ('--indigo-soft', '--indigo'),
+                                   'delivered': ('--success-soft', '--success-ink'),
+                                   'cancelled': ('--error-soft', '--error-ink')}.items():
+            body = self.rule(f'.pill-{state}')
+            self.assertRegex(body, rf'background:\s*var\({fill}\)', state)
+            self.assertRegex(body, rf'color:\s*var\({ink}\)', state)
+
+    # --- navigation -----------------------------------------------------------------------------------------------
+    def test_the_customer_bar_floats_above_the_page_and_respects_the_safe_area(self):
+        bar = self.rule('.nav')
+        self.assertRegex(bar, r'position:\s*fixed')
+        self.assertRegex(bar, r'env\(safe-area-inset-bottom')
+        self.assertGreaterEqual(int(re.search(r'border-radius:\s*(\d+)px', bar).group(1)), 20)
+        self.assertRegex(bar, r'backdrop-filter:\s*blur\(')
+        self.assertRegex(bar, r'box-shadow:\s*var\(--shadow-2\)')
+        link = self.rule('.nav a')
+        self.assertRegex(link, r'flex-direction:\s*column')
+        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', link).group(1)), 56)
+        icon = self.rule('.nav-icon')
+        self.assertRegex(icon, r'width:\s*24px')
+        self.assertRegex(icon, r'height:\s*24px')
+        self.assertRegex(self.rule('.nav a[aria-current="page"]'), r'color:\s*var\(--indigo\)')
+        base = (WEB / 'templates' / 'base.html').read_text(encoding='utf-8')
+        self.assertIn('viewport-fit=cover', base)  # or env(safe-area-inset-*) is always 0
+
+    def test_the_cart_is_a_raised_indigo_circle_with_a_lime_count(self):
+        cart = self.rule('.nav-cart-bubble')
+        self.assertRegex(cart, r'border-radius:\s*50%')
+        self.assertRegex(cart, r'background:\s*var\(--indigo\)')
+        self.assertGreaterEqual(int(re.search(r'width:\s*(\d+)px', cart).group(1)), 56)
+        self.assertRegex(cart, r'margin-top:\s*-\d+px')  # it rises above the bar
+        badge = self.rule('.nav-badge')
+        self.assertRegex(badge, r'background:\s*var\(--lime\)')
+        self.assertRegex(badge, r'color:\s*var\(--ink\)')
+
+    def test_the_courier_bar_is_dark_with_an_indigo_pill_on_the_current_tab(self):
+        self.assertRegex(self.rule('.nav-dark'), r'background:\s*var\(--ink\)')
+        on = self.rule('.nav-dark a[aria-current="page"]')
+        self.assertRegex(on, r'background:\s*var\(--indigo\)')
+        self.assertRegex(on, r'color:\s*var\(--white\)')
+
+    def test_the_dashboard_sidebar_is_dark_collapses_and_shows_tips_when_collapsed(self):
+        self.assertRegex(self.rule('.side'), r'background:\s*var\(--ink\)')
+        self.assertRegex(self.rule('.side-link[aria-current="page"]'), r'background:\s*var\(--indigo\)')
+        self.assertRegex(self.rule('.shell.is-collapsed'), r'grid-template-columns:\s*76px')
+        self.assertRegex(self.rule('.shell.is-collapsed .side-label'), r'visually|clip|width:\s*1px')
+        self.assertIn('.shell.is-collapsed .side-link:focus-visible::after', self.stripped())  # the tip on keyboard focus too
+        self.assertRegex(self.rule('.shell'), r'transition:\s*grid-template-columns')  # a smooth open and close
+        self.assertRegex(self.rule('.side-badge'), r'background:\s*var\(--lime\)')
+
+    # --- states and motion ------------------------------------------------------------------------------------------
+    def test_interaction_states_exist(self):
+        for state in (':hover', ':focus-visible', ':disabled', ':active', 'prefers-reduced-motion'):
+            self.assertIn(state, self.css, state)
+        self.assertRegex(self.rule('button:focus-visible'), r'outline:\s*3px solid var\(--indigo\)')
+        self.assertRegex(self.rule('.on-dark :focus-visible'), r'outline-color:\s*var\(--lime\)')  # indigo is 2.8:1 on ink
+        self.assertRegex(self.rule('.star:has(input:focus-visible)'), r'outline:\s*3px solid var\(--indigo\)')
+        self.assertRegex(self.css, r'disabled[^}]*opacity:\s*\.45')
 
     def test_hover_effects_only_apply_where_a_pointer_can_hover(self):
-        # on a phone a tap leaves :hover stuck on the last thing touched
         self.assertTrue(self.media_blocks('hover: hover'))
         self.assertNotIn(':hover', self.outside_media('hover: hover'))
 
@@ -263,35 +400,36 @@ class DesignRuleTests(unittest.TestCase):
                 if re.search(r':hover|:active', part) and re.search(r'button|\.btn', part):
                     self.assertIn(':not(:disabled)', part, part)
 
-    def test_the_destructive_button_keeps_its_error_colour_on_hover(self):
-        # .btn:hover alone would turn its red border green: errors use #9A3B1F only
-        body = self.rule('.btn-destructive:not(:disabled):hover')
-        self.assertRegex(body, r'border-color:\s*#9A3B1F')
-
     def test_links_get_an_underline_on_hover_and_a_press_state(self):
         self.assertRegex(self.rule('.link:hover'), r'text-decoration:\s*underline')
         self.assertIn(':active', ' '.join(sel for sel, _ in self.rules() if '.link' in sel))
 
     def test_table_rows_highlight_under_the_pointer(self):
-        self.assertRegex(self.rule('.table tbody tr:hover'), r'background:\s*#F5F5F5')
+        self.assertRegex(self.rule('.table tbody tr:hover'), r'background:\s*var\(--cloud\)')
 
     def test_link_cards_lift_on_hover_and_sink_when_pressed(self):
         self.assertRegex(self.rule('.card[href]:hover'), r'box-shadow')
         lifts = ' '.join(self.media_blocks('prefers-reduced-motion: no-preference'))
-        self.assertRegex(lifts, r'\.card\[href\]:hover[^{]*\{[^}]*translateY\(-1px\)')
+        self.assertRegex(lifts, r'\.card\[href\]:hover[^{]*\{[^}]*translateY\(-2px\)')
         self.assertRegex(lifts, r'\.card\[href\]:active[^{]*\{[^}]*scale\(')
 
     def test_nothing_moves_for_people_who_ask_for_less_motion(self):
         outside = self.outside_media('prefers-reduced-motion: no-preference')
         for selector, body in re.findall(r'([^{}]+)\{([^{}]*)\}', outside):
-            if re.search(r':hover|:active', selector):
+            if re.search(r':hover|:active|aria-current', selector):
                 self.assertNotIn('transform', body, selector)
+            self.assertNotRegex(body, r'(?<![-\w])animation:', selector)  # keyframes run only when motion is welcome
         self.assertRegex(self.css, r'prefers-reduced-motion:\s*reduce[^}]*transition:\s*none')
 
     def test_transitions_only_animate_cheap_properties(self):
         for body in re.findall(r'transition:([^;}]*)', self.stripped()):
             for prop in re.findall(r'(?:^|,)\s*([a-z-]+)', body):
                 self.assertNotIn(prop, ('width', 'height', 'top', 'left', 'margin', 'padding', 'all'), body)
+
+    def test_the_skeleton_shimmer_has_a_still_fallback(self):
+        self.assertRegex(self.rule('.skeleton'), r'background:\s*var\(--border\)')
+        moving = ' '.join(self.media_blocks('prefers-reduced-motion: no-preference'))
+        self.assertRegex(moving, r'\.skeleton\s*\{[^}]*animation:')
 
     # --- pressed-button feedback ------------------------------------------------------------------------------------
     def base_script(self):
@@ -320,203 +458,29 @@ class DesignRuleTests(unittest.TestCase):
         for word in ('fetch', 'XMLHttpRequest', 'localStorage', 'cookie', 'innerHTML', 'eval', 'RWF'):
             self.assertNotIn(word, js)
 
-    def test_a_busy_button_looks_busy_not_disabled_and_needs_no_animation(self):
+    def test_a_busy_button_looks_busy_not_disabled(self):
         body = self.rule('button[aria-busy="true"]')
         self.assertRegex(body, r'cursor:\s*progress')
         self.assertRegex(body, r'opacity:\s*\.7')
         self.assertRegex(self.rule('button[aria-busy="true"]::after'), r"content:\s*'…'")
-        self.assertNotIn('animation', self.css)  # a busy hint that never moves, so reduced motion needs no exception
 
-    def test_cards_and_buttons_for_home_and_menu_have_the_right_shapes_and_sizes(self):
-        add = self.rule('.btn-add')
-        self.assertRegex(add, r'border-radius:\s*50%')  # round, as in the reference
-        self.assertRegex(add, r'width:\s*44px')
-        self.assertRegex(add, r'min-height:\s*44px')  # as tall as it is wide, or the circle is an oval (.btn sets 48px)
-        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', self.rule('.back-pill')).group(1)), 44)
-        self.assertRegex(self.rule('.dish-art'), r'width:\s*64px')
-        self.assertRegex(self.rule('.dish-art'), r'height:\s*64px')
-        self.assertGreaterEqual(int(re.search(r'height:\s*(\d+)px', self.rule('.hero')).group(1)), 120)
-
-    def test_kit_home_shapes_sizes_and_colours(self):
-        self.assertRegex(self.rule('.kit-card'), r'border-radius:\s*24px')
-        self.assertGreaterEqual(int(re.search(r'height:\s*(\d+)px', self.rule('.kit-photo')).group(1)), 180)
-        self.assertRegex(self.rule('.kit-photo img'), r'object-fit:\s*cover')
-        self.assertRegex(self.rule('.kit-search'), r'border-radius:\s*24px')
-        self.assertRegex(self.rule('.screen'), r'background:\s*#FAFAFA')  # the kit's pages are #FAFAFA, with white cards on top
-        self.assertRegex(self.rule('.kit-greet'), r'font:\s*500 18px')
-        self.assertRegex(self.rule('.kit-greet'), r'letter-spacing:\s*\.6px')
-        loc = self.rule('.kit-loc')
-        self.assertRegex(loc, r'font-size:\s*12px')
-        self.assertRegex(loc, r'color:\s*#595959')
-        self.assertRegex(loc, r'letter-spacing:\s*\.6px')
-        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', loc).group(1)), 44)  # it is a link
-        bar = self.rule('.kit-over')
-        self.assertRegex(bar, r'bottom:\s*0')
-        self.assertRegex(bar, r'backdrop-filter:\s*blur\(')
-        self.assertRegex(bar, r'background:\s*rgba\(')
-        self.assertRegex(self.rule('.kit-pill'), r'font-size:\s*11px')
-        self.assertRegex(self.rule('.kit-pill'), r'letter-spacing:\s*\.5px')
-        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', self.rule('.kit-search input')).group(1)), 48)
-        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', self.rule('.kit-pill')).group(1)), 44)
-        self.assertRegex(self.rule('.kit-pill'), r'border-radius:\s*22px')
-        self.assertRegex(self.rule('.kit-pill[aria-current="true"]'), r'background:\s*#171717')  # the selected pill is black
-        self.assertRegex(self.rule('.kit-pin'), r'(?:fill|color|stroke):\s*#F4511E')  # the orange location icon
-        self.assertRegex(self.rule('.kit-title'), r'font:\s*500 15px')
-        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', self.rule('.kit-icon-btn')).group(1)), 44)
-
-    def test_cart_kit_shapes_sizes_and_colours(self):
-        thumb = self.rule('.cart-thumb')
-        self.assertRegex(thumb, r'border-radius:\s*50%')
-        self.assertRegex(thumb, r'width:\s*64px')
-        self.assertRegex(thumb, r'height:\s*64px')
-        self.assertRegex(self.rule('.cart-thumb img'), r'object-fit:\s*cover')
-        panel = self.rule('.cart-summary')
-        self.assertRegex(panel, r'background:\s*#080808')
-        self.assertRegex(panel, r'color:\s*#FFFFFF')
-        self.assertGreaterEqual(int(re.search(r'border-radius:\s*(\d+)px', panel).group(1)), 24)
-        light = self.rule('.btn-light')
-        self.assertRegex(light, r'background:\s*#FFFFFF')
-        self.assertRegex(light, r'color:\s*#171717')
-        self.assertRegex(light, r'border-color:\s*#FFFFFF')  # the default edge is white, not the green .btn edge
-        price = self.rule('.cart-price')
-        self.assertRegex(price, r'color:\s*#171717')  # the kit shows the price in dark ink under the name
-        self.assertRegex(price, r'font-size:\s*18px')
-        line = self.rule('.cart-line')
-        self.assertRegex(line, r'background:\s*#FFFFFF')  # each dish is its own white card
-        self.assertRegex(line, r'border-radius:\s*24px')
-        self.assertNotIn('border-bottom', line)
-        self.assertNotRegex(self.rule('.cart-x'), r'#F4511E')  # small text is never orange (3.6:1 on white)
-        self.assertRegex(self.rule('.cart-summary .row > :first-child'), r'text-transform:\s*uppercase')
-        self.assertRegex(self.rule('.cart-summary .row > :first-child'), r'color:\s*#999999')
-        self.assertRegex(self.rule('.cart-summary .row > :first-child'), r'letter-spacing:\s*1px')
-        self.assertRegex(self.rule('.cart-total > :last-child'), r'font-size:\s*28px')
-        self.assertRegex(light, r'text-transform:\s*uppercase')  # PLACE ORDER style
-        self.assertRegex(light, r'letter-spacing:\s*1px')
-        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', self.rule('.cart-promo input')).group(1)), 48)
-        hover = ''.join(self.media_blocks('hover: hover'))
-        self.assertIn('.btn-light:not(:disabled):hover', hover)  # no green edge on the white pill
-        self.assertRegex(hover, r'\.btn-light:not\(:disabled\):hover \{ border-color: #FFFFFF')
-
-    def test_cart_and_checkout_controls_have_the_right_shapes_and_sizes(self):
-        step = self.rule('.btn-step')
-        self.assertRegex(step, r'border-radius:\s*50%')
-        self.assertRegex(step, r'width:\s*44px')
-        self.assertRegex(step, r'min-height:\s*44px')  # same height as width, or .btn (48px) makes it an oval
-        self.assertGreaterEqual(int(re.search(r'border-radius:\s*(\d+)px', self.rule('.stepper')).group(1)), 24)
-        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', self.rule('.pay-add')).group(1)), 44)
+    def test_the_visually_hidden_helper_still_reaches_screen_readers(self):
         hidden = self.rule('.visually-hidden')
         for needle in ('position: absolute', 'clip', 'width: 1px'):
             self.assertIn(needle, hidden)
-        self.assertNotRegex(hidden, r'display:\s*none|visibility:\s*hidden')  # those would hide it from screen readers too
+        self.assertNotRegex(hidden, r'display:\s*none|visibility:\s*hidden')
 
-    def test_the_tracking_timeline_has_a_connecting_line_and_a_status_card(self):
+    def test_the_tracking_timeline_has_a_connecting_line(self):
         line = self.rule('.step:not(:last-child)::after')
         self.assertRegex(line, r'width:\s*2px')
         self.assertRegex(line, r'position:\s*absolute')
-        self.assertRegex(self.rule('.step.done::before'), r'background:\s*#F4511E;\s*border-color:\s*#F4511E')  # the finished circle is orange
-        self.assertRegex(self.rule('.step.done:not(:last-child)::after'), r'background:\s*#F4511E')  # the finished stretch is orange
-        self.assertRegex(self.rule('.step'), r'position:\s*relative')  # the line is placed against the step
-        self.assertRegex(self.rule('.step.done::before'), r"content:\s*'\\2713'")  # a tick (written as a CSS escape), not a number, once a step is done
-        self.assertRegex(self.rule('.badge-live'), r'background:\s*#171717')  # a black badge: white small text on orange would be too faint
-        css = self.stripped()
-        self.assertGreater(css.index('.badge-live'), css.index('.badge {'))  # same weight as .badge, so it must come later to win
-        self.assertIn('.status-card', [x.strip() for sel, _ in self.rules() for x in sel.split(',')])
+        self.assertRegex(self.rule('.step.done::before'), r'background:\s*var\(--indigo\)')
+        self.assertRegex(self.rule('.step.done:not(:last-child)::after'), r'background:\s*var\(--indigo\)')
+        self.assertRegex(self.rule('.step.done::before'), r"content:\s*'\\2713'")  # a tick once a step is done
 
-    def test_account_and_apply_extras_have_the_right_look(self):
-        self.assertRegex(self.rule('.avatar-lg svg'), r'width:\s*36px')
-        self.assertRegex(self.rule('.card.cta-card'), r'border-color:\s*#F4511E')  # the invitation stands out from the plain phone card
-        self.assertRegex(self.rule('.form-card'), r'padding:\s*16px')
-        self.assertIn('.form-card h3', [x.strip() for sel, _ in self.rules() for x in sel.split(',')])
-
-    def test_courier_screens_have_the_right_shapes_and_sizes(self):
-        self.assertRegex(self.rule('.dot'), r'border-radius:\s*50%')
-        self.assertRegex(self.rule('.dot.on'), r'#F4511E')
-        self.assertRegex(self.rule('.dot.off'), r'#C8C8C8')
-        self.assertGreaterEqual(int(re.search(r'width:\s*(\d+)px', self.rule('.avatar-lg')).group(1)), 72)
-        self.assertRegex(self.rule('.avatar-lg'), r'border-radius:\s*50%')
-        earn = self.rule('.earn')
-        self.assertRegex(earn, r'#F5F5F5')
-        self.assertRegex(self.rule('.earn .stat'), r'#F4511E')
-        self.assertRegex(self.rule('.earn-pair'), r'grid-template-columns:\s*1fr 1fr')  # side by side even on a phone
-        self.assertRegex(self.rule('.earn-today .stat'), r'font-size:\s*(3\d|4\d)px')
-        css = self.stripped()
-        self.assertGreater(css.index('.dot.on'), css.index('.dot {'))  # same weight as .dot, so later wins
-
-    def test_the_bottom_bar_stacks_icon_over_label_and_keeps_its_tap_size(self):
-        link = self.rule('.nav a')
-        self.assertRegex(link, r'flex-direction:\s*column')
-        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', link).group(1)), 56)
-        icon = self.rule('.nav-icon')
-        self.assertRegex(icon, r'width:\s*24px')
-        self.assertRegex(icon, r'height:\s*24px')
-        self.assertNotIn('display: none', icon)
-
-    def test_discover_kit_shapes_sizes_and_colours(self):
-        grid = self.rule('.dish-grid')
-        self.assertIn('display: grid', grid)
-        self.assertRegex(grid, r'grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)')  # two columns that cannot overflow
-        round_photo = self.rule('.dish-round')
-        self.assertRegex(round_photo, r'border-radius:\s*50%')
-        self.assertNotIn('margin-top: -', round_photo)  # in the kit the photo sits inside the card, not over its top edge
-        self.assertRegex(round_photo, r'width:\s*100%')  # it fills the card's width
-        self.assertRegex(round_photo, r'aspect-ratio:\s*1')  # and stays a circle
-        self.assertRegex(self.rule('.dish-round img'), r'object-fit:\s*cover')
-        self.assertGreaterEqual(int(re.search(r'border-radius:\s*(\d+)px', self.rule('.dish-tile')).group(1)), 20)
-        price = self.rule('.tile-price')
-        self.assertRegex(price, r'color:\s*#171717')  # the kit prints the price in dark ink, and orange is never small text
-        self.assertRegex(price, r'font:\s*700 16px')
-        self.assertRegex(self.rule('.tile-from'), r'font-size:\s*11px')
-        self.assertRegex(self.rule('.tile-name'), r'letter-spacing:\s*\.5px')
-        self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', self.rule('.dish-link-tile')).group(1)), 44)
-
-    def test_checkout_kit_shapes_sizes_and_colours(self):
-        on, off = self.rule('.pay-card.on'), self.rule('.pay-card.off')
-        self.assertRegex(on, r'background:\s*#171717')  # the chosen card is the black one
-        self.assertRegex(on, r'color:\s*#FFFFFF')
-        self.assertRegex(off, r'background:\s*#F4511E')  # the unavailable card is the orange one
-        self.assertRegex(off, r'color:\s*#171717')  # white on orange would be too faint
-        self.assertIn('.pay-card.on::after', [x.strip() for sel, _ in self.rules() for x in sel.split(',')])  # the check
-        for card in (self.rule('.pay-card'),):
-            self.assertGreaterEqual(int(re.search(r'border-radius:\s*(\d+)px', card).group(1)), 16)
-            self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', card).group(1)), 96)
-        self.assertIn('overflow-x: auto', self.rule('.pay-cards'))  # cards sit side by side and scroll
-        self.assertIn('scrollbar-width: none', self.stripped())  # no grey scrollbar under the cards
-        map_box = self.rule('.map-preview')
-        self.assertGreaterEqual(int(re.search(r'height:\s*(\d+)px', map_box).group(1)), 120)
-        self.assertGreaterEqual(int(re.search(r'border-radius:\s*(\d+)px', self.rule('.addr-card')).group(1)), 16)  # the card clips the map's corners
-        self.assertRegex(self.rule('.map-pin'), r'fill:\s*#F4511E')
-        self.assertRegex(map_box, r'border-radius:\s*16px')  # the kit insets the map inside the white card, with its own rounded corners
-        self.assertRegex(map_box, r'margin:\s*0 12px 12px')
-        self.assertIn('.pay-card::before', [x.strip() for sel, _ in self.rules() for x in sel.split(',')])  # the card-chip drawing
-        info = self.rule('.order-info .row > :first-child')
-        self.assertRegex(info, r'text-transform:\s*uppercase')
-        self.assertRegex(info, r'letter-spacing:\s*1px')
-        self.assertRegex(self.rule('.order-info .total > :last-child'), r'font-size:\s*28px')
-        dark = self.rule('.btn-dark')
-        self.assertRegex(dark, r'text-transform:\s*uppercase')
-        self.assertRegex(dark, r'letter-spacing:\s*1px')
-        self.assertRegex(dark, r'background:\s*#171717')
-        self.assertRegex(dark, r'color:\s*#FFFFFF')
-        self.assertRegex(dark, r'border-color:\s*#171717')
-        hover = ''.join(self.media_blocks('hover: hover'))
-        self.assertIn('.btn-dark:not(:disabled):hover', hover)  # no green edge on the black pill
-        self.assertRegex(hover, r'\.btn-dark:not\(:disabled\):hover \{ border-color: #171717')
-        self.assertRegex(off, r'opacity:\s*0?\.\d+')  # the unavailable card is faded
-        self.assertRegex(self.rule('.pay-cards'), r'display:\s*flex')  # cards sit side by side
-
-    def test_the_back_pill_reacts_to_hover_and_press_like_other_controls(self):
-        hovers = ' '.join(self.media_blocks('hover: hover'))
-        self.assertIn('.back-pill:hover', hovers)
-        self.assertIn('.back-pill:active', self.stripped())
-
-    def test_the_welcome_screen_uses_only_palette_colours_and_a_tall_pill_button(self):
-        text = (WEB / 'templates' / 'welcome.html').read_text(encoding='utf-8')
-        used = {c.upper() for c in re.findall(r'#[0-9A-Fa-f]{3,8}\b', text)}
-        self.assertEqual(used - {c.upper() for c in PALETTE}, set(), 'colour outside the style guide')
-        self.assertNotIn('#9A3B1F', text.upper())  # the error colour is for errors only
+    def test_the_welcome_pill_button_is_tall(self):
         body = self.rule('.btn-pill')
         self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', body).group(1)), 52)
-        self.assertGreaterEqual(int(re.search(r'border-radius:\s*(\d+)px', body).group(1)), 24)  # a pill, not a box
 
     def test_templates_do_no_money_arithmetic(self):
         for path in (WEB / 'templates').glob('*.html'):
@@ -849,8 +813,8 @@ class PageTests(PageHarness, unittest.TestCase):
             with self.subTest(path):
                 self.assertNotIn('googleapis', text)
                 self.assertNotIn('gstatic', text)
-                self.assertIn('/app/static/fonts/inter-latin.woff2', text)  # preloaded from our own address
-        font = web.get('/app/static/fonts/inter-latin.woff2')
+                self.assertIn('/app/static/fonts/plus-jakarta-sans-latin.woff2', text)  # preloaded from our own address
+        font = web.get('/app/static/fonts/plus-jakarta-sans-latin.woff2')
         self.assertEqual(font.status_code, 200)
         self.assertRegex(font.headers['content-type'], r'font/woff2|application/font-woff2')
         self.assertEqual(font.content[:4], b'wOF2')
@@ -871,17 +835,18 @@ class PageTests(PageHarness, unittest.TestCase):
     def test_the_welcome_screen_greets_a_new_visitor_and_leads_to_sign_in(self):
         r = client(self.app).get('/app/welcome')
         self.assertEqual(r.status_code, 200)
-        self.assertRegex(r.text, r'<h1[^>]*>[^<]*kitchens[^<]*</h1>')
-        self.assertRegex(r.text, r'<a class="btn btn-pill" href="/app/sign-in">Get Started</a>')
+        self.assertRegex(r.text, r'(?s)<h1[^>]*>[^<]*kitchens.*?</h1>')
+        self.assertRegex(r.text, r'<a class="btn btn-pill btn-lime" href="/app/sign-in">Get Started</a>')
         self.assertIn('Kigali Eats', r.text)
         for fact in ('mobile money', 'every step', 'No cash'):  # each one is something the app really does
             self.assertIn(fact, r.text)
         self.assertIn('Deliver with us', r.text)
 
-    def test_the_welcome_art_is_one_decorative_drawing_with_no_images_or_downloads(self):
+    def test_the_welcome_art_is_one_decorative_local_photo_and_no_downloads(self):
         text = client(self.app).get('/app/welcome').text
-        self.assertEqual(len(re.findall(r'<svg[^>]*aria-hidden="true"', text)), 2)  # logo mark and the bowl
-        self.assertNotIn('<img', text)
+        self.assertEqual(len(re.findall(r'<svg[^>]*aria-hidden="true"', text)), 1)  # the logo mark
+        self.assertEqual(re.findall(r'<img src="([^"]+)" alt="" width="\d+" height="\d+">', text), ['/app/static/food/hero-burger.jpg'])
+        self.assertEqual(len(re.findall('<img', text)), 1)  # one photo of our own, sized so nothing jumps
         self.assertNotRegex(text, r'<script[^>]+src=')
 
     def test_a_signed_in_person_skips_the_welcome_screen(self):
@@ -996,22 +961,23 @@ class PageTests(PageHarness, unittest.TestCase):
             self.assertIn(tab, r.text)
 
     def _nav_links(self, html, label):
-        nav = re.search(rf'<nav class="nav" aria-label="{label}">(.*?)</nav>', html, re.S).group(1)
+        nav = re.search(rf'<nav class="nav[^"]*" aria-label="{label}">(.*?)</nav>', html, re.S).group(1)
         return re.findall(r'<a href="([^"]+)"([^>]*)>(.*?)</a>', nav, re.S)
 
     def test_the_customer_bottom_bar_has_an_icon_above_each_label(self):
         links = self._nav_links(self.browser().get('/app/').text, 'Main')
         self.assertEqual([(h, re.sub(r'<[^>]+>', '', t).strip()) for h, _, t in links],
-                         [('/app/', 'Home'), ('/app/orders', 'Orders'), ('/app/cart', 'Cart'), ('/app/more', 'More')])
+                         [('/app/', 'Home'), ('/app/discover', 'Dishes'), ('/app/cart', 'Cart'), ('/app/orders', 'Orders'),
+                          ('/app/more', 'More')])
         for _, _, inner in links:
-            self.assertRegex(inner, r'^\s*<svg class="nav-icon" [^>]*aria-hidden="true"[^>]*>.*</svg>\s*<span>[A-Za-z]+</span>\s*$')
+            self.assertRegex(inner, r'^\s*<span class="nav-(pip|cart-bubble)"><svg class="nav-icon" [^>]*aria-hidden="true"[^>]*>.*</svg></span>\s*<span>[A-Za-z]+</span>\s*$')
             self.assertIn('stroke="currentColor"', inner)  # takes the link's colour, so the active one turns green
             self.assertNotRegex(inner, r'#[0-9A-Fa-f]{3,8}')  # no colour of its own
 
     def test_the_courier_bottom_bar_has_the_same_icons_and_marks_the_current_tab(self):
         r = self.courier_browser().get('/app/courier/earnings')
         links = self._nav_links(r.text, 'Courier')
-        self.assertEqual([re.sub(r'<[^>]+>', '', t).strip() for _, _, t in links], ['Offers', 'Earnings', 'Profile'])
+        self.assertEqual([re.sub(r'<[^>]+>', '', t).strip() for _, _, t in links], ['Deliveries', 'Earnings', 'Profile'])
         for _, _, inner in links:
             self.assertIn('class="nav-icon"', inner)
             self.assertIn('aria-hidden="true"', inner)
@@ -1020,7 +986,7 @@ class PageTests(PageHarness, unittest.TestCase):
     def test_each_bottom_bar_tab_has_its_own_icon(self):
         links = self._nav_links(self.browser().get('/app/').text, 'Main')
         drawings = [re.search(r'<svg.*?</svg>', inner, re.S).group(0) for _, _, inner in links]
-        self.assertEqual(len(set(drawings)), 4)
+        self.assertEqual(len(set(drawings)), 5)
         courier = self._nav_links(self.courier_browser().get('/app/courier/offers').text, 'Courier')
         drawings = [re.search(r'<svg.*?</svg>', inner, re.S).group(0) for _, _, inner in courier]
         self.assertEqual(len(set(drawings)), 3)
@@ -1028,12 +994,11 @@ class PageTests(PageHarness, unittest.TestCase):
     def test_home_has_the_kit_top_bar_greeting_location_and_search(self):
         b = self.browser()
         t = b.get('/app/').text
-        self.assertRegex(t, r'(?s)<header class="kit-top">.*<h1 class="kit-title">Home</h1>.*</header>')
-        self.assertRegex(t, r'<a class="kit-icon-btn" href="/app/more" aria-label="More">')
+        self.assertRegex(t, r'(?s)<header class="app-hero on-dark">.*<h1 class="kit-greet">Good (morning|afternoon|evening)!</h1>.*</header>')
+        self.assertRegex(t, r'<a class="icon-btn" href="/app/orders" aria-label="Your orders">')
         self.assertRegex(t, r'<a class="kit-avatar" href="/app/more" aria-label="Your profile">')
-        self.assertIn('<h2 class="kit-greet">Hi there</h2>', t)
         # the kit has no "Change" word: the whole address line is the link to the area picker
-        self.assertRegex(t, r'(?s)<a class="kit-loc" href="/app/location" aria-label="Delivering to Pinned location\. Change area">\s*<svg[^>]*class="kit-pin".*?</svg>\s*<span>Pinned location</span>\s*</a>')
+        self.assertRegex(t, r'(?s)<a class="kit-loc" href="/app/location" aria-label="Delivering to Pinned location\. Change area">\s*<svg.*?</svg>\s*<span><strong>Pinned location</strong></span>.*?</a>')
         self.assertNotIn('>Change<', t)
         self.assertNotIn('Browse dishes instead', t)
         self.assertRegex(t, r'(?s)<form class="kit-search" method="get" action="/app/" role="search">.*<input type="search" name="q"[^>]*placeholder="Search restaurants"[^>]*aria-label="Search restaurants".*<button class="kit-filter" type="submit" aria-label="Search">')
@@ -1218,10 +1183,11 @@ class PageTests(PageHarness, unittest.TestCase):
         rules = DesignRuleTests.rules
         d = DesignRuleTests()
         d.css = css
-        self.assertRegex(d.rule('.food-add'), r'border-radius:\s*28px')
-        self.assertRegex(d.rule('.food-add'), r'background:\s*#171717')  # the black button
+        self.assertRegex(d.rule('.food-add'), r'border-radius:\s*var\(--r-pill\)')
+        self.assertRegex(d.rule('.food-add'), r'background:\s*var\(--lime\)')  # the lime action on the dark photo
+        self.assertRegex(d.rule('.food-add'), r'color:\s*var\(--ink\)')
         self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', d.rule('.food-add')).group(1)), 56)
-        self.assertRegex(d.rule('.food-total'), r'color:\s*#F4511E')  # the orange price
+        self.assertRegex(d.rule('.food-total'), r'color:\s*var\(--white\)')  # a big white price on the dark glass
         self.assertRegex(d.rule('.food-photo'), r'object-fit:\s*cover')
         body = d.rule('.food-body')
         self.assertRegex(body, r'backdrop-filter:\s*blur')  # the translucent panel
@@ -1229,14 +1195,14 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertRegex(body, r'border:\s*1px solid rgba\(255, 255, 255')
         self.assertRegex(body, r'border-radius:\s*28px;')  # rounded on all four corners, floating above the photo's edge
         self.assertRegex(d.rule('.food-body::before'), r'width:\s*36px')  # the drag handle at the top of the panel
-        self.assertRegex(d.rule('.food-back'), r'background:\s*transparent')  # a bare arrow, no dark disc
+        self.assertRegex(d.rule('.food-back'), r'backdrop-filter:\s*blur')  # a small frosted disc, so the arrow reads on any photo
         self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', d.rule('.food-back')).group(1)), 44)
         self.assertRegex(d.rule('.food-pill'), r'border:\s*1px solid rgba\(255, 255, 255')
         self.assertRegex(d.rule('.ing-art'), r'border:\s*1px solid rgba\(255, 255, 255')
         self.assertRegex(d.rule('.food-step'), r'width:\s*44px')
         self.assertRegex(d.rule('.food-step'), r'min-height:\s*44px')
         self.assertRegex(d.rule('.ing-art'), r'width:\s*64px')
-        self.assertRegex(d.rule('.ing-art'), r'border-radius:\s*16px')
+        self.assertRegex(d.rule('.ing-art'), r'border-radius:\s*var\(--r-md\)')
         self.assertGreaterEqual(int(re.search(r'min-height:\s*(\d+)px', d.rule('.star')).group(1)), 44)
 
     def test_the_dish_photo_matches_by_name_or_is_a_decorative_stand_in(self):
@@ -1251,9 +1217,9 @@ class PageTests(PageHarness, unittest.TestCase):
         r = self.browser().get('/app/discover')
         self.assertEqual(r.status_code, 200)
         t = r.text
-        self.assertRegex(t, r'<a class="kit-icon-btn" href="/app/more"')
-        self.assertIn('<h2 class="kit-greet">Find Your Best Food Here</h2>', t)
-        self.assertRegex(t, r'<form class="kit-search" method="get" action="/app/discover"')
+        self.assertRegex(t, r'<a class="kit-icon-btn" href="/app/" aria-label="Back to home">')
+        self.assertIn('<h1 class="kit-title">Find your food</h1>', t)
+        self.assertRegex(t, r'<form class="kit-search flat" method="get" action="/app/discover"')
         self.assertRegex(t, r'<input[^>]*name="q"[^>]*aria-label="Search dishes"')
         self.assertRegex(t, r'<button class="kit-filter" type="submit" aria-label="Search">')
         self.assertRegex(t, r'<a class="kit-pill" href="/app/discover" aria-current="true">All Food</a>')
@@ -1468,13 +1434,12 @@ class PageTests(PageHarness, unittest.TestCase):
     def test_restaurant_page_has_a_hero_with_a_back_pill_and_one_card_per_dish(self):
         b = self.browser()
         r = b.get('/app/restaurants/r1')
-        self.assertRegex(r.text, r'<div class="hero">\s*<a class="back-pill" href="/app/">Back</a>')
-        self.assertIn('class="hero-art" aria-hidden="true">I<', r.text)
+        self.assertRegex(r.text, r'(?s)<div class="hero">\s*<img src="/app/static/food/[\w.-]+\.jpg" alt=""[^>]*>\s*<a class="back-pill" href="/app/"><svg.*?</svg>Back</a>')
         dishes = re.findall(r'<div class="card card-row dish[ "][^>]*>', r.text)
         self.assertEqual(len(dishes), len(re.findall(r'name="item_id"', r.text)))
         self.assertGreaterEqual(len(dishes), 3)
         self.assertEqual(len([d for d in dishes if 'dish-out' in d]), 1)  # the one sold-out dish
-        self.assertIn('<span class="dish-art" aria-hidden="true">I</span>', r.text)  # Isombe
+        self.assertRegex(r.text, r'<span class="dish-art" aria-hidden="true"><img src="/app/static/food/[\w.-]+\.jpg" alt=""')  # decorative: the name is beside it
         self.assertIn('aria-label="Add Isombe to cart"', r.text)
         self.assertEqual(len(re.findall(r'class="btn btn-add"', r.text)), len(dishes))
 
@@ -1524,7 +1489,7 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertEqual(len(re.findall(r'name="action" value="remove"', r.text)), 2)
         self.assertRegex(r.text, r'<span class="cart-price">' + re.escape(fmt.rwf(9000)))
         self.assertEqual(re.findall(r'<span class="cart-x">([^<]+)</span>', r.text), ['x2', 'x1'])  # the kit's quantity tag
-        self.assertRegex(r.text, r'<a class="btn btn-pill btn-light"[^>]*href="/app/checkout">Go to checkout</a>')
+        self.assertRegex(r.text, r'<a class="btn btn-pill btn-lime"[^>]*href="/app/checkout">Go to checkout <svg')
 
     def test_cart_has_the_kit_top_bar_and_a_dark_summary_panel(self):
         b = self.browser()
@@ -1541,7 +1506,7 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertRegex(panel, r'Delivery fee</span>\s*<span[^>]*>Shown at checkout')  # no fee is invented here
         self.assertRegex(panel, r'<input[^>]*aria-label="Promo code"[^>]*disabled')  # promo codes do not exist yet
         self.assertIn('Promo codes are coming soon', panel)
-        self.assertRegex(panel, r'<a class="btn btn-pill btn-light"[^>]*href="/app/checkout">Go to checkout</a>')
+        self.assertRegex(panel, r'<a class="btn btn-pill btn-lime"[^>]*href="/app/checkout">Go to checkout <svg')
         self.assertNotIn('Place order', r.text)  # an order is only placed on the checkout page
 
     def test_an_empty_cart_offers_a_pill_to_find_restaurants(self):
@@ -1738,7 +1703,7 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertIn('<div class="card order-info"', info)
         self.assertIn('Imizi Kitchen', info)
         self.assertNotIn('Discount', r.text)  # the app has no discounts, so no row is invented
-        self.assertRegex(r.text, r'<button class="btn btn-pill btn-dark" type="submit">Place order · ')
+        self.assertRegex(r.text, r'<button class="btn btn-pill btn-lime" type="submit">Place order · ')
 
     def test_tip_chips_come_from_config_and_change_only_the_tip(self):
         b = self.browser()
@@ -1959,7 +1924,7 @@ class PageTests(PageHarness, unittest.TestCase):
         oid = self.placed_order_id(b)
         self.pay(b, oid)
         r = b.get(f'/app/orders/{oid}')
-        self.assertRegex(r.text, r'<div class="card status-card">\s*<span class="caption">Order status</span>\s*<h2>[A-Za-z ]+</h2>')
+        self.assertRegex(r.text, r'<div class="status-card status-hero">\s*<span class="caption">Order status · Imizi Kitchen</span>\s*<h2>[A-Za-z ]+</h2>')
         self.assertEqual(len(re.findall(r'<li class="step ', r.text)), 5)
         self.assertEqual(len(re.findall(r'class="step now"', r.text)), 1)  # paid and waiting for the restaurant
         self.assertRegex(r.text, r'<button class="btn btn-destructive btn-pill" type="submit">Cancel order</button>')
@@ -1971,7 +1936,7 @@ class PageTests(PageHarness, unittest.TestCase):
         with self.engine.begin() as c:
             c.execute(sa.text("UPDATE orders SET status='cancelled' WHERE id=:i"), {'i': oid})
         r = b.get(f'/app/orders/{oid}')
-        self.assertRegex(r.text, r'<div class="card status-card">\s*<span class="caption">Order status</span>\s*<h2>Cancelled</h2>')
+        self.assertRegex(r.text, r'<div class="status-card status-hero">\s*<span class="caption">Order status · Imizi Kitchen</span>\s*<h2>Cancelled</h2>')
         self.assertNotIn('<li class="step', r.text)
 
     def test_orders_page_separates_active_from_past(self):
@@ -2003,12 +1968,13 @@ class PageTests(PageHarness, unittest.TestCase):
             c.execute(sa.text("UPDATE orders SET status='delivered' WHERE id=:i"), {'i': done})
         r = b.get('/app/orders')
         active_part, past_part = r.text.split('Past orders')
-        self.assertRegex(active_part, r'<div class="card order-card">\s*<div class="card-row">\s*<span class="dish-art" aria-hidden="true">I</span>')
-        self.assertRegex(active_part, r'<span class="badge badge-live"[^>]*>[A-Za-z ]+</span>')
+        self.assertRegex(active_part, r'<article class="card order-card">\s*<div class="order-top">\s*<span class="order-thumb" aria-hidden="true"><img src="/app/static/food/[\w.-]+\.jpg" alt=""')
+        self.assertRegex(active_part, r'<span class="pill pill-(placed|live)">[A-Za-z ]+</span>')
         self.assertRegex(active_part, rf'<a class="btn btn-pill"[^>]*href="/app/orders/{active}">Track order</a>')
-        self.assertRegex(past_part, rf'<a class="card card-row order-past" href="/app/orders/{done}">\s*<span class="dish-art" aria-hidden="true">I</span>')
+        self.assertRegex(past_part, rf'<a class="btn btn-secondary btn-small" href="/app/orders/{done}">View details')
+        self.assertIn('<span class="pill pill-delivered">', past_part)
         self.assertIn('Delivered'.lower(), past_part.lower())
-        self.assertNotIn('badge-live', past_part)  # only orders still in progress are marked live
+        self.assertNotIn('Track order', past_part)  # only orders still in progress are tracked
 
     def test_orders_page_shows_only_my_orders(self):
         mine, other = self.browser(), self.browser()
@@ -2020,7 +1986,7 @@ class PageTests(PageHarness, unittest.TestCase):
         page = self.browser().get('/app/more').text
         self.assertRegex(page, r'(?s)<div class="profile-head">\s*<span class="avatar-lg" aria-hidden="true">\s*<svg.*?</svg>\s*</span>\s*<h2>[^<]+</h2>')
         self.assertRegex(page, r'(?s)<a class="card card-row cta-card" href="/app/courier/apply">\s*<span class="dish-art" aria-hidden="true">\s*<svg.*?</svg>\s*</span>.*?Deliver with Kigali Eats')
-        self.assertEqual(len(re.findall(r'class="btn btn-secondary btn-pill" type="submit">(?:Sign out everywhere|Log out)', page)), 1)
+        self.assertEqual(len(re.findall(r'class="btn btn-destructive btn-pill" type="submit">(?:<svg.*?</svg>)?(?:Sign out everywhere|Log out)', page)), 1)
 
     def test_more_shows_the_phone_and_logs_out(self):
         b = self.browser()
@@ -2089,7 +2055,7 @@ class PageTests(PageHarness, unittest.TestCase):
     def test_stylesheet_is_served(self):
         r = client(self.app).get('/app/static/style.css')
         self.assertEqual(r.status_code, 200)
-        self.assertIn('#F4511E', r.text)
+        self.assertIn('--indigo: #5145E5', r.text)
         self.assertEqual(client(self.app).get('/app/static/nope.css').status_code, 404)
 
     def test_the_stylesheet_is_always_checked_for_changes_so_an_update_shows_at_once(self):
@@ -2105,9 +2071,9 @@ class PageTests(PageHarness, unittest.TestCase):
 
     def test_the_font_files_are_kept_by_the_browser_for_30_days_but_everything_else_is_still_rechecked(self):
         c = client(self.app)
-        font = c.get('/app/static/fonts/inter-latin.woff2')
+        font = c.get('/app/static/fonts/plus-jakarta-sans-latin.woff2')
         self.assertEqual(font.headers['cache-control'], 'public, max-age=2592000')  # 30 days, so a font is fetched once
-        again = c.get('/app/static/fonts/inter-latin.woff2', headers={'If-None-Match': font.headers['etag']})
+        again = c.get('/app/static/fonts/plus-jakarta-sans-latin.woff2', headers={'If-None-Match': font.headers['etag']})
         self.assertEqual(again.status_code, 304)
         self.assertEqual(again.headers['cache-control'], 'public, max-age=2592000')
         for path in ('/app/static/style.css', '/app/static/fonts/README.txt', '/app/static/food/hero-burger.jpg',
@@ -2118,7 +2084,7 @@ class PageTests(PageHarness, unittest.TestCase):
     def test_pages_link_the_stylesheet_and_fonts_and_declare_a_mobile_viewport(self):
         r = self.browser().get('/app/')
         self.assertIn('/app/static/style.css', r.text)
-        self.assertIn('/app/static/fonts/bricolage-grotesque-latin.woff2', r.text)  # our own copy, not Google's
+        self.assertIn('/app/static/fonts/plus-jakarta-sans-latin.woff2', r.text)  # our own copy, not Google's
         self.assertIn('width=device-width', r.text)
 
     # --- restaurant board (R01-R03) --------------------------------------------------------------
@@ -2171,12 +2137,13 @@ class PageTests(PageHarness, unittest.TestCase):
             self.assertIn(r.status_code, (303, 403), path)
             self.assertEqual(cust.post(path, data={}).status_code, 403, path)
 
-    def test_signing_in_as_a_restaurant_lands_on_the_orders_board(self):
+    def test_signing_in_as_a_restaurant_lands_on_the_dashboard(self):
         b = client(self.app)
         phone = '+250788300003'
         b.post('/app/sign-in', data={'phone': phone})
         r = b.post('/app/verify', data={'phone': phone, 'code': self.sender.last(phone)})
-        self.assertEqual((r.status_code, r.headers['location']), (303, '/app/restaurant/orders'))
+        self.assertEqual((r.status_code, r.headers['location']), (303, '/app/restaurant/dashboard'))
+        self.assertEqual(b.get('/app/restaurant/dashboard').status_code, 200)
         self.assertEqual(b.get('/app/restaurant/orders').status_code, 200)
         self.assertEqual(self.browser().get('/app/').status_code, 200)  # customers still land on home
 
@@ -2217,7 +2184,8 @@ class PageTests(PageHarness, unittest.TestCase):
         owner = self.owner_browser()
 
         def where():
-            s = self.sections(owner.get('/app/restaurant/orders').text)
+            page = owner.get('/app/restaurant/orders').text
+            s = self.sections(page.split('id="col-completed"')[-2] if 'id="col-completed"' in page else page)
             return [name for name, html in s.items() if oid[:8] in html]
 
         self.assertEqual(where(), ['New'])
@@ -2764,10 +2732,10 @@ class PageTests(PageHarness, unittest.TestCase):
         courier = self.courier_browser()
         oid = self.ready_order(tip='500')
         page = courier.get('/app/courier/offers').text
-        self.assertRegex(page, r'<div class="card online-card"[^>]*>\s*<span class="dot on" aria-hidden="true"></span>\s*<span class="caption">Your status</span>')
+        self.assertRegex(page, r'<button class="status-pill is-on" type="submit" aria-pressed="true" aria-label="Your status: online\. Go offline" data-online="yes">Online<span class="dot on" aria-hidden="true"></span></button>')
         offer = re.search(r'<article class="card stack offer">.*?</article>', page, re.S).group(0)
         self.assertIn('<span class="dish-art" aria-hidden="true">I</span>', offer)
-        self.assertRegex(offer, r'<div class="earn">\s*<span class="caption">You earn</span>\s*<span class="stat">[\d,]+ RWF</span>')
+        self.assertRegex(offer, r'<div class="earn">\s*<span><span class="caption">You earn</span><span class="stat">[\d,]+ RWF</span></span>')
         self.assertRegex(offer, r'<button class="btn btn-pill" type="submit">Accept</button>')
         courier.post('/app/courier/online', data={'online': 'off'})
         off = courier.get('/app/courier/offers').text
@@ -2779,7 +2747,7 @@ class PageTests(PageHarness, unittest.TestCase):
         oid = self.ready_order()
         courier.post(f'/app/courier/offers/{oid}/accept')
         page = courier.get('/app/courier/offers').text
-        card = re.search(rf'<a class="card card-row" href="/app/courier/orders/{oid}">.*?</a>', page, re.S).group(0)
+        card = re.search(rf'<a class="card active-card" href="/app/courier/orders/{oid}">.*?</a>', page, re.S).group(0)
         self.assertIn('<span class="dish-art" aria-hidden="true">I</span>', card)
         self.assertRegex(card, r'<span class="badge badge-live">Collect</span>')
 
@@ -2789,12 +2757,12 @@ class PageTests(PageHarness, unittest.TestCase):
         courier.post(f'/app/courier/offers/{oid}/accept')
         one = courier.get(f'/app/courier/orders/{oid}').text
         self.assertRegex(one, r'<span class="caption">Step 1 of 2</span>\s*<h2>Collect at Imizi Kitchen</h2>')
-        self.assertRegex(one, r'<button class="btn btn-pill" type="submit">Picked up</button>')
-        self.assertRegex(one, r'<div class="card earn">\s*<p class="caption">You earn</p>')
+        self.assertRegex(one, r'<button class="btn btn-pill btn-lime" type="submit"><svg.*?</svg>Picked up</button>')
+        self.assertRegex(one, r'<div class="card earn">\s*<span><span class="caption">You earn</span>')
         courier.post(f'/app/courier/orders/{oid}/picked-up')
         two = courier.get(f'/app/courier/orders/{oid}').text
         self.assertRegex(two, r'<span class="caption">Step 2 of 2</span>\s*<h2>Deliver to the customer</h2>')
-        self.assertRegex(two, r'<button class="btn btn-pill" type="submit">Mark delivered</button>')
+        self.assertRegex(two, r'<button class="btn btn-pill btn-lime" type="submit"><svg.*?</svg>Mark delivered</button>')
         courier.post(f'/app/courier/orders/{oid}/delivered')
         three = courier.get(f'/app/courier/orders/{oid}').text
         self.assertNotIn('Step ', three)
@@ -2874,7 +2842,7 @@ class PageTests(PageHarness, unittest.TestCase):
         courier = self.courier_browser()
         self.deliver(courier, self.ready_order(tip='500'))
         page = courier.get('/app/courier/earnings').text
-        self.assertRegex(page, r'<div class="card earn-today" data-today="\d+"[^>]*>')
+        self.assertRegex(page, r'<div class="card earn-today on-dark" data-today="\d+"[^>]*>')
         self.assertRegex(page, r'(?s)<div class="earn-pair">\s*<div class="card" data-week="\d+">.*?<div class="card" data-total="\d+">', )
         delivery = re.search(r'<li class="delivery">.*?</li>', page, re.S).group(0)
         self.assertIn('<span class="dish-art" aria-hidden="true">I</span>', delivery)
@@ -2906,7 +2874,8 @@ class PageTests(PageHarness, unittest.TestCase):
         courier = self.courier_browser()
         page = courier.get('/app/courier/profile').text
         self.assertRegex(page, r'<div class="profile-head">\s*<span class="avatar-lg" aria-hidden="true">[A-Z]</span>\s*<h2>[^<]+</h2>')
-        self.assertEqual(len(re.findall(r'class="btn btn-secondary btn-pill" type="submit">Sign out', page)), 2)
+        self.assertEqual(len(re.findall(r'class="btn btn-secondary btn-pill" type="submit"><svg.*?</svg>Sign out</button>', page)), 1)
+        self.assertEqual(len(re.findall(r'class="btn btn-destructive btn-pill" type="submit"[^>]*>Sign out everywhere', page)), 1)
 
     def test_profile_shows_the_courier_their_details_and_signs_out(self):
         courier = self.courier_browser()
@@ -3119,10 +3088,10 @@ class PageTests(PageHarness, unittest.TestCase):
         for page in (ops, queue):
             self.assertIn('href="/app/admin/couriers"', page)
             self.assertIn('href="/app/admin/operations"', page)
-        self.assertRegex(ops, r'<a href="/app/admin/operations" aria-current="page">Live operations</a>')
-        self.assertNotRegex(ops, r'<a href="/app/admin/couriers" aria-current="page"')
-        self.assertRegex(queue, r'<a href="/app/admin/couriers" aria-current="page">Courier verification</a>')
-        self.assertNotRegex(queue, r'<a href="/app/admin/operations" aria-current="page"')
+        self.assertRegex(ops, r'<a class="side-link" href="/app/admin/operations" data-tip="Overview" aria-current="page"><svg.*?</svg><span class="side-label">Overview</span></a>')
+        self.assertNotRegex(ops, r'href="/app/admin/couriers"[^>]*aria-current="page"')
+        self.assertRegex(queue, r'<a class="side-link" href="/app/admin/couriers" data-tip="Couriers" aria-current="page"><svg.*?</svg><span class="side-label">Couriers</span>')
+        self.assertNotRegex(queue, r'href="/app/admin/operations"[^>]*aria-current="page"')
 
     def test_signing_in_as_an_admin_lands_on_the_courier_queue(self):
         b = client(self.app)
@@ -3378,6 +3347,77 @@ class PageTests(PageHarness, unittest.TestCase):
             self.assertEqual(cart['food_rwf'], 9000)  # sold-out lines are not charged
             with self.assertRaises(quoting.RestaurantNotFound):
                 quoting.cart_lines(c, 'nope', [])
+
+    # --- the redesign: dashboards, sidebars, live counts ------------------------------------------------------
+    def test_the_restaurant_dashboard_is_for_owners_and_counts_real_orders(self):
+        anon, cust = client(self.app), self.browser()
+        r = anon.get('/app/restaurant/dashboard')
+        self.assertEqual((r.status_code, r.headers['location']), (303, '/app/sign-in'))
+        self.assertEqual(cust.get('/app/restaurant/dashboard').status_code, 403)
+        owner = self.owner_browser()
+        before = int(self.stat(owner.get('/app/restaurant/dashboard').text, 'live'))
+        oid = self.paid_order()
+        page = owner.get('/app/restaurant/dashboard').text
+        self.assertEqual(int(self.stat(page, 'live')), before + 1)  # paid and not yet delivered
+        self.assertIn(f'#{oid[:8]}', page)  # in the recent orders
+        self.assertRegex(page, r'<a class="side-link" href="/app/restaurant/dashboard" data-tip="Dashboard" aria-current="page">')
+        new = re.search(r'(?s)href="/app/restaurant/orders" data-tip="Orders">.*?</a>', page).group(0)
+        self.assertRegex(new, r'<span class="side-badge" aria-label="(\d+) waiting">')  # the paid order waits to be accepted
+        self.assertNotIn('% on time', page)  # nothing the backend cannot measure
+
+    def test_desk_pages_have_a_collapsible_sidebar_kept_by_a_small_script(self):
+        for b, path in ((self.owner_browser(), '/app/restaurant/orders'), (self.admin_browser(), '/app/admin/operations')):
+            page = b.get(path).text
+            self.assertIn('<body class="desk">', page)
+            self.assertRegex(page, r'<aside class="side on-dark" aria-label="(Restaurant|Admin) menu">')
+            self.assertRegex(page, r'<button class="side-toggle" type="button" data-side-toggle aria-controls="shell" aria-expanded="true" aria-label="Collapse the menu" hidden>')
+            self.assertIn('<script src="/app/static/shell.js"></script>', page)
+            self.assertNotIn('<nav class="nav"', page)  # no phone bar on a desk page
+        js = client(self.app).get('/app/static/shell.js')
+        self.assertEqual(js.status_code, 200)
+        for needle in ("'ke-sidebar'", 'is-collapsed', 'aria-expanded', 'localStorage'):
+            self.assertIn(needle, js.text)
+
+    def test_customer_orders_split_into_all_active_and_past(self):
+        b = self.browser()
+        live = self.placed_order_id(b)
+        self.pay(b, live)
+        done = self.delivered_order(b)
+        everything = b.get('/app/orders').text
+        self.assertIn(live[:8], everything)
+        self.assertIn(done[:8], everything)
+        active = b.get('/app/orders?view=active').text
+        self.assertIn(live[:8], active)
+        self.assertNotIn(done[:8], active)
+        self.assertRegex(active, r'<a href="/app/orders\?view=active" aria-current="page">Active<span class="seg-count">1</span></a>')
+        past = b.get('/app/orders?view=past').text
+        self.assertIn(done[:8], past)
+        self.assertNotIn(live[:8], past)
+        self.assertEqual(b.get('/app/orders?view=nonsense').status_code, 200)  # an unknown tab shows everything
+
+    def test_the_orders_tab_shows_a_dot_only_while_an_order_is_live(self):
+        b = self.browser()
+        self.assertNotIn('nav-dot', b.get('/app/').text)
+        oid = self.placed_order_id(b)
+        self.pay(b, oid)
+        orders_tab = [t for h, _, t in self._nav_links(b.get('/app/').text, 'Main') if h == '/app/orders'][0]
+        self.assertIn('<span class="nav-dot" aria-hidden="true"></span>', orders_tab)
+        self.assertIn('<span class="visually-hidden">, 1 active</span>', orders_tab)  # not a colour-only signal
+
+    def test_the_admin_sidebar_badges_couriers_waiting_for_review(self):
+        self.applicant()
+        page = self.admin_browser().get('/app/admin/operations').text
+        link = re.search(r'(?s)href="/app/admin/couriers" data-tip="Couriers">.*?</a>', page).group(0)
+        self.assertRegex(link, r'<span class="side-badge" aria-label="\d+ waiting">')
+
+    def test_the_courier_home_counts_todays_deliveries_and_pay(self):
+        courier = self.courier_browser()
+        oid = self.ready_order(tip='500')
+        self.deliver(courier, oid)
+        page = courier.get('/app/courier/offers').text
+        self.assertRegex(page, r'<div class="head-stat" data-today-count="1">')
+        self.assertIn(f'data-today="{self.earned(oid)}"', page)
+        self.assertRegex(page, r'<h1>Good (morning|afternoon|evening), Jean!</h1>')
 
 
 if __name__ == '__main__':

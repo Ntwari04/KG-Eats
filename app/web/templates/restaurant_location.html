@@ -2,15 +2,14 @@
 {% block title %}Location{% endblock %}
 {% block body %}
 <div class="pad">
-  <h2>Where your restaurant is</h2>
-  <p class="muted" style="margin-top:4px">Customers only see restaurants that can reach them, so set your pickup point.</p>
+  <div class="page-title"><div><h2>Where your restaurant is</h2><p>Customers only see restaurants that can reach them, so set your pickup point.</p></div></div>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  <div style="margin-top:12px">
+  <div class="menu-grid">
     {% for r in owned %}
     <article class="card stack">
       <div class="row">
         <span class="strong">{{ r.name }}</span>
-        <span class="badge">{{ 'Location set' if r.lat is not none else 'Not set' }}</span>
+        <span class="badge{% if r.lat is none %} pill-quiet{% endif %}">{{ 'Location set' if r.lat is not none else 'Not set' }}</span>
       </div>
       <form method="post" action="/app/restaurant/location" class="locate">
         <input type="hidden" name="restaurant_id" value="{{ r.id }}">
