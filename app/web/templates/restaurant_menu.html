@@ -24,8 +24,8 @@
     </div>
     <div class="menu-grid">
       {% for d in dishes %}
-      <article class="card menu-card{% if not d.available %} is-out{% endif %}">
-        <div class="menu-photo">{% if photos[d.id] %}<img src="/app/static/food/{{ photos[d.id] }}" alt="" width="400" height="225" loading="lazy">{% else %}<span class="menu-letter" aria-hidden="true">{{ d.name[:1]|upper }}</span>{% endif %}{% if not d.available %}<span class="badge pill-quiet">Sold out</span>{% endif %}</div>
+      <article class="card menu-card{% if not d.available %} is-out{% endif %}" id="dish-{{ d.id }}">
+        <div class="menu-photo">{% if photos[d.id] %}<img src="{{ photos[d.id] }}" alt="" width="400" height="225" loading="lazy">{% else %}<span class="menu-letter" aria-hidden="true">{{ d.name[:1]|upper }}</span>{% endif %}{% if not d.available %}<span class="badge pill-quiet">Sold out</span>{% endif %}</div>
         <div class="menu-card-body">
           <div>
             <span class="row-title">{{ d.name }}</span>
@@ -53,6 +53,20 @@
               </label>
               <button class="btn btn-secondary" type="submit">Save details</button>
             </form>
+          </details>
+          <details class="more-edit">
+            <summary>{{ 'Change photo' if uploaded.get(d.id) else 'Add a photo' }} {{ icon('down', '') }}</summary>
+            <form class="stack photo-form" method="post" action="/app/restaurant/menu/{{ d.id }}/photo" enctype="multipart/form-data" style="margin-top:8px">
+              <label for="photo-{{ d.id }}">Photo of {{ d.name }}</label>
+              <input id="photo-{{ d.id }}" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required aria-describedby="photo-rule-{{ d.id }}">
+              <p class="caption" id="photo-rule-{{ d.id }}">JPEG, PNG or WebP, up to {{ photo_limit }}. Customers see it on your menu at once.</p>
+              <button class="btn btn-secondary" type="submit">Upload photo</button>
+            </form>
+            {% if uploaded.get(d.id) %}
+            <form method="post" action="/app/restaurant/menu/{{ d.id }}/photo/remove" style="margin-top:8px">
+              <button class="btn btn-secondary btn-small" type="submit">Remove photo</button>
+            </form>
+            {% endif %}
           </details>
         </div>
       </article>
@@ -103,7 +117,7 @@
         <label for="new-description">Description</label>
         <textarea id="new-description" name="description" maxlength="400" rows="3">{{ adding.description }}</textarea>
       </div>
-      <p class="hint field-wide">A photo is shown when we have one that matches the dish name; otherwise its first letter.</p>
+      <p class="hint field-wide">Add a photo to each dish from its card; until then a dish shows its first letter.</p>
       <div class="field-wide add-dish-actions"><button class="btn" type="submit">{{ icon('plus', '') }}Add dish</button></div>
     </form>
   </details>

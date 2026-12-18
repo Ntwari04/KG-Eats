@@ -35,7 +35,7 @@ from app.placement import BelowMinimumOrder, ItemUnavailable
 from app.payments import service as payments
 from app.payments.provider import ProviderError, SimulatedProvider
 from app.pricing import load_pricing_config
-from app import auth_trail, availability, retention, stats
+from app import auth_trail, availability, dish_photos, retention, stats
 from app.reconciliation import reconciliation_report
 from app.web import config as web_config
 from app.web import routes as web_routes
@@ -490,7 +490,16 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     @app.get('/restaurant/menu')
     def owner_menu(user: dict = Depends(roles('restaurant'))):
         with db() as conn:
-            return menu.list_owner_menu(conn, user['id'])
+            dishes = menu.list_owner_menu(conn, user['id'])
+            uploaded = dish_photos.ids_for(conn, [d['id'] for d in dishes])
+        return [dict(d, photo_url=dish_photos.url(uploaded[d['id']]) if d['id'] in uploaded else None) for d in dishes]
+
+    @app.post('/restaurant/menu/{item_id}/photo', status_code=201)
+    async def upload_menu_photo(item_id: str, file: UploadFile = File(...), user: dict = Depends(roles('restaurant'))):
+        data = await file.read(menu_cfg.photo_max_bytes + 1)  # one byte over is enough to know it is too big
+        with db() as conn:
+            return dish_photos.set_photo(conn, user['id'], item_id, data, now(), menu_cfg.photo_max_bytes,
+                                         scanner=app.state.scanner)
 
     @app.post('/restaurant/menu', status_code=201)
     def add_menu_item(body: NewDishBody, user: dict = Depends(roles('restaurant'))):

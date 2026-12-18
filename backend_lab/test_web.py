@@ -679,7 +679,7 @@ class PageHarness:
 class PageTests(PageHarness, unittest.TestCase):
     # --- guards -----------------------------------------------------------------------------
     WEB_PUBLIC = {('GET', '/app/welcome'), ('GET', '/app/sign-in'), ('POST', '/app/sign-in'), ('POST', '/app/verify'),
-                  ('GET', '/app/privacy'),
+                  ('GET', '/app/privacy'), ('GET', '/app/dish-photos/{photo_id}'),  # a photo on a public menu
                   ('POST', '/app/sign-out'), ('POST', '/app/sign-out-everywhere')}
 
     @staticmethod

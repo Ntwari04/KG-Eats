@@ -29,7 +29,7 @@ _HOME = {'restaurant': '/app/restaurant/dashboard', 'courier': '/app/courier/off
 # (which only exist at all when the operator switched them on)
 _SHARED_EXACT = frozenset({'/', '/health', '/me', '/docs', '/redoc', '/openapi.json', '/app/sign-in', '/app/verify',
                            '/app/sign-out', '/app/sign-out-everywhere', '/app/privacy'})
-_SHARED_PREFIX = ('/auth/', '/app/static/')
+_SHARED_PREFIX = ('/auth/', '/app/static/', '/app/dish-photos/')  # dish photos sit on public menus
 _STAFF = (('/app/admin', 'admin'), ('/admin', 'admin'), ('/app/restaurant', 'restaurant'), ('/restaurant', 'restaurant'),
           ('/app/courier', 'courier'), ('/courier', 'courier'),
           ('/payments', 'admin'))  # the test-only route that forces a payment outcome is an admin tool

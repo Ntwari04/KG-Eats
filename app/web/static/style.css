@@ -690,6 +690,10 @@ p.hint { margin: 0; }
 .area-pick { display: flex; flex-wrap: wrap; gap: 10px; }
 .area-pick select { flex: 1 1 160px; width: auto; }
 .area-pick .btn { flex: none; width: auto; white-space: nowrap; }
+/* the browser's own "Choose file" button, in the design's soft indigo (courier photos and dish photos) */
+input[type="file"] { font-size: 13px; color: var(--muted-ink); }
+input[type="file"]::file-selector-button { margin-right: 10px; padding: 0 14px; min-height: 44px; border: 0; border-radius: var(--r-sm);
+  background: var(--indigo-soft); color: var(--indigo-strong); font: 600 13px var(--font); cursor: pointer; }
 
 /* Maps */
 .map-wrap { position: relative; }

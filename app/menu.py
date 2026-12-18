@@ -24,6 +24,7 @@ from app.auth import text  # lazy sqlalchemy import, so config and price rules w
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / 'config' / 'menu.json'
 ENV_CONFIG_PATH = 'KE_MENU_CONFIG'
+PHOTO_BYTES_LIMIT = 8_000_000  # the request-size limit leaves room for no more
 
 
 class MenuItemNotFound(LookupError):
@@ -35,6 +36,7 @@ class MenuConfig:
     price_step_rwf: int
     min_price_rwf: int
     max_price_rwf: int = 1_000_000
+    photo_max_bytes: int = 1_500_000  # a dish photo; phone photos are bigger, but customers load these on mobile data
 
     def __post_init__(self):
         if type(self.price_step_rwf) is not int or self.price_step_rwf < 1:
@@ -43,14 +45,17 @@ class MenuConfig:
             raise ValueError(f'min_price_rwf must be a whole number, 0 or more, got {self.min_price_rwf!r}')
         if type(self.max_price_rwf) is not int or self.max_price_rwf < max(self.min_price_rwf, 1):
             raise ValueError(f'max_price_rwf must be a whole number above min_price_rwf, got {self.max_price_rwf!r}')
+        if type(self.photo_max_bytes) is not int or not 1 <= self.photo_max_bytes <= PHOTO_BYTES_LIMIT:
+            raise ValueError(f'photo_max_bytes must be a whole number from 1 to {PHOTO_BYTES_LIMIT}, '
+                             f'got {self.photo_max_bytes!r}')
 
 
 def load_menu_config(path=None):
     path = Path(path or os.environ.get(ENV_CONFIG_PATH) or DEFAULT_CONFIG_PATH)
     data = json.loads(path.read_text(encoding='utf-8'))
     keys = {'price_step_rwf', 'min_price_rwf', 'max_price_rwf'}
-    if not isinstance(data, dict) or set(data) != keys:
-        raise ValueError(f'{path}: keys must be exactly {sorted(keys)}')
+    if not isinstance(data, dict) or not keys <= set(data) <= keys | {'photo_max_bytes'}:
+        raise ValueError(f'{path}: keys must be {sorted(keys)}, and optionally photo_max_bytes')
     return MenuConfig(**data)
 
 

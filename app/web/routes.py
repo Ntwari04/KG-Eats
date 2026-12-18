@@ -32,6 +32,7 @@ from pathlib import Path
 from app import scanner as scanning
 from app import surfaces
 from app import tracking as courier_tracking
+from app import dish_photos
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -205,12 +206,15 @@ def _food_file(name):
     return name if (HERE / 'static' / 'food' / name).is_file() else None
 
 
-def dish_photo(name, item_id):
-    """(file, alt) for a dish page: its own photo with the dish name as alt, or (None, '') when there is none."""
+def dish_photo(name, item_id, uploaded=None):
+    """(address, alt) of a dish's photo: the one its restaurant uploaded, else one matched by its name, else
+    (None, '') so its lettered tile shows. `uploaded` is {item_id: photo id} from dish_photos.ids_for."""
+    if uploaded and uploaded.get(item_id):
+        return dish_photos.url(uploaded[item_id]), name
     lowered = name.casefold()
     for word, file in DISH_PHOTOS:
         if word in lowered and _food_file(file):
-            return file, name
+            return f'/app/static/food/{file}', name
     return None, ''  # no photo of this dish: its lettered tile, never a picture of another dish
 
 
@@ -317,6 +321,20 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
 
     def db():
         return engine.begin()
+
+    def uploaded_photos(item_ids):
+        """{item_id: photo id} for those of these dishes whose restaurant uploaded a photo."""
+        with db() as conn:
+            return dish_photos.ids_for(conn, list(item_ids))
+
+    @router.get('/dish-photos/{photo_id}')
+    def dish_photo_file(photo_id: str):
+        """A dish photo, for anyone: it sits on a public menu. Only dish_photos is read, never couriers' files."""
+        with db() as conn:
+            found = dish_photos.read_photo(conn, photo_id)
+        if found is None:
+            return Response(status_code=404, headers={'Cache-Control': 'no-store'})
+        return Response(found['data'], media_type=found['content_type'], headers=dish_photos.SERVE_HEADERS)
 
     def viewer(request):
         """Who is signed in on this request, or None: only for the small counts the menus show."""
@@ -561,8 +579,9 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             category = c if c in cats else ''  # a made-up category shows everything
             rows = discovery.dishes(conn, ids, q, category or None)
             hot = [] if (q or category) else discovery.popular(conn, ids)
+        uploaded = uploaded_photos(d['id'] for d in rows + hot)
         for dish in rows + hot:
-            dish['photo'] = dish_photo(dish['name'], dish['id'])[0]  # decorative; the name sits beside it
+            dish['photo'] = dish_photo(dish['name'], dish['id'], uploaded)[0]  # decorative; the name sits beside it
         return page(request, 'discover.html', dishes=rows, popular=hot, cats=cats, category=category, q=q,
                     here=here, tab='discover')
 
@@ -588,8 +607,9 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         if bar is not None:
             cart, removed = without_sold_out(bar, cart)
         count = sum(cart['i'].values()) if cart['r'] == restaurant_id else 0
+        uploaded = uploaded_photos(d['id'] for d in dishes)
         for dish in dishes:
-            dish['photo'] = dish_photo(dish['name'], dish['id'])[0]  # decorative; the name sits beside it
+            dish['photo'] = dish_photo(dish['name'], dish['id'], uploaded)[0]  # decorative; the name sits beside it
         response = page(request, 'restaurant.html', restaurant_id=restaurant_id, name=name, dishes=dishes,
                         info=nearby.get(restaurant_id), bar=bar, count=count, removed=removed, tab='home',
                         photo=stand_in_photo(restaurant_id))
@@ -616,7 +636,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                 nearby = {r['id']: r for r in quoting.list_nearby(conn, here[0], here[1], pricing_cfg, delivery_cfg)}
         except dish_details.DishNotFound:
             raise WebError(404, 'We could not find that dish.')
-        photo, alt = dish_photo(dish['name'], item_id)
+        photo, alt = dish_photo(dish['name'], item_id, uploaded_photos([item_id]))
         quantity = wanted_quantity(qty)
         ingredients = [{'name': n, 'photo': ingredient_photo(n)} for n in dish['ingredients']]
         base = f'/app/restaurants/{quote(restaurant_id, safe="")}/dishes/{quote(item_id, safe="")}'
@@ -676,8 +696,9 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         shown = priced if priced['lines'] else None
         prep = None
         if shown:
+            uploaded = uploaded_photos(line['item_id'] for line in shown['lines'])
             for line in shown['lines']:
-                line['photo'] = dish_photo(line['name'], line['item_id'])[0]  # decorative; the name sits beside it
+                line['photo'] = dish_photo(line['name'], line['item_id'], uploaded)[0]  # decorative; the name sits beside it
             with db() as conn:
                 prep = conn.execute(text('SELECT prep_time_minutes FROM restaurants WHERE id = :i'),
                                     {'i': cart['r']}).scalar()
@@ -1006,8 +1027,9 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             rows = order_flow.list_restaurant_orders(conn, user['id'])
         offset = timedelta(minutes=web_cfg.utc_offset_minutes)
         recent = sorted(rows, key=lambda r: (r['created_at'], r['id']), reverse=True)[:6]
+        uploaded = uploaded_photos(r['items'][0].get('item_id') for r in recent if r['items'])
         for row in recent:
-            order_row_fields(row, offset)
+            order_row_fields(row, offset, uploaded)
         today = local_now().date()
         return page(request, 'restaurant_dashboard.html', summary=summary, report=report, recent=recent,
                     labels=BOARD_STATUS_LABEL, rating=dish_details.rating_text(summary['rating_tenths']),
@@ -1015,21 +1037,22 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                     volume=charts.bars(charts.days(summary['orders_by_day'], today)),
                     rtab='dashboard', **shop(request, user=user))
 
-    def order_row_fields(row, offset):
+    def order_row_fields(row, offset, uploaded=None):
         """The fields one order row shows, the same on the dashboard and the board."""
         row['short'] = row['id'][:8]
         row['count'] = sum(i['quantity'] for i in row['items'])
         row['title'] = order_title(row['items'])
         row['stamp'] = (row['created_at'] + offset).strftime('%d %b, %H:%M')
-        first = row['items'][0]['name'] if row['items'] else None
-        row['photo'] = dish_photo(first, first)[0] if first else None  # one dish, one photo, on every row
+        first = row['items'][0] if row['items'] else None
+        row['photo'] = dish_photo(first['name'], first.get('item_id'), uploaded)[0] if first else None  # one dish, one photo
 
     def render_board(request, user, error=None, status=200):
         with db() as conn:
             rows = order_flow.list_restaurant_orders(conn, user['id'])
         offset = timedelta(minutes=web_cfg.utc_offset_minutes)
+        uploaded = uploaded_photos(r['items'][0].get('item_id') for r in rows if r['items'])
         for row in rows:
-            order_row_fields(row, offset)
+            order_row_fields(row, offset, uploaded)
             row['when'] = (row['created_at'] + offset).strftime('%H:%M')
         columns = {name: [r for r in rows if r['status'] in states] for name, states in BOARD.items()}
         done = sorted((r for r in rows if r['status'] == 'delivered'), key=lambda r: (r['created_at'], r['id']),
@@ -1087,9 +1110,10 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         with db() as conn:
             written, prep = dish_details.owner_details(conn, user['id'])
             categories = dish_details.owner_categories(conn, user['id'])
-        photos = {d['id']: dish_photo(d['name'], d['id'])[0] for d in dishes}
+        uploaded = uploaded_photos(d['id'] for d in dishes)
+        photos = {d['id']: dish_photo(d['name'], d['id'], uploaded)[0] for d in dishes}
         return page(request, 'restaurant_menu.html', status, groups=groups, rules=menu_cfg, error=error, written=written, prep=prep,
-                    photos=photos, counts={'all': len(dishes), 'available': sum(1 for d in dishes if d['available'])},
+                    photos=photos, uploaded=uploaded, photo_limit=documents.size_label(menu_cfg.photo_max_bytes), counts={'all': len(dishes), 'available': sum(1 for d in dishes if d['available'])},
                     categories=categories, adding=adding or {}, add_error=add_error,
                     rtab='menu', **shop(request, user=user))
 
@@ -1137,6 +1161,37 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         except ValueError as exc:
             return menu_page_response(request, user, 400, str(exc))
         return go('/app/restaurant/menu')
+
+    @router.post('/restaurant/menu/{item_id}/photo', dependencies=[Depends(same_origin)])
+    async def upload_dish_photo(request: Request, item_id: str, photo: UploadFile | None = File(None),
+                                user: dict = Depends(restaurant)):
+        data = await photo.read(menu_cfg.photo_max_bytes + 1) if photo is not None and photo.filename else None
+        try:
+            with db() as conn:
+                dish_photos.set_photo(conn, user['id'], item_id, data, now(), menu_cfg.photo_max_bytes,
+                                      scanner=app.state.scanner)
+        except menu.MenuItemNotFound:
+            raise WebError(404, 'We could not find that dish.')
+        except documents.UploadTooLarge as exc:
+            return menu_page_response(request, user, 413, str(exc))
+        except documents.UnsupportedType as exc:
+            return menu_page_response(request, user, 415, str(exc))
+        except documents.VirusFound as exc:
+            return menu_page_response(request, user, 422, str(exc))
+        except documents.ScanFailed as exc:
+            return menu_page_response(request, user, 503, str(exc))
+        except documents.UploadError as exc:
+            return menu_page_response(request, user, 400, str(exc))
+        return go(f'/app/restaurant/menu#dish-{item_id}')
+
+    @router.post('/restaurant/menu/{item_id}/photo/remove', dependencies=[Depends(same_origin)])
+    def remove_dish_photo(item_id: str, user: dict = Depends(restaurant)):
+        try:
+            with db() as conn:
+                dish_photos.remove_photo(conn, user['id'], item_id)
+        except menu.MenuItemNotFound:
+            raise WebError(404, 'We could not find that dish.')
+        return go(f'/app/restaurant/menu#dish-{item_id}')
 
     @router.post('/restaurant/menu/{item_id}/details', dependencies=[Depends(same_origin)])
     def edit_dish_details(request: Request, item_id: str, description: str = Form(''), ingredients: str = Form(''),

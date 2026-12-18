@@ -30,7 +30,7 @@
     {% for line in cart.lines %}
     <li class="cart-line">
       <div class="card-row">
-        <span class="cart-thumb" aria-hidden="true">{% if line.photo %}<img src="/app/static/food/{{ line.photo }}" alt="" width="72" height="72" loading="lazy">{% else %}{{ line.name[:1] }}{% endif %}</span>
+        <span class="cart-thumb" aria-hidden="true">{% if line.photo %}<img src="{{ line.photo }}" alt="" width="72" height="72" loading="lazy">{% else %}{{ line.name[:1] }}{% endif %}</span>
         <div class="dish-body">
           <span class="strong" style="display:block">{{ line.name }}</span>
           <span class="caption" style="display:block">{{ line.unit_price_rwf|rwf }} each</span>

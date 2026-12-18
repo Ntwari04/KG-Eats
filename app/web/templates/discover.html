@@ -4,7 +4,7 @@
 {% macro tile(d) %}
 <li class="dish-tile">
   <a class="dish-link-tile" href="/app/restaurants/{{ d.restaurant_id }}/dishes/{{ d.id }}">
-    <span class="dish-round" aria-hidden="true">{% if d.photo %}<img src="/app/static/food/{{ d.photo }}" alt="" width="200" height="200" loading="lazy">{% else %}{{ d.name[:1] }}{% endif %}</span>
+    <span class="dish-round" aria-hidden="true">{% if d.photo %}<img src="{{ d.photo }}" alt="" width="200" height="200" loading="lazy">{% else %}{{ d.name[:1] }}{% endif %}</span>
     <span class="tile-name">{{ d.name }}</span>
     <span class="tile-from">{{ d.restaurant_name }}</span>
     <span class="tile-price">{{ d.price_rwf|rwf }}</span>

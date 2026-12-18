@@ -26,6 +26,7 @@ until a real reason to change it appears.
 | `menu.json` `price_step_rwf` | 100 | Dish prices must be a multiple of this | Safe as is, if restaurants price in hundreds |
 | `menu.json` `min_price_rwf` | 500 | Cheapest dish a restaurant may list | Safe as is, unless cheaper items exist |
 | `menu.json` `max_price_rwf` | 1,000,000 | Dearest dish a restaurant may list; stops typing mistakes and overflow | Safe as is, unless large catering platters are sold |
+| `menu.json` `photo_max_bytes` | 1,500,000 (1.5 MB) | Largest dish photo a restaurant may upload. There is no image library to shrink photos, so this keeps menus quick on mobile data | Safe as is; raise it only if owners keep hitting it, or add resizing |
 | `web.json` `tip_presets_rwf` | 0, 500, 1000 | The tip buttons at checkout | Safe as is |
 
 Commission is not in a config file: each restaurant's rate is stored with the restaurant (the demo uses 15% and

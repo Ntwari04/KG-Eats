@@ -57,9 +57,10 @@ def _load(conn, actor_id, order_id, lock=False):
 
 
 def _items(conn, order_id):
-    rows = conn.execute(text('SELECT name_snapshot, unit_price_rwf, quantity, unit_price_rwf * quantity FROM order_items '
-                             'WHERE order_id = :o ORDER BY item_id'), {'o': order_id}).all()
-    return [{'name': n, 'unit_price_rwf': p, 'quantity': q, 'line_rwf': line} for n, p, q, line in rows]
+    rows = conn.execute(text('SELECT item_id, name_snapshot, unit_price_rwf, quantity, unit_price_rwf * quantity '
+                             'FROM order_items WHERE order_id = :o ORDER BY item_id'), {'o': order_id}).all()
+    return [{'item_id': i, 'name': n, 'unit_price_rwf': p, 'quantity': q, 'line_rwf': line}
+            for i, n, p, q, line in rows]
 
 
 def _point(lat, lng):
