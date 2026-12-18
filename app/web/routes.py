@@ -32,7 +32,7 @@ from pathlib import Path
 from app import scanner as scanning
 from app import surfaces
 from app import tracking as courier_tracking
-from app import dish_photos
+from app import dish_photos, onboarding
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -75,6 +75,7 @@ STATUS_LABEL = {'placed': 'Order placed', 'accepted': 'Restaurant accepted', 'pr
                 'cancelled': 'Cancelled'}
 FINISHED = ('delivered', 'cancelled')
 KYC_TABS = {'pending': 'Pending', 'approved': 'Approved', 'suspended': 'Suspended', 'rejected': 'Rejected'}
+RESTAURANT_TABS = {'pending': 'Pending', 'approved': 'Approved', 'rejected': 'Rejected'}
 DOCUMENT_LABEL = {'id': 'National ID photo', 'selfie': 'Selfie', 'licence': 'Driving licence'}
 PHOTO_NAME = {'id': 'national ID', 'selfie': 'face (a selfie)', 'licence': 'driving licence'}
 VEHICLE_LABEL = {'motorbike': 'Motorbike', 'bicycle': 'Bicycle', 'on_foot': 'On foot'}
@@ -298,7 +299,15 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     def language_context(request):  # every page can say t('phrase') in the visitor's language (cookie ke_lang)
         lang = i18n.normalize(request.cookies.get(i18n.COOKIE))
         return {'lang': lang, 't': i18n.translator(lang), 'surface': surface,
-                'home': surfaces.home(surface), 'courier_door': courier_door()}
+                'home': surfaces.home(surface), 'courier_door': courier_door(), 'restaurant_door': restaurant_door()}
+
+    def restaurant_door():
+        """Where "Add your restaurant" leads: the application here, or the restaurant site's sign-in; None for no link."""
+        if surface == 'all':
+            return '/app/restaurant/apply'
+        if surface == 'customer' and app.state.restaurant_site_url:
+            return f'{app.state.restaurant_site_url}/app/sign-in'
+        return None
 
     def courier_door():
         """Where "Deliver with us" leads: the courier application here, or the courier site's sign-in. None when
@@ -361,9 +370,10 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             return {}
         with db() as conn:
             pending = conn.execute(text("SELECT COUNT(*) FROM couriers WHERE status = 'pending'")).scalar()
+            shops = onboarding.count_pending(conn)
             if report is None:
                 report = stats.admin_stats(conn, user['id'], now(), operations_cfg, payments_cfg)
-        return {'couriers': pending, 'alerts': sum(1 for o in report['live_orders'] if o['alert'])}
+        return {'couriers': pending, 'restaurants': shops, 'alerts': sum(1 for o in report['live_orders'] if o['alert'])}
 
     def page(request, template, status=200, **context):
         if 'tab' in context:  # the customer's bottom bar: items waiting in the cart, orders still on their way
@@ -1247,6 +1257,36 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             return location_response(request, user, 400, str(exc))
         return go('/app/restaurant/location')
 
+    # --- restaurant sign-up: the owner applies, an admin decides ---------------------------------------------
+    def restaurant_apply_response(request, user, status=200, error=None, form=None):
+        with db() as conn:
+            application = onboarding.get_application(conn, user['id'])
+        return page(request, 'restaurant_apply.html', status, application=application, error=error,
+                    form=form or {}, areas=web_cfg.areas)
+
+    @router.get('/restaurant/apply')
+    def restaurant_apply_page(request: Request, user: dict = Depends(customer)):
+        return restaurant_apply_response(request, user)
+
+    @router.post('/restaurant/apply', dependencies=[Depends(same_origin)])
+    def restaurant_apply(request: Request, restaurant_name: str = Form(''), owner_name: str = Form(''),
+                         payout_phone: str = Form(''), area: str = Form(''), lat: str | None = Form(None),
+                         lng: str | None = Form(None), user: dict = Depends(customer)):
+        form = {'restaurant_name': restaurant_name, 'owner_name': owner_name, 'payout_phone': payout_phone,
+                'area': area}
+        try:
+            if area == 'here' and not (lat and lng):
+                raise ValueError('We could not get your location. Allow location on this phone, or choose your area.')
+            point, _ = choose_point(web_cfg.areas, None if area == 'here' else area, lat, lng)
+            with db() as conn:
+                onboarding.submit_application(conn, user['id'], restaurant_name, owner_name, point[0], point[1],
+                                              payout_phone, now())
+        except onboarding.ApplicationStateError as exc:
+            return restaurant_apply_response(request, user, 409, str(exc), form)
+        except ValueError as exc:
+            return restaurant_apply_response(request, user, 400, str(exc), form)
+        return go('/app/restaurant/apply')
+
     # --- courier screens: K01 sign-up, K02/K03 offers, K04/K05 steps, K06 earnings, K07 profile ------
     def apply_response(request, user, status=200, error=None, form=None):
         with db() as conn:
@@ -1505,6 +1545,59 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                            if k in row['documents']]
             row['has_typed_refs'] = any(not ref.startswith(documents.REF_PREFIX) for _, _, ref in row['docs'])
         return rows
+
+    # --- admin: restaurants applying to join ----------------------------------------------------------------
+    def render_restaurant_queue(request, user, status='pending', code=200, error=None, typed=None):
+        with db() as conn:
+            rows = onboarding.list_applications(conn, user['id'], status)
+        offset = timedelta(minutes=web_cfg.utc_offset_minutes)
+        for row in rows:
+            row['submitted'] = (row['submitted_at'] + offset).strftime('%d %b %Y, %H:%M')
+            row['area'] = nearest_area(row['lat'], row['lng'])
+        cfg = app.state.onboarding
+        return page(request, 'admin_restaurants.html', code, rows=rows, current=status, tabs=RESTAURANT_TABS,
+                    error=error, typed=typed or {}, suggested=f'{cfg.default_commission_bps / 100:g}',
+                    ceiling=f'{cfg.max_commission_bps / 100:g}', atab='restaurants')
+
+    def nearest_area(lat, lng):
+        """The listed area nearest a point, to name where an applicant is without a map."""
+        if not web_cfg.areas:
+            return None
+        return min(web_cfg.areas, key=lambda a: (a.lat - lat) ** 2 + (a.lng - lng) ** 2).name
+
+    @router.get('/admin/restaurants')
+    def admin_restaurants(request: Request, status: str = 'pending', user: dict = Depends(admin)):
+        if status not in RESTAURANT_TABS:
+            return render_restaurant_queue(request, user, 'pending', 400, 'That is not a status we know.')
+        return render_restaurant_queue(request, user, status)
+
+    @router.post('/admin/restaurants/{user_id}/approve', dependencies=[Depends(same_origin)])
+    def admin_approve_restaurant(request: Request, user_id: str, commission: str = Form(''),
+                                 user: dict = Depends(admin)):
+        try:
+            bps = onboarding.parse_percent(commission, app.state.onboarding)
+            with db() as conn:
+                onboarding.approve(conn, user['id'], user_id, bps, app.state.onboarding, now())
+        except onboarding.ApplicationNotFound:
+            raise WebError(404, 'We could not find that application.')
+        except onboarding.ApplicationStateError as exc:
+            return render_restaurant_queue(request, user, 'pending', 409, str(exc))
+        except ValueError as exc:
+            return render_restaurant_queue(request, user, 'pending', 400, str(exc), {user_id: commission})
+        return go('/app/admin/restaurants?status=approved')
+
+    @router.post('/admin/restaurants/{user_id}/reject', dependencies=[Depends(same_origin)])
+    def admin_reject_restaurant(request: Request, user_id: str, reason: str = Form(''), user: dict = Depends(admin)):
+        try:
+            with db() as conn:
+                onboarding.reject(conn, user['id'], user_id, reason, now())
+        except onboarding.ApplicationNotFound:
+            raise WebError(404, 'We could not find that application.')
+        except onboarding.ApplicationStateError as exc:
+            return render_restaurant_queue(request, user, 'pending', 409, str(exc))
+        except ValueError as exc:
+            return render_restaurant_queue(request, user, 'pending', 400, str(exc))
+        return go('/app/admin/restaurants')
 
     def render_queue(request, user, status, code=200, error=None):
         return page(request, 'admin_couriers.html', code, rows=applications(user, status), current=status,

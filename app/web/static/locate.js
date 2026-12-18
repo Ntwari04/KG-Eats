@@ -17,4 +17,10 @@
     var button = form.querySelector('button');
     if (button) { button.addEventListener('click', function (e) { locate(form, e); }); }
   });
+  /* The restaurant application: "Use my current location" in its area list fills the pin as the form is sent. */
+  document.querySelectorAll('form.apply-restaurant').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      if (form.area.value === 'here' && !form.lat.value) { locate(form, e); }
+    });
+  });
 })();

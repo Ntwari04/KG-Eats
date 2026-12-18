@@ -20,8 +20,9 @@
   </ul>
 
   <a class="btn btn-pill btn-lime" href="/app/sign-in">Get Started</a>
-  {% if courier_door %}<div class="welcome-more">
-    <a class="link" href="{{ courier_door }}">Deliver with us</a>
+  {% if courier_door or restaurant_door %}<div class="welcome-more">
+    {% if courier_door %}<a class="link" href="{{ courier_door }}">Deliver with us</a>{% endif %}
+    {% if restaurant_door %}<a class="link" href="{{ restaurant_door }}">Add your restaurant</a>{% endif %}
   </div>{% endif %}
 </div>
 {% endblock %}

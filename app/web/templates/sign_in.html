@@ -28,9 +28,10 @@
     <p class="caption">We will text you a code.</p>
     <a class="link" href="/app/privacy">How we use your phone number: privacy notice</a>
   </form>
-  {% if courier_door %}
+  {% if courier_door or restaurant_door %}
   <div class="auth-foot">
-    <a class="link" href="{{ courier_door }}">Deliver with us</a>
+    {% if courier_door %}<a class="link" href="{{ courier_door }}">Deliver with us</a>{% endif %}
+    {% if restaurant_door %}<a class="link" href="{{ restaurant_door }}">Add your restaurant</a>{% endif %}
   </div>
   {% endif %}
 </div>

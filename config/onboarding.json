@@ -1,0 +1,4 @@
+{
+  "default_commission_bps": 1500,
+  "max_commission_bps": 5000
+}

@@ -54,16 +54,16 @@ class PureTests(unittest.TestCase):
     def test_who_may_sign_in_where(self):
         self.assertIsNone(surfaces.sign_in_roles('all'))
         self.assertEqual(surfaces.sign_in_roles('customer'), frozenset({'customer'}))
-        self.assertEqual(surfaces.sign_in_roles('restaurant'), frozenset({'restaurant'}))
         self.assertEqual(surfaces.sign_in_roles('admin'), frozenset({'admin'}))
-        # a new courier signs up as a customer and applies on the courier site
+        # a new courier or restaurant owner signs up as a customer and applies on that site
+        self.assertEqual(surfaces.sign_in_roles('restaurant'), frozenset({'restaurant', 'customer'}))
         self.assertEqual(surfaces.sign_in_roles('courier'), frozenset({'courier', 'customer'}))
 
-    def test_only_the_customer_and_courier_sites_make_new_accounts(self):
+    def test_every_site_but_the_admins_makes_new_accounts(self):
         self.assertTrue(surfaces.creates_accounts('all'))
         self.assertTrue(surfaces.creates_accounts('customer'))
         self.assertTrue(surfaces.creates_accounts('courier'))
-        self.assertFalse(surfaces.creates_accounts('restaurant'))
+        self.assertTrue(surfaces.creates_accounts('restaurant'))  # how a new restaurant applies
         self.assertFalse(surfaces.creates_accounts('admin'))
 
     def test_where_each_account_lands(self):
@@ -72,6 +72,7 @@ class PureTests(unittest.TestCase):
         self.assertEqual(surfaces.landing('restaurant', 'restaurant'), '/app/restaurant/dashboard')
         self.assertEqual(surfaces.landing('courier', 'courier'), '/app/courier/offers')
         self.assertEqual(surfaces.landing('courier', 'customer'), '/app/courier/apply')
+        self.assertEqual(surfaces.landing('restaurant', 'customer'), '/app/restaurant/apply')
         self.assertEqual(surfaces.landing('admin', 'admin'), '/app/admin/operations')
         self.assertEqual(surfaces.landing('all', 'admin'), '/app/admin/operations')
 
@@ -416,10 +417,10 @@ class SiteTests(PageHarness, unittest.TestCase):
                     self.assertEqual(c.execute(sa.text('SELECT COUNT(*) FROM users WHERE phone = :p'),
                                                {'p': stranger}).scalar(), 0)
 
-    def test_a_real_code_from_the_customer_site_does_nothing_on_a_staff_site(self):
+    def test_a_real_code_from_the_customer_site_does_nothing_on_the_admin_site(self):
         # codes belong to a phone number, not to a site: a code asked for on the customer site must not open an
-        # account through the admin or restaurant site, and must still work on the customer site afterwards
-        for site in ('restaurant', 'admin'):
+        # account through the admin site, and must still work on the customer site afterwards
+        for site in ('admin',):
             with self.subTest(site=site):
                 stranger = self.phone()
                 customer = client(self.sites['customer'])
@@ -442,7 +443,7 @@ class SiteTests(PageHarness, unittest.TestCase):
             c.execute(sa.text("INSERT INTO users (id, role, phone) VALUES ('own-530','restaurant',:p),"
                               "('cu-530','customer',:q)"), {'p': owner, 'q': cust})
         restaurant, admin = client(self.sites['restaurant']), client(self.sites['admin'])
-        restaurant.post('/app/sign-in', data={'phone': stranger})
+        admin.post('/app/sign-in', data={'phone': stranger})
         self.assertEqual(self.codes_for(stranger), [])
         admin.post('/app/sign-in', data={'phone': cust})
         self.assertEqual(self.codes_for(cust), [])
@@ -451,8 +452,8 @@ class SiteTests(PageHarness, unittest.TestCase):
         restaurant.post('/app/sign-in', data={'phone': owner})
         self.assertEqual(len(self.codes_for(owner)), 1)
 
-    def test_the_customer_and_courier_sites_do_make_customer_accounts(self):
-        for site in ('customer', 'courier'):
+    def test_the_customer_courier_and_restaurant_sites_do_make_customer_accounts(self):
+        for site in ('customer', 'courier', 'restaurant'):
             with self.subTest(site=site):
                 phone = self.phone()
                 b = self.sign_in(site, phone)

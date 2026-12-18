@@ -114,8 +114,9 @@ class HardeningTests(PageHarness, unittest.TestCase):
         self.assertNotIn('strict-transport-security', client(self.app).get('/app/sign-in').headers)
 
     # --- the staff sites' sign-in API -------------------------------------------------------------------------
-    def test_the_staff_sites_api_sends_no_code_to_a_stranger_and_makes_no_account(self):
-        for site, phone in (('admin', '+250788710001'), ('restaurant', '+250788710002')):
+    def test_the_admin_sites_api_sends_no_code_to_a_stranger_and_makes_no_account(self):
+        # the restaurant site does make accounts now: that is how a new restaurant applies (test_onboarding_payouts)
+        for site, phone in (('admin', '+250788710001'),):
             with self.subTest(site=site):
                 api = client(self.sites[site])
                 r = api.post('/auth/request-code', json={'phone': phone})
@@ -403,7 +404,9 @@ class HardeningTests(PageHarness, unittest.TestCase):
             with self.subTest(path=path):
                 html = b.get(path).text
                 self.assertNotIn('coming soon', html.lower())
-                self.assertNotIn('Add your restaurant', html)
+        # these sites were given no restaurant site address, so there is no "Add your restaurant" link to promise
+        self.assertNotIn('Add your restaurant', client(self.sites['customer']).get('/app/sign-in').text)
+        self.assertIn('href="/app/restaurant/apply"', client(self.app).get('/app/sign-in').text)
         self.assertIn('href="/app/courier/apply"', client(self.app).get('/app/welcome').text)
         self.assertIn('href="https://couriers.example/app/sign-in"', client(self.sites['customer']).get('/app/sign-in').text)
         self.assertNotIn('Deliver with us', client(self.bare_customer).get('/app/sign-in').text)  # no door, no sign

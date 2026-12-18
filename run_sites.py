@@ -128,6 +128,7 @@ def main(argv=None, env=None, spawn=spawn, wait_ready=wait_ready, sleep=time.sle
     secret, generated = run_supabase.auth_secret(env)
     child_env = {**env, 'KE_AUTH_SECRET': secret, 'PYTHONUNBUFFERED': '1'}
     child_env.setdefault('KE_COURIER_SITE_URL', f'http://{HOST}:{ports["courier"]}')  # the customer's "Deliver" card
+    child_env.setdefault('KE_RESTAURANT_SITE_URL', f'http://{HOST}:{ports["restaurant"]}')  # "Add your restaurant"
 
     def start(site):
         return spawn(site, [sys.executable, str(ROOT / 'run_supabase.py')] + child_args(site, ports[site], args), child_env)

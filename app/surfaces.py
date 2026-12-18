@@ -17,11 +17,12 @@ import re
 SITES = ('customer', 'restaurant', 'courier', 'admin')
 SURFACES = ('all',) + SITES
 
-# who may sign in where. A new courier signs up as a customer, then applies on the courier site.
-_SIGN_IN = {'customer': frozenset({'customer'}), 'restaurant': frozenset({'restaurant'}),
+# who may sign in where. A new courier or restaurant owner signs up as a customer, then applies on that site.
+_SIGN_IN = {'customer': frozenset({'customer'}), 'restaurant': frozenset({'restaurant', 'customer'}),
             'courier': frozenset({'courier', 'customer'}), 'admin': frozenset({'admin'})}
-# the staff sites only serve accounts that already exist: they never make a new customer account
-_MAKES_ACCOUNTS = frozenset({'all', 'customer', 'courier'})
+# the admin site only serves accounts that already exist: it never makes a new customer account. The courier and
+# restaurant sites do, because that is how someone new applies.
+_MAKES_ACCOUNTS = frozenset({'all', 'customer', 'courier', 'restaurant'})
 
 _HOME = {'restaurant': '/app/restaurant/dashboard', 'courier': '/app/courier/offers', 'admin': '/app/admin/operations'}
 
@@ -64,6 +65,8 @@ def creates_accounts(surface):
 def landing(surface, role):
     if role == 'customer' and surface == 'courier':
         return '/app/courier/apply'
+    if role == 'customer' and surface == 'restaurant':
+        return '/app/restaurant/apply'
     return _HOME.get(role, '/app/')
 
 

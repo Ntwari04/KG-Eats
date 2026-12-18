@@ -21,6 +21,8 @@ KE_SURFACE        which site this server is: customer, restaurant, courier or ad
                   serves everything. Run one server per site, all on the same database. See app/surfaces.py.
 KE_COURIER_SITE_URL the courier site's address, such as https://couriers.example. The customer site's More menu
                   links to it for people who want to deliver; without it that card is left out.
+KE_RESTAURANT_SITE_URL the restaurant site's address, such as https://restaurants.example. The customer site's
+                  "Add your restaurant" link opens it; without it that link is left out.
 KE_SWEEP_EVERY    seconds between the server's own payment sweeps (default 60; 0 or off to switch it off, for
                   example when `python -m app.sweep` runs from a scheduler instead). See app/sweep.py.
 
@@ -70,6 +72,7 @@ def create():
             'money moves. Never run this for real customers.')
     app = create_app(engine, auth, docs_enabled=os.environ.get('KE_API_DOCS') == '1', forwarded_hops=hops,
                      scanner=virus_scanner, simulated_payments=demo, surface=surface,
-                     courier_site_url=os.environ.get('KE_COURIER_SITE_URL') or None)
+                     courier_site_url=os.environ.get('KE_COURIER_SITE_URL') or None,
+                     restaurant_site_url=os.environ.get('KE_RESTAURANT_SITE_URL') or None)
     app.state.sweep = sweep.attach(app, engine, every, retention_cfg=app.state.retention) if every else None  # unpaid payments time out by themselves
     return app

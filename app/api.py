@@ -35,7 +35,7 @@ from app.placement import BelowMinimumOrder, ItemUnavailable
 from app.payments import service as payments
 from app.payments.provider import ProviderError, SimulatedProvider
 from app.pricing import load_pricing_config
-from app import auth_trail, availability, dish_photos, retention, stats
+from app import auth_trail, availability, dish_photos, onboarding, retention, stats
 from app.reconciliation import reconciliation_report
 from app.web import config as web_config
 from app.web import routes as web_routes
@@ -110,12 +110,12 @@ class StreamLimit:
             await self.refuse(Request(scope))(scope, receive, send)
 
 
-def check_site_url(url):
+def check_site_url(url, site='courier'):
     """An http(s) address with a host and nothing after it, such as https://couriers.example, or ValueError."""
     parts = urlparse(url) if isinstance(url, str) else None
     if (parts is None or parts.scheme not in ('http', 'https') or not parts.netloc
             or parts.path not in ('', '/') or parts.query or parts.fragment):
-        raise ValueError('The courier site address must look like https://couriers.example')
+        raise ValueError(f'The {site} site address must look like https://{site}s.example')
     return url.rstrip('/')
 
 
@@ -226,7 +226,8 @@ def roles(*allowed):
 def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simulated_payments=False,
                delivery_cfg=None, pricing_cfg=None, menu_cfg=None, web_cfg=None, docs_enabled=False,
                documents_cfg=None, operations_cfg=None, retention_cfg=None, forwarded_hops=0,
-               scanner=None, wallet_cfg=None, surface='all', courier_site_url=None):
+               scanner=None, wallet_cfg=None, surface='all', courier_site_url=None, restaurant_site_url=None,
+               onboarding_cfg=None):
     """simulated_payments=True adds the test-only route that forces a payment outcome.
     Leave it off anywhere real customers could reach.
 
@@ -241,6 +242,9 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     app.state.body_limit = body_limit
     # the customer site's "Become a courier" card opens the courier site (None: the card is left out there)
     app.state.courier_site_url = check_site_url(courier_site_url) if courier_site_url else None
+    # and its "Add your restaurant" door opens the restaurant site
+    app.state.restaurant_site_url = check_site_url(restaurant_site_url, 'restaurant') if restaurant_site_url else None
+    app.state.onboarding = onboarding_cfg or onboarding.load_onboarding_config()
     app.state.surface = surfaces.parse(surface)
     app.state.session_cookie = surfaces.session_cookie(surface)
     app.state.engine = engine
@@ -627,6 +631,8 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         return handler
 
     app.add_exception_handler(ValueError, problem(400))
+    app.add_exception_handler(onboarding.ApplicationStateError, problem(409))
+    app.add_exception_handler(onboarding.ApplicationNotFound, problem(404))
     app.add_exception_handler(documents.UploadTooLarge, problem(413))
     app.add_exception_handler(documents.UnsupportedType, problem(415))
     app.add_exception_handler(documents.VirusFound, problem(422))

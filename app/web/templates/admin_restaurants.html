@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Restaurant applications{% endblock %}
+{% block body %}
+<div class="pad">
+  <div class="page-title"><div><h2>Restaurant applications</h2><p>Check each restaurant, then approve it with its commission, or reject it with a reason.</p></div></div>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <div class="chips" style="margin-top:12px">
+    {% for key, label in tabs.items() %}
+    <a class="chip{% if key == current %} selected{% endif %}" href="/app/admin/restaurants?status={{ key }}"{% if key == current %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+  {% if rows %}
+  <div class="menu-grid" style="margin-top:12px">
+    {% for r in rows %}
+    <article class="card stack" id="apply-{{ r.user_id }}">
+      <div class="row">
+        <span class="row-title">{{ r.restaurant_name }}</span>
+        <span class="pill {{ 'pill-delivered' if r.status == 'approved' else 'pill-placed' if r.status == 'pending' else 'pill-cancelled' }}">{{ r.status|capitalize }}</span>
+      </div>
+      <dl class="detail-list">
+        <div><dt>Owner</dt><dd>{{ r.owner_name }}</dd></div>
+        <div><dt>Sign-in phone</dt><dd>{{ r.phone|phone }}</dd></div>
+        <div><dt>Payout number</dt><dd>{{ r.payout_phone|phone }}</dd></div>
+        <div><dt>Where</dt><dd>{% if r.area %}Near {{ r.area }} · {% endif %}<a class="link" href="https://www.openstreetmap.org/?mlat={{ '%.5f'|format(r.lat) }}&amp;mlon={{ '%.5f'|format(r.lng) }}#map=17/{{ '%.5f'|format(r.lat) }}/{{ '%.5f'|format(r.lng) }}" target="_blank" rel="noopener noreferrer">See on the map</a></dd></div>
+        <div><dt>Applied</dt><dd>{{ r.submitted }}</dd></div>
+        {% if r.commission_bps is not none %}<div><dt>Commission</dt><dd>{{ r.commission_bps|percent }}</dd></div>{% endif %}
+        {% if r.decision_reason %}<div><dt>Reason given</dt><dd>{{ r.decision_reason }}</dd></div>{% endif %}
+      </dl>
+      {% if r.status == 'pending' %}
+      <form method="post" action="/app/admin/restaurants/{{ r.user_id }}/approve" class="commission-form">
+        <label for="commission-{{ r.user_id }}">Commission on food sales (%)</label>
+        <div class="area-pick">
+          <input id="commission-{{ r.user_id }}" name="commission" type="number" min="0" max="{{ ceiling }}" step="0.01" inputmode="decimal" value="{{ typed.get(r.user_id, suggested) }}" required>
+          <button class="btn" type="submit">Approve</button>
+        </div>
+        <p class="caption">Starts at {{ suggested }}%. At most {{ ceiling }}%.</p>
+      </form>
+      <form method="post" action="/app/admin/restaurants/{{ r.user_id }}/reject" class="stack">
+        <label for="reason-{{ r.user_id }}">Reason for rejecting (the restaurant sees it)</label>
+        <input id="reason-{{ r.user_id }}" name="reason" maxlength="300" required>
+        <button class="btn btn-destructive" type="submit">Reject</button>
+      </form>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty" style="margin-top:12px"><p class="muted">No {{ current }} applications right now.</p></div>
+  {% endif %}
+</div>
+{% endblock %}

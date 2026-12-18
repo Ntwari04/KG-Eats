@@ -44,6 +44,7 @@
     <p class="side-group">People</p>
     <nav class="side-nav" aria-label="People">
       {{ side_link('/app/admin/couriers', 'couriers', 'Couriers', atab == 'couriers', (badges or {}).get('couriers', 0)) }}
+      {{ side_link('/app/admin/restaurants', 'store', 'Restaurants', atab == 'restaurants', (badges or {}).get('restaurants', 0)) }}
     </nav>
     <p class="side-group">Security</p>
     <nav class="side-nav" aria-label="Security">
@@ -68,7 +69,7 @@
         <span class="shop-mark" aria-hidden="true">{{ mark(dark=True) }}</span>
         <div>
           <h1>Kigali Eats admin</h1>
-          <p>{% if atab == 'operations' %}Live view of orders. This page refreshes by itself.{% elif atab == 'sign_ins' %}Who tried to sign in, and what happened.{% elif atab == 'map' %}Where the active couriers are right now.{% else %}Review courier applications.{% endif %}</p>
+          <p>{% if atab == 'operations' %}Live view of orders. This page refreshes by itself.{% elif atab == 'sign_ins' %}Who tried to sign in, and what happened.{% elif atab == 'map' %}Where the active couriers are right now.{% elif atab == 'restaurants' %}Review restaurants applying to join.{% else %}Review courier applications.{% endif %}</p>
         </div>
         {% endif %}
       </div>

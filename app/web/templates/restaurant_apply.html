@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Add your restaurant{% endblock %}
+{% block body %}
+<div class="pad stack">
+  <h2>Add your restaurant</h2>
+  <p class="muted">Sell to customers across Kigali. Tell us about your restaurant; we check it and set you up, usually within two working days.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if application and application.status == 'pending' %}
+  <div class="card status-card">
+    <span class="caption">Application status</span>
+    <p class="strong">{{ application.restaurant_name }} is being reviewed</p>
+    <p class="muted">We will check the details and call you on {{ application.payout_phone|phone }} if we need anything. This page shows the result as soon as there is one.</p>
+  </div>
+  {% else %}
+  {% if application and application.status == 'rejected' %}
+  <div class="card status-card">
+    <span class="caption">Application status</span>
+    <p class="strong">Your application was not approved</p>
+    {% if application.decision_reason %}<p class="muted">{{ application.decision_reason }}</p>{% endif %}
+    <p class="muted">You can fix this and apply again.</p>
+  </div>
+  {% endif %}
+  <form method="post" action="/app/restaurant/apply" class="stack apply-restaurant">
+    <div class="card form-card stack">
+      <h3>Your restaurant</h3>
+      <label>Restaurant name
+        <input name="restaurant_name" maxlength="60" autocomplete="organization" value="{{ form.restaurant_name or (application.restaurant_name if application else '') }}" required>
+      </label>
+      <label>Where is it?
+        <select name="area" required>
+          <option value="here"{% if not form.area or form.area == 'here' %} selected{% endif %}>Use my current location</option>
+          {% for area in areas %}<option value="{{ loop.index0 }}"{% if form.area == loop.index0|string %} selected{% endif %}>{{ area.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <input type="hidden" name="lat" value="">
+      <input type="hidden" name="lng" value="">
+      <p class="caption">Customers only see restaurants that can reach them. You can set the exact pickup point later from your dashboard.</p>
+    </div>
+    <div class="card form-card stack">
+      <h3>About you</h3>
+      <label>Your full name
+        <input name="owner_name" maxlength="100" autocomplete="name" value="{{ form.owner_name or (application.owner_name if application else '') }}" required>
+      </label>
+      <label>Mobile-money number for your payouts
+        <input name="payout_phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0788 123 456" value="{{ form.payout_phone or '' }}" required>
+      </label>
+      <p class="caption">Your earnings from delivered orders are sent to this number. Kigali Eats keeps a commission on food sales, agreed when we approve you.</p>
+    </div>
+    <button class="btn btn-pill" type="submit">Send application</button>
+  </form>
+  {% endif %}
+  <form method="post" action="/app/sign-out"><button class="link" type="submit">Sign out</button></form>
+</div>
+<script src="/app/static/locate.js"></script>
+{% endblock %}

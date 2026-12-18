@@ -684,6 +684,8 @@ class PageTests(PageHarness, unittest.TestCase):
 
     @staticmethod
     def expected_roles(method, path):
+        if path == '/app/restaurant/apply':  # sign-up: a customer applies to add a restaurant
+            return {'customer'}
         if path.startswith('/app/restaurant/'):
             return {'restaurant'}
         if path == '/app/courier/apply':  # sign-up: customers apply; approved couriers read their status
@@ -759,7 +761,7 @@ class PageTests(PageHarness, unittest.TestCase):
         for needle in ('Kigali Eats', 'Phone number', 'Continue', 'Deliver with us'):
             self.assertIn(needle, r.text)
         self.assertIn('href="/app/courier/apply"', r.text)  # a real door: the courier application
-        self.assertNotIn('Add your restaurant', r.text)  # restaurants are signed up by the team, not here
+        self.assertIn('href="/app/restaurant/apply"', r.text)  # and the restaurant application
 
     # --- the privacy notice (the sign-in page used to promise one that did not exist) ----------------------------
     def test_the_sign_in_page_links_to_the_privacy_notice_and_does_not_promise_terms_that_do_not_exist(self):

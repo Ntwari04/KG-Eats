@@ -446,7 +446,8 @@ span.kit-icon-btn { border-color: transparent; background: transparent; box-shad
 .auth-hero h1 { margin-top: 24px; font-size: 26px; }
 .auth-hero p { margin-top: 8px; color: rgba(255, 255, 255, .86); }
 .auth-card { margin: -40px 16px 0; padding: 18px 16px; border: 1px solid var(--glass-border); border-radius: var(--r-xl); background: var(--glass-strong); box-shadow: var(--shadow-2); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
-.auth-foot { padding: 18px 22px 28px; }
+.auth-foot { display: flex; flex-wrap: wrap; gap: 0 20px; padding: 18px 22px 28px; }
+button.link { padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }
 
 /* --- courier ------------------------------------------------------------------------------------------------------------- */
 .courier-head { position: relative; overflow: hidden; padding: 12px 16px 18px; border-radius: 0 0 var(--r-xl) var(--r-xl); background: var(--hero); color: var(--white); }
@@ -690,6 +691,11 @@ p.hint { margin: 0; }
 .area-pick { display: flex; flex-wrap: wrap; gap: 10px; }
 .area-pick select { flex: 1 1 160px; width: auto; }
 .area-pick .btn { flex: none; width: auto; white-space: nowrap; }
+.area-pick input { flex: 1 1 110px; width: auto; }
+/* an application's facts: small label over its value, as many columns as fit */
+.detail-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px 16px; margin: 0; }
+.detail-list dt { font-size: 12px; font-weight: 500; color: var(--muted-ink); }
+.detail-list dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 /* the browser's own "Choose file" button, in the design's soft indigo (courier photos and dish photos) */
 input[type="file"] { font-size: 13px; color: var(--muted-ink); }
 input[type="file"]::file-selector-button { margin-right: 10px; padding: 0 14px; min-height: 44px; border: 0; border-radius: var(--r-sm);
