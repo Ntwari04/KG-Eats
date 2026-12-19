@@ -1,0 +1,81 @@
+# Putting Kigali Eats online
+
+One Linux server runs everything except the database: Caddy (HTTPS), the four sites and the road router. The database
+stays on Supabase (docs/supabase.md). The files are in `deploy/` and the `Dockerfile` at the top of the repo.
+
+```
+internet ──443──> Caddy ──> customer    kigalieats.rw
+                        ├─> restaurant  restaurant.kigalieats.rw
+                        ├─> courier     courier.kigalieats.rw
+                        └─> admin       admin.kigalieats.rw   (only from ADMIN_ALLOWED_IPS)
+                 sites ──> osrm (road distances, Rwanda map)        sites ──> Supabase Postgres
+```
+
+Only Caddy is reachable from outside. The sites and the router listen on a private Docker network.
+
+## What you need first
+
+| What | Notes |
+|---|---|
+| A server | Ubuntu 24.04, 2 vCPU, 4 GB memory, 40 GB disk (Hetzner CX22, DigitalOcean 4 GB or similar). Preparing the Rwanda map needs about 1 GB of memory for a few minutes. Choose a region close to your Supabase project. |
+| A domain | Any registrar. You add five DNS records (below). |
+| Supabase | The connection string from docs/supabase.md section 1, with `+psycopg` after `postgresql`. |
+| Africa's Talking | A live account, its username and API key, and ideally a registered sender ID. Without SMS nobody can sign in. |
+
+## Step by step
+
+1. **DNS.** At your registrar, add an `A` record pointing at the server's IP address for each of: the domain itself,
+   `www`, `restaurant`, `courier` and `admin`. Wait until `ping restaurant.yourdomain` answers with that address.
+2. **Docker.** On the server: `curl -fsSL https://get.docker.com | sh`, then log out and in again.
+3. **Firewall.** Allow only SSH (22), HTTP (80) and HTTPS (443):
+   `ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw enable`.
+4. **The code.** `git clone https://github.com/Ntwari04/KG-Eats.git && cd KG-Eats/deploy`
+5. **Settings.** `cp .env.example .env`, then edit `.env`:
+   - `DOMAIN`, `ACME_EMAIL`, and `ADMIN_ALLOWED_IPS` (your office or VPN address; leave it open only if you must).
+   - `KE_DATABASE_URL` from Supabase.
+   - `KE_AUTH_SECRET`: run `python3 -c "import secrets; print(secrets.token_hex(32))"` and paste the result. Keep it
+     the same forever: changing it signs everybody out.
+   - The Africa's Talking settings.
+   Then `chmod 600 .env`. Never commit it (it is in `.gitignore`).
+6. **Start.** `docker compose up -d --build`. The first start takes a few minutes: it builds the app, brings the
+   database up to date (`migrate`), downloads the Rwanda map and prepares it for the router (`osrm-map`,
+   `osrm-prepare`), then starts the router, the four sites and Caddy. Caddy fetches the HTTPS certificates itself.
+7. **The first admin.** `docker compose run --rm admin python deploy/make_admin.py 0788123456` with your own number.
+   It refuses a number that already has another kind of account.
+8. **Check.** Open `https://admin.yourdomain/app/sign-in`, sign in with the code sent by SMS, and look at Live
+   operations: "Payment sweep: running" and "Road distances: on, and the router answers" should both be green.
+   `docker compose ps` should show every service `running` (or `exited (0)` for the three one-off steps).
+
+## Day to day
+
+| Task | Command (in `deploy/`) |
+|---|---|
+| See what is running | `docker compose ps` |
+| Read a site's log | `docker compose logs -f --tail 100 customer` (JSON lines, no personal data) |
+| Update to the latest code | `git pull && docker compose up -d --build` (migrations run first, automatically) |
+| Restart one site | `docker compose restart courier` |
+| Refresh the road map (monthly is plenty) | `docker compose run --rm --entrypoint sh osrm-map -c 'rm -f /data/*'` then `docker compose up -d --force-recreate osrm-map osrm-prepare osrm` |
+| Turn on photo virus scanning | uncomment `KE_CLAMD=clamav:3310` in `.env`, then `docker compose --profile scan up -d` (about 1.5 GB more memory) |
+| Stop everything | `docker compose down` (keeps certificates and the map; never add `-v` unless you mean to delete them) |
+
+## How the pieces behave
+
+- **HTTPS.** Caddy ends HTTPS and tells the sites so (`X-Forwarded-Proto`). The sites then mark sign-in cookies
+  `Secure` and send `Strict-Transport-Security`. Courier location sharing works only over HTTPS, so this is what turns
+  the live courier map on for real phones.
+- **One payment sweep.** Only the admin site runs it (the other three have `KE_SWEEP_EVERY=0`). If the admin site is
+  down, unpaid payments are not timed out until it is back; the board says so.
+- **Road distances.** Fees and courier pay use the road distance from OSRM plus `delivery.json` `road_margin_bps`
+  (0 to start). If the router is down or finds no road, that quote uses the straight line plus `safety_margin_bps`
+  (30%), so ordering never stops; each order records which one priced it (`orders.distance_method`), and the admin
+  board shows a red warning while the router is not answering.
+- **Sign-in trail.** `KE_FORWARDED_HOPS=1` makes the trail record the visitor's address as Caddy saw it.
+
+## Not covered yet
+
+- **Real payments.** The app still has only the simulated payment provider, and production never switches on the demo
+  "mark as paid" button. Until MTN MoMo or Airtel Money is connected, orders on this server cannot be paid.
+- **Backups.** Supabase backs up the database (check your plan's retention). The server itself holds nothing that
+  cannot be rebuilt, except the certificates, which Caddy fetches again if lost.
+- **Monitoring.** Nothing pages you when a site is down. A free uptime checker on `https://yourdomain/health` and the
+  three other `/health` addresses is the minimum.

@@ -1,0 +1,12 @@
+# Only what the image needs; never secrets, local databases or the design files
+**
+!requirements.txt
+!alembic.ini
+!run_supabase.py
+!app/**
+!config/**
+!migrations/**
+!deploy/make_admin.py
+!run_demo.py
+**/__pycache__
+**/*.pyc

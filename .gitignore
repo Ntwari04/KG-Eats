@@ -14,3 +14,6 @@ __pycache__/
 # Internal planning documents: kept on disk, not in the repository
 Kigali Eats *.pdf
 rates.doc
+
+# Production settings for the deploy folder (secrets)
+deploy/.env

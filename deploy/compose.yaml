@@ -1,0 +1,130 @@
+# Kigali Eats on one server: Caddy (HTTPS) in front of the four sites, plus the road router. See docs/deploy.md.
+#
+#   cd deploy && cp .env.example .env   (then fill it in)
+#   docker compose up -d --build
+#
+# Only Caddy publishes ports (80 and 443). The sites, the router and the optional virus scanner are reachable only
+# on the private network inside this file. The database is Supabase, outside this server (KE_DATABASE_URL in .env).
+
+x-site: &site
+  image: kigali-eats:latest                  # built once, by the migrate service below
+  pull_policy: never
+  restart: unless-stopped
+  env_file: .env
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    osrm:
+      condition: service_started
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+  logging: &logs
+    driver: json-file
+    options: {max-size: "10m", max-file: "5"}
+
+x-site-env: &site-env
+  KE_FORWARDED_HOPS: "1"                     # Caddy is the one proxy in front; the sign-in trail reads the address it saw
+  KE_ROUTING_URL: http://osrm:5000           # road distances; falls back to the straight line if it does not answer
+  KE_COURIER_SITE_URL: https://courier.${DOMAIN:?set DOMAIN in deploy/.env}
+  KE_RESTAURANT_SITE_URL: https://restaurant.${DOMAIN:?set DOMAIN in deploy/.env}
+
+services:
+  # Builds the app image, brings the database up to date, then stops. Every site waits for it.
+  migrate:
+    image: kigali-eats:latest
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    env_file: .env
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    restart: "no"
+    logging: *logs
+
+  customer:
+    <<: *site
+    environment:
+      <<: *site-env
+      KE_SURFACE: customer
+      KE_SWEEP_EVERY: "0"
+
+  restaurant:
+    <<: *site
+    environment:
+      <<: *site-env
+      KE_SURFACE: restaurant
+      KE_SWEEP_EVERY: "0"
+
+  courier:
+    <<: *site
+    environment:
+      <<: *site-env
+      KE_SURFACE: courier
+      KE_SWEEP_EVERY: "0"
+
+  # The admin site also runs the payment sweep and the clean-up rounds (the only site that does).
+  admin:
+    <<: *site
+    environment:
+      <<: *site-env
+      KE_SURFACE: admin
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    env_file: .env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data                     # the HTTPS certificates: keep this volume
+      - caddy-config:/config
+    depends_on: [customer, restaurant, courier, admin]
+    logging: *logs
+
+  # --- road distances: the OpenStreetMap map of Rwanda, prepared once, then served by OSRM --------------------
+  osrm-map:
+    image: curlimages/curl:8.11.1
+    user: "0"
+    volumes: [osrm-data:/data]
+    environment:
+      OSRM_MAP_URL: ${OSRM_MAP_URL:-https://download.geofabrik.de/africa/rwanda-latest.osm.pbf}
+    entrypoint: ["sh", "-c", "test -s /data/rwanda.osm.pbf || curl -fsSL --retry 3 -o /data/rwanda.osm.pbf \"$$OSRM_MAP_URL\""]
+    restart: "no"
+    logging: *logs
+
+  osrm-prepare:
+    image: ghcr.io/project-osrm/osrm-backend:v26.11.0-debian
+    volumes: [osrm-data:/data]
+    entrypoint: ["sh", "-c", "test -s /data/rwanda.osrm.mldgr || (osrm-extract -p /opt/car.lua /data/rwanda.osm.pbf && osrm-partition /data/rwanda.osrm && osrm-customize /data/rwanda.osrm)"]
+    depends_on:
+      osrm-map:
+        condition: service_completed_successfully
+    restart: "no"
+    logging: *logs
+
+  osrm:
+    image: ghcr.io/project-osrm/osrm-backend:v26.11.0-debian
+    restart: unless-stopped
+    volumes: [osrm-data:/data]
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "200", "/data/rwanda.osrm"]
+    depends_on:
+      osrm-prepare:
+        condition: service_completed_successfully
+    logging: *logs
+
+  # --- optional: virus scanning of courier photos. Start with `--profile scan` and set KE_CLAMD=clamav:3310 in .env.
+  clamav:
+    image: clamav/clamav:stable
+    profiles: [scan]
+    restart: unless-stopped
+    logging: *logs
+
+volumes:
+  caddy-data:
+  caddy-config:
+  osrm-data:

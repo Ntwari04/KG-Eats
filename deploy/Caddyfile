@@ -1,0 +1,40 @@
+# Caddy gets and renews the HTTPS certificates itself (Let's Encrypt) once DOMAIN points at this server.
+# It adds X-Forwarded-For and X-Forwarded-Proto, which the sites trust (see Dockerfile and KE_FORWARDED_HOPS).
+{
+	email {$ACME_EMAIL}
+}
+
+(site) {
+	encode zstd gzip
+	request_body {
+		max_size 25MB
+	}
+}
+
+# Customers: the main address, and www. sent to it
+{$DOMAIN} {
+	import site
+	reverse_proxy customer:8000
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}
+
+restaurant.{$DOMAIN} {
+	import site
+	reverse_proxy restaurant:8000
+}
+
+courier.{$DOMAIN} {
+	import site
+	reverse_proxy courier:8000
+}
+
+# Admins: only from the addresses in ADMIN_ALLOWED_IPS (everyone else gets a plain 403)
+admin.{$DOMAIN} {
+	import site
+	@outsider not remote_ip {$ADMIN_ALLOWED_IPS}
+	respond @outsider "Forbidden" 403
+	reverse_proxy admin:8000
+}
