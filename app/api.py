@@ -36,7 +36,7 @@ from app.placement import BelowMinimumOrder, ItemUnavailable
 from app.payments import service as payments
 from app.payments.provider import ProviderError, SimulatedProvider
 from app.pricing import load_pricing_config
-from app import auth_trail, availability, dish_photos, heartbeat, onboarding, payouts, retention, stats
+from app import auth_trail, availability, dish_photos, favourites, heartbeat, onboarding, payouts, retention, stats
 from app.reconciliation import reconciliation_report
 from app.web import config as web_config
 from app.web import routes as web_routes
@@ -484,6 +484,23 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         with db() as conn:
             return order_flow.move_order(conn, user['id'], order_id, 'cancelled')
 
+    @app.get('/favourites')
+    def my_favourites(user: dict = Depends(roles('customer'))):
+        with db() as conn:
+            return {'restaurants': favourites.listed(conn, user['id'])}
+
+    @app.put('/favourites/{restaurant_id}', status_code=204)
+    def add_favourite(restaurant_id: str, user: dict = Depends(roles('customer'))):
+        with db() as conn:
+            favourites.add(conn, user['id'], restaurant_id)
+        return Response(status_code=204)
+
+    @app.delete('/favourites/{restaurant_id}', status_code=204)
+    def remove_favourite(restaurant_id: str, user: dict = Depends(roles('customer'))):
+        with db() as conn:
+            favourites.remove(conn, user['id'], restaurant_id)
+        return Response(status_code=204)
+
     @app.post('/orders/{order_id}/pay')
     def pay_order(order_id: str, body: PayBody, user: dict = Depends(roles('customer'))):
         with db() as conn:
@@ -702,6 +719,9 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     app.add_exception_handler(ClaimUnavailable, problem(409))
     app.add_exception_handler(PermissionError, problem(403))
     app.add_exception_handler(order_flow.OrderNotFound, problem(404))
+    app.add_exception_handler(favourites.RestaurantNotFound, problem(404))
+    app.add_exception_handler(favourites.TooManyFavourites,
+                              problem(409))
     app.add_exception_handler(RateLimited, problem(429))
     app.add_exception_handler(PhoneLocked, problem(429))
     app.add_exception_handler(AuthError, problem(401))

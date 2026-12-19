@@ -244,6 +244,20 @@ span.kit-icon-btn { border-color: transparent; background: transparent; box-shad
 .back-pill svg { width: 18px; height: 18px; }
 .shop-card { position: relative; z-index: 1; margin: -32px 16px 0; padding: 16px; border: 1px solid var(--glass-border); border-radius: var(--r-xl); background: var(--glass-strong); box-shadow: var(--shadow-2); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
 .shop-facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.shop-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+/* favourite heart: a 44 px target around a 20 px drawing; filled indigo when on */
+.fav-btn { flex: none; }
+.fav-btn button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--glass-border); border-radius: var(--r-pill); background: var(--glass-strong); color: var(--muted-ink); cursor: pointer; }
+.fav-btn svg { width: 20px; height: 20px; }
+.fav-btn button[aria-pressed="true"] { color: var(--indigo); }
+.fav-btn button[aria-pressed="true"] svg { fill: currentColor; }
+.fav-btn button:focus-visible { outline: 3px solid var(--indigo); outline-offset: 2px; }
+.kit-card-wrap { position: relative; }
+.kit-card-wrap .kit-card { height: 100%; }
+.fav-on-photo { position: absolute; top: 4px; right: 4px; }
+.fav-on-photo button { border-color: transparent; background: rgba(255, 255, 255, .92); box-shadow: var(--shadow-1); }
+.fav-list { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
+.fav-row { gap: 8px; }
 .dish { gap: 12px; }
 .dish-link { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; color: inherit; text-decoration: none; }
 .dish-body { display: block; flex: 1; min-width: 0; }
@@ -879,10 +893,10 @@ button:not(:disabled):active, .btn:not(:disabled):active, .chip:active, .card[hr
   .nav-cart:active .nav-cart-bubble { transform: scale(.94); }
   .skeleton { background: linear-gradient(90deg, var(--border) 0%, var(--cloud) 50%, var(--border) 100%) 0 0 / 200% 100%; animation: shimmer 1.2s linear infinite; }
   .kpi, .dish-tile, .kit-card, .order-card, .offer { animation: rise .35s var(--ease) both; }
-  .kpi:nth-child(2), .dish-tile:nth-child(2), .kit-card:nth-child(2), .order-card:nth-child(2), .offer:nth-child(2) { animation-delay: .04s; }
-  .kpi:nth-child(3), .dish-tile:nth-child(3), .kit-card:nth-child(3), .order-card:nth-child(3), .offer:nth-child(3) { animation-delay: .08s; }
-  .kpi:nth-child(4), .dish-tile:nth-child(4), .kit-card:nth-child(4), .order-card:nth-child(4), .offer:nth-child(4) { animation-delay: .12s; }
-  .kpi:nth-child(n+5), .dish-tile:nth-child(n+5), .kit-card:nth-child(n+5), .order-card:nth-child(n+5), .offer:nth-child(n+5) { animation-delay: .16s; }
+  .kpi:nth-child(2), .dish-tile:nth-child(2), .kit-card-wrap:nth-child(2) .kit-card, .order-card:nth-child(2), .offer:nth-child(2) { animation-delay: .04s; }
+  .kpi:nth-child(3), .dish-tile:nth-child(3), .kit-card-wrap:nth-child(3) .kit-card, .order-card:nth-child(3), .offer:nth-child(3) { animation-delay: .08s; }
+  .kpi:nth-child(4), .dish-tile:nth-child(4), .kit-card-wrap:nth-child(4) .kit-card, .order-card:nth-child(4), .offer:nth-child(4) { animation-delay: .12s; }
+  .kpi:nth-child(n+5), .dish-tile:nth-child(n+5), .kit-card-wrap:nth-child(n+5) .kit-card, .order-card:nth-child(n+5), .offer:nth-child(n+5) { animation-delay: .16s; }
   .chart-line { stroke-dasharray: 1600; animation: draw .9s var(--ease) both; }
   .status-pill.is-on .dot { animation: pulse 2s ease-out infinite; }
   @keyframes shimmer { to { background-position: -200% 0; } }

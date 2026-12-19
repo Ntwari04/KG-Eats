@@ -32,7 +32,7 @@ from pathlib import Path
 from app import scanner as scanning
 from app import surfaces
 from app import tracking as courier_tracking
-from app import dish_photos, onboarding, payouts
+from app import dish_photos, favourites, onboarding, payouts
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -180,7 +180,9 @@ def write_cart(request, response, cart):
         response.delete_cookie(CART_COOKIE)
 
 
-HOME_SORTS = {'all': 'All', 'near': 'Nearest', 'fee': 'Lowest fee'}
+HOME_SORTS = {'all': 'All', 'near': 'Nearest', 'fee': 'Lowest fee', 'fav': 'Favourites'}
+# where the favourite button may send the customer back to: a page of this site, never another address
+SAFE_NEXT = re.compile(r'^/app/[A-Za-z0-9_\-/?=&.%+]*$')
 
 # Stand-in pictures for the restaurant cards on Home: the app holds no photo of any restaurant yet, so a stable
 # food photo is picked from the ones in static/food. They are decorative (alt=""), never presented as the restaurant's own.
@@ -564,8 +566,11 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             return go('/app/location')
         with db() as conn:
             rows = deliverable(conn, here)
+            favs = favourites.ids(conn, user['id'])
         q = q.strip()[:60]
         sort = s if s in HOME_SORTS else 'all'
+        if sort == 'fav':
+            rows = [r for r in rows if r['id'] in favs]
         if q:
             rows = [r for r in rows if q.casefold() in r['name'].casefold()]
         if sort == 'near':
@@ -577,8 +582,11 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             name = conn.execute(text('SELECT full_name FROM users WHERE id = :i'), {'i': user['id']}).scalar()
         hour = local_now().hour
         greeting = 'Good morning' if hour < 12 else 'Good afternoon' if hour < 18 else 'Good evening'
+        here_url = '/app/' + ('?' + urlencode({k: v for k, v in (('s', sort), ('q', q)) if v and v != 'all'})
+                              if q or sort != 'all' else '')
         return page(request, 'home.html', restaurants=rows, here=here, tab='home', q=q, sort=sort,
                     sorts=list(HOME_SORTS.items()), photos=photos, greeting=greeting, first=first_name(name),
+                    favs=favs, here_url=here_url,
                     hero=_food_file('hero-burger.jpg'), promo=_food_file('promo-skewers.jpg'))
 
     # --- discovery: every dish we can deliver, two to a row ----------------------------------------------
@@ -612,6 +620,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                 nearby = {r['id']: r for r in deliverable(conn, here)}
                 name = conn.execute(text('SELECT name FROM restaurants WHERE id = :i'),
                                     {'i': restaurant_id}).scalar()
+                favourite = restaurant_id in favourites.ids(conn, user['id'])
                 cart = read_cart(request)
                 bar = None
                 if cart['r'] == restaurant_id:
@@ -627,10 +636,41 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             dish['photo'] = dish_photo(dish['name'], dish['id'], uploaded)[0]  # decorative; the name sits beside it
         response = page(request, 'restaurant.html', restaurant_id=restaurant_id, name=name, dishes=dishes,
                         info=nearby.get(restaurant_id), bar=bar, count=count, removed=removed, tab='home',
-                        photo=stand_in_photo(restaurant_id))
+                        photo=stand_in_photo(restaurant_id), favourite=favourite)
         if removed:
             write_cart(request, response, cart)
         return response
+
+    # --- favourite restaurants ------------------------------------------------------------------------------
+    @router.post('/favourites/{restaurant_id}', dependencies=[Depends(same_origin)])
+    def favourite(request: Request, restaurant_id: str, action: str = Form(''), next: str = Form(''),
+                  user: dict = Depends(customer)):
+        if action not in ('add', 'remove'):
+            raise WebError(400, 'Unknown favourite action.')
+        try:
+            with db() as conn:
+                if action == 'add':
+                    favourites.add(conn, user['id'], restaurant_id)
+                else:
+                    favourites.remove(conn, user['id'], restaurant_id)
+        except favourites.RestaurantNotFound:
+            raise WebError(404, 'We could not find that restaurant.')
+        except favourites.TooManyFavourites:
+            raise WebError(409, f'You can keep up to {favourites.MAX_FAVOURITES} favourite restaurants. '
+                                'Remove one first.')
+        back = next if SAFE_NEXT.match(next or '') else f'/app/restaurants/{quote(restaurant_id, safe="")}'
+        return go(back)
+
+    @router.get('/favourites')
+    def favourites_page(request: Request, user: dict = Depends(customer)):
+        here = read_location(request)
+        with db() as conn:
+            rows = favourites.listed(conn, user['id'])
+            nearby = {r['id']: r for r in deliverable(conn, here)} if here and rows else {}
+        for r in rows:
+            r['info'] = nearby.get(r['id'])
+            r['photo'] = stand_in_photo(r['id'])
+        return page(request, 'favourites.html', rows=rows, here=here, tab='more')
 
     def wanted_quantity(raw):
         """1 to MAX_QUANTITY. Anything that is not a whole number counts as 1; a huge one is capped."""

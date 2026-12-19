@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% from "_favourite.html" import heart %}
 {% block title %}{{ name }}{% endblock %}
 {% block body %}
 <div class="hero">
@@ -7,7 +8,7 @@
   <a class="back-pill" href="/app/">{{ icon('back', '') }}Back</a>
 </div>
 <section class="shop-card">
-  <h2>{{ name }}</h2>
+  <div class="shop-head"><h2>{{ name }}</h2>{{ heart(restaurant_id, name, favourite, '/app/restaurants/' ~ restaurant_id) }}</div>
   {% if info %}
   <div class="shop-facts">
     <span class="badge">{{ icon('location', 'nav-icon') }}{{ info.distance_m|km }} away</span>

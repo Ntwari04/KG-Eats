@@ -103,7 +103,7 @@ class BottomBarTests(PageHarness, unittest.TestCase):
 @unittest.skipUnless(READY, SKIP)
 class MorePageTests(PageHarness, unittest.TestCase):
     ACCOUNT = [('/app/more/personal', 'Personal info'), ('/app/more/wallet', 'Wallet'),
-               ('/app/more/address', 'Default delivery address'), ('/app/more/reviews', 'Rating & review')]
+               ('/app/favourites', 'Favourite restaurants'), ('/app/more/address', 'Default delivery address'), ('/app/more/reviews', 'Rating & review')]
     SETTINGS = [('/app/more/language', 'Language'), ('/app/more/whatsapp', 'WhatsApp number'),
                 ('/app/more/about', 'About us')]
 

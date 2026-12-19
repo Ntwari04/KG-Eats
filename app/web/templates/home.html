@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon, mark %}
+{% from "_favourite.html" import heart %}
 {% block title %}Kigali Eats{% endblock %}
 {% block body %}
 <div class="home">
@@ -51,6 +52,7 @@
     {% if restaurants %}
     <div class="kit-list">
       {% for r in restaurants %}
+      <div class="kit-card-wrap">
       <a class="kit-card" href="/app/restaurants/{{ r.id }}">
         <span class="kit-photo">
           {% if photos[r.id] %}<img src="/app/static/food/{{ photos[r.id] }}" alt="" width="600" height="450" loading="lazy">{% endif %}
@@ -62,12 +64,18 @@
           <span class="kit-fee">Delivery {{ r.delivery_fee_rwf|rwf }}</span>
         </span>
       </a>
+      {{ heart(r.id, r.name, r.id in favs, here_url, 'fav-btn fav-on-photo') }}
+      </div>
       {% endfor %}
     </div>
     {% else %}
     <div class="empty" style="margin-top:14px">
       <svg class="empty-art" viewBox="0 0 148 120" aria-hidden="true"><circle cx="74" cy="62" r="50" fill="#EEEDFD"/><circle cx="68" cy="56" r="22" fill="none" stroke="#5145E5" stroke-width="7"/><path d="M84 72l18 18" stroke="#5145E5" stroke-width="8" stroke-linecap="round"/><circle cx="112" cy="30" r="8" fill="#C6F36B"/></svg>
-      {% if q %}
+      {% if sort == 'fav' and not q %}
+      <h2>No favourites yet</h2>
+      <p class="muted">Tap the heart on a restaurant to keep it here.</p>
+      <a class="btn btn-secondary" href="/app/">Show all restaurants</a>
+      {% elif q %}
       <h2>Nothing found</h2>
       <p class="muted">No restaurants match &ldquo;{{ q }}&rdquo;. Try another name.</p>
       <a class="btn btn-secondary" href="/app/">Show all restaurants</a>

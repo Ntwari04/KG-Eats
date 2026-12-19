@@ -368,7 +368,7 @@ class SettingsPageTests(PageHarness, unittest.TestCase):
     def test_the_more_menu_rows_all_lead_to_working_pages(self):
         b = self.browser()
         links = re.findall(r'class="menu-row" href="([^"]+)"', b.get('/app/more').text)
-        self.assertEqual(len(links), 7)
+        self.assertEqual(len(links), 8)
         for link in links:
             self.assertEqual(b.get(link).status_code, 200, link)
 

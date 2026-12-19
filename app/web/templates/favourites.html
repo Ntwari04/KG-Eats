@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_favourite.html" import heart %}
+{% block title %}Favourite restaurants{% endblock %}
+{% block body %}
+<div class="pad">
+  <div class="kit-top">
+    <a class="kit-icon-btn" href="/app/more" aria-label="{{ t('more.back') }}">{{ icon('back', '') }}</a>
+    <h1 class="kit-title">Favourites</h1>
+    <span class="kit-icon-btn" aria-hidden="true"></span>
+  </div>
+  {% if rows %}
+  <ul class="fav-list">
+    {% for r in rows %}
+    <li class="card card-row fav-row">
+      <a class="dish-link" href="/app/restaurants/{{ r.id }}">
+        <span class="dish-art" aria-hidden="true">{% if r.photo %}<img src="/app/static/food/{{ r.photo }}" alt="" width="64" height="64" loading="lazy">{% else %}{{ r.name[:1] }}{% endif %}</span>
+        <span class="dish-body">
+          <span class="strong" style="display:block">{{ r.name }}</span>
+          {% if r.info %}
+          <span class="caption" style="display:block">{{ r.info.distance_m|km }} away · Delivery {{ r.info.delivery_fee_rwf|rwf }}</span>
+          {% elif here %}
+          <span class="caption" style="display:block">Does not deliver to {{ here[2] }}</span>
+          {% endif %}
+        </span>
+      </a>
+      {{ heart(r.id, r.name, True, '/app/favourites') }}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty" style="margin-top:12px">
+    <svg class="empty-art" viewBox="0 0 148 120" aria-hidden="true"><circle cx="74" cy="62" r="50" fill="#EEEDFD"/><path d="M74 92s-26-16-31-33c-4-12 4-24 16-24 7 0 12 4 15 10 3-6 8-10 15-10 12 0 20 12 16 24-5 17-31 33-31 33z" fill="#FFFFFF" stroke="#5145E5" stroke-width="5" stroke-linejoin="round"/><circle cx="112" cy="30" r="8" fill="#C6F36B"/></svg>
+    <h2>No favourites yet</h2>
+    <p class="muted">Tap the heart on a restaurant to keep it here.</p>
+    <a class="btn" href="/app/">Find restaurants</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

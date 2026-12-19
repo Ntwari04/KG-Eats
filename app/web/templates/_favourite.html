@@ -1,0 +1,9 @@
+{% from "_icons.html" import icon %}
+{# The favourite button: a form, so it works without JavaScript. `next` brings the customer back to this page. #}
+{% macro heart(restaurant_id, name, on, next, cls='fav-btn') -%}
+<form class="{{ cls }}" method="post" action="/app/favourites/{{ restaurant_id }}">
+  <input type="hidden" name="action" value="{{ 'remove' if on else 'add' }}">
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" aria-pressed="{{ 'true' if on else 'false' }}" aria-label="{{ ('Remove ' ~ name ~ ' from favourites') if on else ('Add ' ~ name ~ ' to favourites') }}">{{ icon('heart', '') }}</button>
+</form>
+{%- endmacro %}
