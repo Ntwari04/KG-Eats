@@ -31,6 +31,15 @@
   {% else %}
   <p class="health caption" data-scanner="off"><span class="dot" aria-hidden="true"></span>Photo virus scan: off. Courier photos are stored without being scanned.</p>
   {% endif %}
+
+  {% set roads = report.roads %}
+  {% if roads.state == 'ok' %}
+  <p class="health ok caption" data-roads="ok"><span class="dot" aria-hidden="true"></span>Road distances: on, and the router answers.</p>
+  {% elif roads.state == 'down' %}
+  <p class="error" role="alert" data-roads="down">The road router is not answering, so delivery fees and courier pay use the straight line plus {{ roads.margin }} until it is back.</p>
+  {% else %}
+  <p class="health caption" data-roads="off"><span class="dot" aria-hidden="true"></span>Road distances: off. Fees and courier pay use the straight line plus {{ roads.margin }}.</p>
+  {% endif %}
   </div>
 
   <div class="kpis" style="margin-top:16px">

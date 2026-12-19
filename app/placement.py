@@ -93,8 +93,11 @@ def check_minimum(food_rwf, min_order_rwf):
 
 
 def place_order(conn, customer_id, restaurant_id, items, address, distance_m, tip_rwf, key, cfg,
-                dropoff=None, min_order_rwf=0, max_tip_rwf=None):
+                dropoff=None, min_order_rwf=0, max_tip_rwf=None, distance_method='straight'):
     """items = [{'item_id': 'm1', 'quantity': 2}]. Returns the order row as a dict.
+
+    distance_method says how distance_m was measured ('road' or 'straight', see app/quoting.py) and is kept on the
+    order, so finance can tell which orders were priced by the straight line while road routing was down.
 
     dropoff is the customer's (lat, lng) pin; it is validated, stored and part of the
     request hash, so retrying with a moved pin is refused."""
@@ -125,6 +128,8 @@ def place_order(conn, customer_id, restaurant_id, items, address, distance_m, ti
     if restaurant is None:
         raise ValueError('Unknown restaurant')
 
+    if distance_method not in ('road', 'straight'):
+        raise ValueError('distance_method must be road or straight')
     lines, subtotal = price_items(conn, restaurant_id, normalized)
     check_minimum(subtotal, min_order_rwf)
 
@@ -133,14 +138,15 @@ def place_order(conn, customer_id, restaurant_id, items, address, distance_m, ti
     conn.execute(text(
         'INSERT INTO orders (id, customer_id, restaurant_id, address, subtotal_rwf, delivery_rwf, '
         'commission_rwf, total_rwf, status, idempotency_key, request_hash, '
-        'tip_rwf, courier_pay_rwf, platform_take_rwf, distance_m, dropoff_lat, dropoff_lng) VALUES '
+        'tip_rwf, courier_pay_rwf, platform_take_rwf, distance_m, dropoff_lat, dropoff_lng, distance_method) VALUES '
         "(:id, :customer, :restaurant, :address, :subtotal, :delivery, :commission, :total, 'placed', "
-        ':key, :hash, :tip, :pay, :take, :distance, :dlat, :dlng)'),
+        ':key, :hash, :tip, :pay, :take, :distance, :dlat, :dlng, :method)'),
         {'id': order_id, 'customer': customer_id, 'restaurant': restaurant_id, 'address': address,
          'subtotal': split.food_rwf, 'delivery': split.delivery_fee_rwf,
          'commission': split.commission_rwf, 'total': split.total_rwf, 'key': key,
          'hash': request_hash, 'tip': split.tip_rwf, 'pay': split.courier_pay_rwf,
-         'take': split.platform_take_rwf, 'distance': distance_m, 'dlat': pin[0], 'dlng': pin[1]})
+         'take': split.platform_take_rwf, 'distance': distance_m, 'dlat': pin[0], 'dlng': pin[1],
+         'method': distance_method})
     for item_id, name, price, qty in lines:
         conn.execute(text('INSERT INTO order_items (order_id, item_id, name_snapshot, '
                           'unit_price_rwf, quantity) VALUES (:o, :i, :n, :p, :q)'),

@@ -553,13 +553,17 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         return response
 
     # --- C03: home ---------------------------------------------------------------------------------------
+    def deliverable(conn, here):
+        """Restaurants that deliver to this pin, nearest first, by road when the router answers (app/quoting.py)."""
+        return quoting.list_nearby(conn, here[0], here[1], pricing_cfg, delivery_cfg, app.state.road_router)
+
     @router.get('/')
     def home(request: Request, q: str = '', s: str = 'all', user: dict = Depends(customer)):
         here = read_location(request)
         if here is None:
             return go('/app/location')
         with db() as conn:
-            rows = quoting.list_nearby(conn, here[0], here[1], pricing_cfg, delivery_cfg)
+            rows = deliverable(conn, here)
         q = q.strip()[:60]
         sort = s if s in HOME_SORTS else 'all'
         if q:
@@ -585,7 +589,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             return go('/app/location')
         q = q.strip()[:60]
         with db() as conn:
-            ids = [r['id'] for r in quoting.list_nearby(conn, here[0], here[1], pricing_cfg, delivery_cfg)]
+            ids = [r['id'] for r in deliverable(conn, here)]
             cats = discovery.categories(conn, ids)
             category = c if c in cats else ''  # a made-up category shows everything
             rows = discovery.dishes(conn, ids, q, category or None)
@@ -605,7 +609,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         try:
             with db() as conn:
                 dishes = quoting.menu(conn, restaurant_id)
-                nearby = {r['id']: r for r in quoting.list_nearby(conn, here[0], here[1], pricing_cfg, delivery_cfg)}
+                nearby = {r['id']: r for r in deliverable(conn, here)}
                 name = conn.execute(text('SELECT name FROM restaurants WHERE id = :i'),
                                     {'i': restaurant_id}).scalar()
                 cart = read_cart(request)
@@ -644,7 +648,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         try:
             with db() as conn:
                 dish = dish_details.get_dish(conn, restaurant_id, item_id)
-                nearby = {r['id']: r for r in quoting.list_nearby(conn, here[0], here[1], pricing_cfg, delivery_cfg)}
+                nearby = {r['id']: r for r in deliverable(conn, here)}
         except dish_details.DishNotFound:
             raise WebError(404, 'We could not find that dish.')
         photo, alt = dish_photo(dish['name'], item_id, uploaded_photos([item_id]))
@@ -727,7 +731,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         try:
             with db() as conn:
                 context['quote'] = quoting.quote(conn, cart['r'], cart_items(cart), here[0], here[1], tip,
-                                                 pricing_cfg, delivery_cfg)
+                                                 pricing_cfg, delivery_cfg, app.state.road_router)
                 context['restaurant_name'] = conn.execute(
                     text('SELECT name FROM restaurants WHERE id = :i'), {'i': cart['r']}).scalar()
         except quoting.RestaurantNotFound:
@@ -816,19 +820,21 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         address = here[2] + (f': {landmark.strip()}' if landmark.strip() else '')
         try:
             with db() as conn:
-                distance = quoting.restaurant_distance_m(conn, cart['r'], here[0], here[1], delivery_cfg)
+                distance, measured_by = quoting.restaurant_distance(conn, cart['r'], here[0], here[1], delivery_cfg,
+                                                                    app.state.road_router)
                 if method == 'wallet':  # the order and its payment are one transaction: no money, no order
                     order = placement.place_order(
                         conn, user['id'], cart['r'], cart_items(cart), address, distance, tip_value, key, pricing_cfg,
                         dropoff=(here[0], here[1]), min_order_rwf=delivery_cfg.min_order_rwf,
-                        max_tip_rwf=delivery_cfg.max_tip_rwf)
+                        max_tip_rwf=delivery_cfg.max_tip_rwf, distance_method=measured_by)
                     payments.pay_with_wallet(conn, user['id'], order['id'], now())
                     placed = {'order': order}
                 else:
                     placed = payments.place_and_pay(
                         conn, provider, user['id'], cart['r'], cart_items(cart), address, distance, tip_value, key,
                         pricing_cfg, payer_phone, now(), dropoff=(here[0], here[1]),
-                        min_order_rwf=delivery_cfg.min_order_rwf, max_tip_rwf=delivery_cfg.max_tip_rwf)
+                        min_order_rwf=delivery_cfg.min_order_rwf, max_tip_rwf=delivery_cfg.max_tip_rwf,
+                        distance_method=measured_by)
         except wallet.InsufficientFunds:
             return refuse(409, 'Not enough money in your wallet. Add money, or pay by mobile money.')
         except payments.PaymentStateError as exc:
@@ -1497,6 +1503,9 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             week = stats.trend(conn, user['id'], now(), web_cfg.utc_offset_minutes)
             top = stats.top_restaurants(conn, user['id'])
         report['scanner'] = {'state': scanning.status(app.state.scanner)}
+        roads = app.state.road_router  # outside the database transaction: the check may wait for the router
+        report['roads'] = {'state': 'off' if roads is None else 'ok' if roads.healthy() else 'down',
+                           'margin': f'{delivery_cfg.safety_margin_bps / 100:g}%'}
         for row in top:
             row['rating'] = dish_details.rating_text(row['rating_tenths'])
             row['photo'] = stand_in_photo(row['id'])

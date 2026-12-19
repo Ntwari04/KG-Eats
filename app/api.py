@@ -227,14 +227,16 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
                delivery_cfg=None, pricing_cfg=None, menu_cfg=None, web_cfg=None, docs_enabled=False,
                documents_cfg=None, operations_cfg=None, retention_cfg=None, forwarded_hops=0,
                scanner=None, wallet_cfg=None, surface='all', courier_site_url=None, restaurant_site_url=None,
-               onboarding_cfg=None):
+               onboarding_cfg=None, road_router=None):
     """simulated_payments=True adds the test-only route that forces a payment outcome.
     Leave it off anywhere real customers could reach.
 
     docs_enabled=True serves /docs, /redoc and /openapi.json, which list every route. Off by default.
 
     surface picks the site this server is: 'customer', 'restaurant', 'courier' or 'admin' serves only that audience's
-    pages and routes, with its own sign-in cookie (see app/surfaces.py). The default, 'all', serves everything."""
+    pages and routes, with its own sign-in cookie (see app/surfaces.py). The default, 'all', serves everything.
+
+    road_router measures road distances for quotes and orders (app/routing.py); None prices by the straight line."""
     documents_cfg = documents_cfg or documents.load_documents_config()
     body_limit = documents_cfg.max_bytes + 64 * 1024  # a photo plus the form around it; nothing else is this big
     app = FastAPI(title='Kigali Eats API', docs_url='/docs' if docs_enabled else None,
@@ -245,6 +247,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     # and its "Add your restaurant" door opens the restaurant site
     app.state.restaurant_site_url = check_site_url(restaurant_site_url, 'restaurant') if restaurant_site_url else None
     app.state.onboarding = onboarding_cfg or onboarding.load_onboarding_config()
+    app.state.road_router = road_router
     app.state.surface = surfaces.parse(surface)
     app.state.session_cookie = surfaces.session_cookie(surface)
     app.state.engine = engine
@@ -416,7 +419,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     @app.get('/restaurants')
     def nearby_restaurants(lat: float, lng: float, user: dict = Depends(roles('customer'))):
         with db() as conn:
-            return quoting.list_nearby(conn, lat, lng, pricing_cfg, delivery_cfg)
+            return quoting.list_nearby(conn, lat, lng, pricing_cfg, delivery_cfg, app.state.road_router)
 
     @app.get('/restaurants/{restaurant_id}/menu')
     def restaurant_menu(restaurant_id: str, user: dict = Depends(roles('customer'))):
@@ -430,7 +433,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     def make_quote(body: QuoteBody, user: dict = Depends(roles('customer'))):
         with db() as conn:
             return quoting.quote(conn, body.restaurant_id, cart(body), body.lat, body.lng, body.tip_rwf,
-                                 pricing_cfg, delivery_cfg)
+                                 pricing_cfg, delivery_cfg, app.state.road_router)
 
     @app.post('/orders')
     def create_order(body: OrderBody, response: Response, user: dict = Depends(roles('customer')),
@@ -438,12 +441,13 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         if idempotency_key is None:
             raise ValueError('Idempotency-Key header is required')
         with db() as conn:
-            distance = quoting.restaurant_distance_m(conn, body.restaurant_id, body.lat, body.lng, delivery_cfg)
+            distance, method = quoting.restaurant_distance(conn, body.restaurant_id, body.lat, body.lng, delivery_cfg,
+                                                           app.state.road_router)
             result = payments.place_and_pay(
                 conn, provider, user['id'], body.restaurant_id, cart(body), body.address, distance,
                 body.tip_rwf, idempotency_key, pricing_cfg, body.payer_phone, now(),
                 dropoff=(body.lat, body.lng), min_order_rwf=delivery_cfg.min_order_rwf,
-                max_tip_rwf=delivery_cfg.max_tip_rwf)
+                max_tip_rwf=delivery_cfg.max_tip_rwf, distance_method=method)
             payment = result['payment']
             view = order_flow.get_order(conn, user['id'], result['order']['id'])
         response.status_code = 201 if payment['created'] else 200

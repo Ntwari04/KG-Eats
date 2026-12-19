@@ -277,6 +277,21 @@ class DatabaseTests(unittest.TestCase):
                 app = self.served[-1][0]
                 self.assertEqual((app.state.surface, app.state.session_cookie), (site, f'ke_session_{site}'))
 
+    def test_the_other_sites_addresses_and_the_road_router_come_from_the_environment(self):
+        env = {**self.env, 'KE_COURIER_SITE_URL': 'http://127.0.0.1:8012',
+               'KE_RESTAURANT_SITE_URL': 'http://127.0.0.1:8011', 'KE_ROUTING_URL': 'http://127.0.0.1:5000'}
+        self.run_main('--admin', ADMIN, '--surface', 'customer', env=env)
+        state = self.served[-1][0].state
+        self.assertEqual((state.courier_site_url, state.restaurant_site_url),
+                         ('http://127.0.0.1:8012', 'http://127.0.0.1:8011'))
+        self.assertEqual(state.road_router.base_url, 'http://127.0.0.1:5000')
+        self.run_main('--surface', 'customer')
+        self.assertIsNone(self.served[-1][0].state.road_router)
+
+    def test_a_bad_road_router_address_stops_it_with_a_plain_message(self):
+        message = stopped(run_supabase.main, ['--admin', ADMIN], {**self.env, 'KE_ROUTING_URL': 'osrm'})
+        self.assertIn('KE_ROUTING_URL', message)
+
     def test_with_no_choice_every_screen_runs_as_before(self):
         self.run_main('--admin', ADMIN)
         self.assertEqual(self.served[-1][0].state.surface, 'all')

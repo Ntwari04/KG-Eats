@@ -1,13 +1,16 @@
-"""Delivery distance: straight line between restaurant and drop-off, plus a margin.
+"""Delivery distance: the road distance from restaurant to drop-off when road routing answers (app/routing.py),
+otherwise the straight line plus a margin.
 
 The server works the distance out; the client only sends its pin. Roads are
-longer than straight lines, so a safety margin (basis points) is added and the
+longer than straight lines, so the straight line gets a safety margin (basis
+points); a road distance gets its own, usually smaller, margin. Either way the
 result is billed. Everything is whole metres; the margin is rounded half up in
 integers, once. The haversine itself uses floats (geometry, not money) and is
 rounded to a whole metre at the end.
 
 Limits come from config/delivery.json (or the file named by KE_DELIVERY_CONFIG):
-    safety_margin_bps         extra distance added, 3000 = +30%
+    safety_margin_bps         extra distance added to a straight line, 3000 = +30%
+    road_margin_bps           extra distance added to a road distance, 0 = none
     max_delivery_distance_m   the longest billed distance we deliver
     min_order_rwf             smallest food total accepted (0 = no minimum)
     max_tip_rwf               largest tip accepted (0 = no tips)
@@ -45,12 +48,14 @@ class DeliveryConfig:
     max_delivery_distance_m: int
     min_order_rwf: int
     max_tip_rwf: int
+    road_margin_bps: int = 0  # last, with a default, so configs built in code before road routing still work
 
     def __post_init__(self):
         _whole(self.safety_margin_bps, 'safety_margin_bps', 0, MAX_MARGIN_BPS)
         _whole(self.max_delivery_distance_m, 'max_delivery_distance_m', 1)
         _whole(self.min_order_rwf, 'min_order_rwf', 0)
         _whole(self.max_tip_rwf, 'max_tip_rwf', 0, MAX_TIP_LIMIT_RWF)
+        _whole(self.road_margin_bps, 'road_margin_bps', 0, MAX_MARGIN_BPS)
 
 
 def load_delivery_config(path=None):
@@ -87,6 +92,14 @@ def billed_distance_m(straight_m, cfg):
     """Straight-line metres plus the safety margin, rounded half up."""
     _whole(straight_m, 'distance', 0)
     return (straight_m * (_BPS + cfg.safety_margin_bps) + _BPS // 2) // _BPS
+
+
+def billed_road_m(road_m, straight_m, cfg):
+    """Road metres plus the road margin, rounded half up, and never less than the straight line itself (a router
+    snaps pins to the nearest road, which can shave a few metres off a very short trip)."""
+    _whole(road_m, 'road distance', 0)
+    _whole(straight_m, 'distance', 0)
+    return max((road_m * (_BPS + cfg.road_margin_bps) + _BPS // 2) // _BPS, straight_m)
 
 
 def check_range(billed_m, cfg):

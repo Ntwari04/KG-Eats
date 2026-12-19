@@ -2,5 +2,6 @@
   "safety_margin_bps": 3000,
   "max_delivery_distance_m": 8000,
   "min_order_rwf": 0,
-  "max_tip_rwf": 50000
+  "max_tip_rwf": 50000,
+  "road_margin_bps": 0
 }

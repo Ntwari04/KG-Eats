@@ -23,6 +23,10 @@ KE_COURIER_SITE_URL the courier site's address, such as https://couriers.example
                   links to it for people who want to deliver; without it that card is left out.
 KE_RESTAURANT_SITE_URL the restaurant site's address, such as https://restaurants.example. The customer site's
                   "Add your restaurant" link opens it; without it that link is left out.
+KE_ROUTING_URL    an OSRM server for road distances, such as http://osrm:5000 (KE_ROUTING_TIMEOUT: seconds to wait,
+                  default 2). Unset means delivery fees and courier pay use the straight line plus delivery.json
+                  safety_margin_bps. When it is set but does not answer, each quote falls back to that. See
+                  app/routing.py.
 KE_SWEEP_EVERY    seconds between the server's own payment sweeps (default 60; 0 or off to switch it off, for
                   example when `python -m app.sweep` runs from a scheduler instead). See app/sweep.py.
 
@@ -41,7 +45,7 @@ from app.audit import configure_logging
 from app.auth import AuthService, SimulatedCodeSender, load_auth_config, secret_from_env
 import logging
 
-from app import client_ip, demo_mode, scanner, sms, surfaces, sweep
+from app import client_ip, demo_mode, routing, scanner, sms, surfaces, sweep
 
 
 def create():
@@ -56,6 +60,7 @@ def create():
         virus_scanner = scanner.from_env(os.environ)
         demo = demo_mode.enabled_from_env(os.environ)
         surface = surfaces.from_env(os.environ)
+        road_router = routing.from_env(os.environ)
     except ValueError as exc:
         raise RuntimeError(str(exc)) from None
     auth = AuthService(load_auth_config(), secret_from_env(), sender or SimulatedCodeSender())
@@ -66,6 +71,9 @@ def create():
             'Set KE_SMS_PROVIDER (see app/sms.py) to send them.')
     if virus_scanner is None:
         logging.getLogger('kigali_eats').warning('courier photo virus scanning is OFF: set KE_CLAMD to turn it on')
+    if road_router is None:
+        logging.getLogger('kigali_eats').warning('road routing is OFF: distances are the straight line plus a margin. '
+                                                 'Set KE_ROUTING_URL to turn it on')
     if demo:
         logging.getLogger('kigali_eats').warning(
             'SIMULATED PAYMENTS are ON (KE_SIMULATED_PAYMENTS): customers can mark their own orders paid and no real '
@@ -73,6 +81,7 @@ def create():
     app = create_app(engine, auth, docs_enabled=os.environ.get('KE_API_DOCS') == '1', forwarded_hops=hops,
                      scanner=virus_scanner, simulated_payments=demo, surface=surface,
                      courier_site_url=os.environ.get('KE_COURIER_SITE_URL') or None,
-                     restaurant_site_url=os.environ.get('KE_RESTAURANT_SITE_URL') or None)
+                     restaurant_site_url=os.environ.get('KE_RESTAURANT_SITE_URL') or None,
+                     road_router=road_router)
     app.state.sweep = sweep.attach(app, engine, every, retention_cfg=app.state.retention) if every else None  # unpaid payments time out by themselves
     return app

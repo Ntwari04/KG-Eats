@@ -101,7 +101,8 @@ class MarginTests(unittest.TestCase):
 
 
 class ConfigTests(unittest.TestCase):
-    GOOD = {'safety_margin_bps': 3000, 'max_delivery_distance_m': 8000, 'min_order_rwf': 0, 'max_tip_rwf': 50_000}
+    GOOD = {'safety_margin_bps': 3000, 'max_delivery_distance_m': 8000, 'min_order_rwf': 0, 'max_tip_rwf': 50_000,
+            'road_margin_bps': 0}
 
     def load(self, data):
         with tempfile.TemporaryDirectory() as d:
@@ -120,7 +121,10 @@ class ConfigTests(unittest.TestCase):
         del missing['min_order_rwf']
         no_tip_limit = dict(self.GOOD)
         del no_tip_limit['max_tip_rwf']
-        cases = {'missing': missing, 'no tip limit': no_tip_limit,
+        no_road_margin = dict(self.GOOD)
+        del no_road_margin['road_margin_bps']
+        cases = {'missing': missing, 'no tip limit': no_tip_limit, 'no road margin': no_road_margin,
+                 'negative road margin': {**self.GOOD, 'road_margin_bps': -1},
                  'float tip limit': {**self.GOOD, 'max_tip_rwf': 500.5},
                  'string tip limit': {**self.GOOD, 'max_tip_rwf': '50000'},
                  'bool tip limit': {**self.GOOD, 'max_tip_rwf': True},

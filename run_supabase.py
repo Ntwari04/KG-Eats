@@ -140,6 +140,11 @@ def main(argv=None, env=None):
     phone = admin_phone(args.admin) if args.admin else None
     real_sms = run_demo.sms_sender(env)
     level = run_demo.log_level(env)
+    from app import routing
+    try:
+        road_router = routing.from_env(env)  # KE_ROUTING_URL: road distances; unset prices by the straight line
+    except ValueError as exc:
+        sys.exit(str(exc))
 
     import sqlalchemy as sa
     from app import api, auth, sweep
@@ -164,7 +169,8 @@ def main(argv=None, env=None):
 
     service = auth.AuthService(auth.load_auth_config(), secret.encode(), real_sms or PrintingSender())
     app = api.create_app(engine, service, simulated_payments=args.simulated_payments, surface=args.surface,
-                         courier_site_url=env.get('KE_COURIER_SITE_URL') or None)
+                         courier_site_url=env.get('KE_COURIER_SITE_URL') or None,
+                         restaurant_site_url=env.get('KE_RESTAURANT_SITE_URL') or None, road_router=road_router)
     app.state.sweep = None if args.no_sweep else sweep.attach(app, engine, 60, retention_cfg=app.state.retention)
     site = 'Kigali Eats' if args.surface == 'all' else f'Kigali Eats {args.surface} site'
     print(f'\n{site} is running on your database: http://{HOST}:{args.port}/app/sign-in  (this computer only)')

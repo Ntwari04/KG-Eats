@@ -19,7 +19,8 @@ until a real reason to change it appears.
 | `pricing.json` `delivery_per_km_rwf` | 300 | Per-kilometre part of that fee | Same |
 | `pricing.json` `courier_base_rwf` | 400 | Flat part of what a courier earns per delivery | What couriers will accept in the pilot |
 | `pricing.json` `courier_per_km_rwf` | 250 | Per-kilometre part of courier pay | Same |
-| `delivery.json` `safety_margin_bps` | 3000 (30%) | Added to the straight-line distance because there is no road routing yet; it moves every fee and every courier payment | A figure checked against real Kigali trips, or a decision to buy road routing |
+| `delivery.json` `safety_margin_bps` | 3000 (30%) | Added to the straight-line distance. Used when road routing is not set up (no `KE_ROUTING_URL`), or when the road router does not answer or finds no road; it then moves every fee and every courier payment | A figure checked against real Kigali trips |
+| `delivery.json` `road_margin_bps` | 0 (none) | Added to the road distance from the router (app/routing.py), for detours, one-way streets and finding the gate; moves every fee and every courier payment when routing is on | The pricing owner: compare a few weeks of road distances with what couriers actually ride |
 | `delivery.json` `max_delivery_distance_m` | 8000 | Farthest a restaurant will deliver | A service-area decision |
 | `delivery.json` `min_order_rwf` | 0 (no minimum) | Smallest food order a customer may place | Whether to have a minimum, and how much |
 | `delivery.json` `max_tip_rwf` | 50000 | Largest tip accepted; stops typing mistakes | Safe as is, unless the team wants a lower cap |

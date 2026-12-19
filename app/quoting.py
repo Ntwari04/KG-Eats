@@ -7,7 +7,7 @@ money figure and the distance come back from here.
 """
 from sqlalchemy import text
 
-from app.delivery import check_point, delivery_distance_m, haversine_m, billed_distance_m, check_range
+from app.delivery import billed_distance_m, billed_road_m, check_point, check_range, haversine_m
 from app.delivery import OutOfDeliveryRange
 from app.placement import check_minimum, check_tip, normalize_items, price_items
 from app.pricing import delivery_fee_rwf
@@ -25,19 +25,44 @@ def _restaurant(conn, restaurant_id):
     return row
 
 
-def restaurant_distance_m(conn, restaurant_id, lat, lng, delivery_cfg):
-    """Billed metres from this restaurant to the pin. Used by quotes and by order placement."""
+def measure(origins, lat, lng, delivery_cfg, router=None):
+    """[(billed metres, 'road' or 'straight')] from each (lat, lng) origin to the pin, in order, before any range check.
+
+    With a router, every origin that could be in range is asked about in one request. An origin the router cannot
+    answer for (no router, an outage, no road found) is billed by the straight line plus its margin."""
+    lat, lng = check_point(lat, lng)
+    straight = [haversine_m(o[0], o[1], lat, lng) for o in origins]
+    road = {}
+    if router is not None:
+        # a road is never shorter than the straight line, so anything already too far is not worth asking about
+        ask = [i for i, s in enumerate(straight) if s <= delivery_cfg.max_delivery_distance_m]
+        answered = router.road_metres([origins[i] for i in ask], (lat, lng)) if ask else None
+        if answered is not None:
+            road = {i: metres for i, metres in zip(ask, answered) if metres is not None}
+    return [(billed_road_m(road[i], s, delivery_cfg), 'road') if i in road
+            else (billed_distance_m(s, delivery_cfg), 'straight') for i, s in enumerate(straight)]
+
+
+def restaurant_distance(conn, restaurant_id, lat, lng, delivery_cfg, router=None):
+    """(billed metres, 'road' or 'straight') from this restaurant to the pin, refusing anything out of range.
+    Used by quotes and by order placement, so both charge for the same distance."""
     check_point(lat, lng)
     restaurant = _restaurant(conn, restaurant_id)
     if restaurant['lat'] is None:
         raise ValueError('This restaurant is not taking delivery orders yet')
-    return delivery_distance_m(restaurant['lat'], restaurant['lng'], lat, lng, delivery_cfg)
+    [(metres, method)] = measure([(restaurant['lat'], restaurant['lng'])], lat, lng, delivery_cfg, router)
+    return check_range(metres, delivery_cfg), method
 
 
-def quote(conn, restaurant_id, items, lat, lng, tip_rwf, pricing_cfg, delivery_cfg):
+def restaurant_distance_m(conn, restaurant_id, lat, lng, delivery_cfg, router=None):
+    """Billed metres from this restaurant to the pin (see restaurant_distance)."""
+    return restaurant_distance(conn, restaurant_id, lat, lng, delivery_cfg, router)[0]
+
+
+def quote(conn, restaurant_id, items, lat, lng, tip_rwf, pricing_cfg, delivery_cfg, router=None):
     normalized = normalize_items(items)
     check_tip(tip_rwf, delivery_cfg.max_tip_rwf)
-    distance = restaurant_distance_m(conn, restaurant_id, lat, lng, delivery_cfg)
+    distance = restaurant_distance_m(conn, restaurant_id, lat, lng, delivery_cfg, router)
     _, food = price_items(conn, restaurant_id, normalized)
     check_minimum(food, delivery_cfg.min_order_rwf)
     fee = delivery_fee_rwf(distance, pricing_cfg)
@@ -45,14 +70,14 @@ def quote(conn, restaurant_id, items, lat, lng, tip_rwf, pricing_cfg, delivery_c
             'tip_rwf': tip_rwf, 'total_rwf': food + fee + tip_rwf, 'distance_m': distance}
 
 
-def list_nearby(conn, lat, lng, pricing_cfg, delivery_cfg):
+def list_nearby(conn, lat, lng, pricing_cfg, delivery_cfg, router=None):
     """Restaurants we can deliver from to this pin, nearest first, with the delivery fee."""
     check_point(lat, lng)
     rows = conn.execute(text('SELECT id, name, lat, lng FROM restaurants '
-                             'WHERE lat IS NOT NULL AND lng IS NOT NULL')).mappings().all()
+                             'WHERE lat IS NOT NULL AND lng IS NOT NULL ORDER BY id')).mappings().all()
+    measured = measure([(r['lat'], r['lng']) for r in rows], lat, lng, delivery_cfg, router)
     found = []
-    for r in rows:
-        billed = billed_distance_m(haversine_m(r['lat'], r['lng'], lat, lng), delivery_cfg)
+    for r, (billed, _) in zip(rows, measured):
         try:
             check_range(billed, delivery_cfg)
         except OutOfDeliveryRange:
