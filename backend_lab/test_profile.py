@@ -374,6 +374,7 @@ class PersonalInfoTests(PageHarness, unittest.TestCase):
         r = other.post(f'{self.URL}/phone', data={'code': self.sender.last(new)})
         self.assertEqual((r.status_code, r.headers['location']), (303, f'{self.URL}/edit'))
         old = self.auth.sign_claims('newphone', self.uid(b), NOW - timedelta(minutes=11), data={'phone': new})
+        b.cookies.delete('ke_newphone')  # drop the live one the server set, or the jar holds both and may send it
         b.cookies.set('ke_newphone', old)
         self.assertEqual(b.get(f'{self.URL}/phone').status_code, 303)
         b.cookies.delete('ke_newphone')
