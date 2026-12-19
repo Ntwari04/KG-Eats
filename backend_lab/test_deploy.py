@@ -112,6 +112,13 @@ class CaddyTests(unittest.TestCase):
         self.assertIn('not remote_ip {$ADMIN_ALLOWED_IPS}', admin)
         self.assertLess(admin.index('respond @outsider'), admin.index('reverse_proxy'))
 
+    def test_an_uptime_checker_outside_the_list_may_read_only_the_admin_health(self):
+        admin = self.block('admin.{$DOMAIN}')
+        outsider = re.search(r'@outsider \{\n(.*?)\n\t\}', admin, re.S)
+        self.assertIsNotNone(outsider)
+        rules = sorted(line.strip() for line in outsider.group(1).splitlines() if line.strip())
+        self.assertEqual(rules, ['not path /health', 'not remote_ip {$ADMIN_ALLOWED_IPS}'])  # both must hold to refuse
+
     def test_uploads_fit_through_the_proxy(self):
         self.assertIn('max_size 25MB', self.text)  # the app's own limits (8 MB a photo) stay the real check
 

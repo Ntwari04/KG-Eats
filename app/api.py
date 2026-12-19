@@ -16,6 +16,7 @@ field such as a price is refused) and this module only shows server numbers. The
 server works the delivery distance out from the restaurant's location and the
 customer's pin (app/delivery.py).
 """
+import logging
 import time
 from datetime import datetime, timezone
 from typing import Literal
@@ -35,7 +36,7 @@ from app.placement import BelowMinimumOrder, ItemUnavailable
 from app.payments import service as payments
 from app.payments.provider import ProviderError, SimulatedProvider
 from app.pricing import load_pricing_config
-from app import auth_trail, availability, dish_photos, onboarding, payouts, retention, stats
+from app import auth_trail, availability, dish_photos, heartbeat, onboarding, payouts, retention, stats
 from app.reconciliation import reconciliation_report
 from app.web import config as web_config
 from app.web import routes as web_routes
@@ -355,7 +356,27 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     # --- public ----------------------------------------------------------------
     @app.get('/health')
     def health():
-        return {'status': 'ok'}
+        """For uptime checkers and Docker: 200 while this site reaches the database and, on the site that runs the
+        payment sweep (admin), while the sweep has not gone quiet; 503 otherwise. The body names the part that is down,
+        never an error message. A sweep that has not run yet is not down: the admin board says so instead."""
+        down = {'status': 'down', 'database': 'unreachable'}
+        try:
+            with engine.connect() as conn:
+                conn.execute(order_flow.text('SELECT 1'))
+                sweep = None
+                if surface in ('admin', 'all'):
+                    sweep = heartbeat.status(conn, heartbeat.PAYMENT_SWEEP, now(),
+                                             operations_cfg.sweep_stale_minutes)['state']
+        except Exception as exc:  # any failure to reach the database
+            logging.getLogger('kigali_eats.health').warning('health: database unreachable (%s)', type(exc).__name__)
+            return JSONResponse(status_code=503, content=down)
+        body = {'status': 'ok', 'database': 'ok'}
+        if sweep is not None:
+            body['sweep'] = sweep
+            if sweep == 'stale':
+                body['status'] = 'down'
+                return JSONResponse(status_code=503, content=body)
+        return body
 
     @app.post('/auth/request-code', status_code=202)
     def request_code(body: PhoneBody):

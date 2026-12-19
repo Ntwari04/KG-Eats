@@ -31,10 +31,14 @@ courier.{$DOMAIN} {
 	reverse_proxy courier:8000
 }
 
-# Admins: only from the addresses in ADMIN_ALLOWED_IPS (everyone else gets a plain 403)
+# Admins: only from the addresses in ADMIN_ALLOWED_IPS (everyone else gets a plain 403). The one exception is
+# /health, so an uptime checker can watch this site too: it says only whether the database and the sweep are up.
 admin.{$DOMAIN} {
 	import site
-	@outsider not remote_ip {$ADMIN_ALLOWED_IPS}
+	@outsider {
+		not remote_ip {$ADMIN_ALLOWED_IPS}
+		not path /health
+	}
 	respond @outsider "Forbidden" 403
 	reverse_proxy admin:8000
 }

@@ -71,11 +71,39 @@ Only Caddy is reachable from outside. The sites and the router listen on a priva
   board shows a red warning while the router is not answering.
 - **Sign-in trail.** `KE_FORWARDED_HOPS=1` makes the trail record the visitor's address as Caddy saw it.
 
+## Watching the sites
+
+Each site answers `GET /health`:
+
+| Answer | Meaning |
+|---|---|
+| `200 {"status": "ok", "database": "ok"}` | The site is up and reaches the database. The admin site adds `"sweep": "running"` (or `"never"` just after a first start, or `"failing"` if its last round hit an error; the board shows which). |
+| `503 {"status": "down", "database": "unreachable"}` | The site is up but cannot reach Supabase: nobody can sign in or order. |
+| `503 {..., "sweep": "stale"}` (admin only) | The payment sweep has gone quiet (`config/operations.json` `sweep_stale_minutes`): unpaid payments stay pending until it runs. Restart the admin site. |
+| no answer, or `502` from Caddy | The site or the whole server is down. |
+
+Docker uses the same check: `docker compose ps` shows a site as `unhealthy` while it answers 503. The admin site is
+closed to addresses outside `ADMIN_ALLOWED_IPS`, except `/health`, so an outside checker can watch it too.
+
+1. **An uptime service (do this first).** Free plans of UptimeRobot (50 monitors, every 5 minutes) or Better Stack
+   are enough. Add one HTTP(S) monitor for each address, alerting when the answer is not 200:
+   - `https://yourdomain/health`
+   - `https://restaurant.yourdomain/health`
+   - `https://courier.yourdomain/health`
+   - `https://admin.yourdomain/health`
+
+   Send alerts to at least two people (email, plus the service's phone app or SMS if your plan has it).
+2. **The GitHub backup.** `.github/workflows/uptime.yml` asks the same four addresses every 10 minutes and fails the
+   run when one does not answer 200; GitHub then emails the person who last changed that file's schedule. Turn it on
+   by adding a repository variable `KE_UPTIME_DOMAIN` with your domain (Settings > Secrets and variables > Actions >
+   Variables). Until then it does nothing. GitHub may start these runs late at busy times and pauses them after 60
+   days without a commit, so it is a backup, not the main alarm. Run it by hand from the Actions tab to test it.
+
 ## Not covered yet
 
 - **Real payments.** The app still has only the simulated payment provider, and production never switches on the demo
   "mark as paid" button. Until MTN MoMo or Airtel Money is connected, orders on this server cannot be paid.
 - **Backups.** Supabase backs up the database (check your plan's retention). The server itself holds nothing that
   cannot be rebuilt, except the certificates, which Caddy fetches again if lost.
-- **Monitoring.** Nothing pages you when a site is down. A free uptime checker on `https://yourdomain/health` and the
-  three other `/health` addresses is the minimum.
+- **Paging at night.** The checks below send email (and, with UptimeRobot's app, a phone notification). Nobody is on
+  call yet: decide who answers an alert out of hours.

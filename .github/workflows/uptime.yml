@@ -1,0 +1,42 @@
+# A free backup to an uptime service (docs/deploy.md, "Watching the sites"): every 10 minutes GitHub asks the four
+# live sites for /health and fails the run if any of them does not answer 200. GitHub emails a failed scheduled run
+# to whoever last changed this file's schedule. GitHub can start scheduled runs late, and pauses them after 60 days
+# without a commit, so use a real uptime service as well.
+#
+# Does nothing until the repository variable KE_UPTIME_DOMAIN is set (Settings > Secrets and variables > Actions >
+# Variables), for example kigalieats.rw.
+name: uptime
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask each site for /health
+        env:
+          DOMAIN: ${{ vars.KE_UPTIME_DOMAIN }}
+        run: |
+          if [ -z "$DOMAIN" ]; then
+            echo "KE_UPTIME_DOMAIN is not set; nothing to check yet."
+            exit 0
+          fi
+          failed=0
+          for url in "https://$DOMAIN/health" "https://restaurant.$DOMAIN/health" \
+                     "https://courier.$DOMAIN/health" "https://admin.$DOMAIN/health"; do
+            rm -f body.txt
+            code=$(curl -sS -o body.txt -w '%{http_code}' --max-time 20 --retry 2 --retry-delay 10 "$url" || true)
+            if [ "$code" != "200" ]; then
+              echo "::error::$url answered ${code:-nothing}: $(head -c 200 body.txt 2>/dev/null)"
+              failed=1
+            else
+              echo "$url is up"
+            fi
+          done
+          exit "$failed"
