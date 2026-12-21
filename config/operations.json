@@ -3,5 +3,6 @@
   "restaurant_slow_minutes": 10,
   "late_order_minutes": 60,
   "live_orders_limit": 20,
-  "sweep_stale_minutes": 5
+  "sweep_stale_minutes": 5,
+  "offer_radius_m": 5000
 }

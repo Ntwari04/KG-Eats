@@ -51,6 +51,7 @@ class OperationsConfig:
     late_order_minutes: int       # placed this long ago and still not delivered
     live_orders_limit: int        # rows on the live board
     sweep_stale_minutes: int      # the payment sweep is called quiet when its last round is this old
+    offer_radius_m: int = 5000    # offers go to couriers this close to the restaurant first (app/kyc.py list_offers)
 
     def __post_init__(self):
         week = 7 * 24 * 60
@@ -59,6 +60,7 @@ class OperationsConfig:
         _whole(self.late_order_minutes, 'late_order_minutes', 1, week)
         _whole(self.live_orders_limit, 'live_orders_limit', 1, 500)
         _whole(self.sweep_stale_minutes, 'sweep_stale_minutes', 1, week)
+        _whole(self.offer_radius_m, 'offer_radius_m', 100, 100_000)
         if self.late_order_minutes < self.restaurant_slow_minutes:
             raise ValueError('late_order_minutes must not be shorter than restaurant_slow_minutes')
 
@@ -67,8 +69,9 @@ def load_operations_config(path=None):
     path = Path(path or os.environ.get(ENV_CONFIG_PATH) or DEFAULT_CONFIG_PATH)
     data = json.loads(path.read_text(encoding='utf-8'))
     expected = {f.name for f in fields(OperationsConfig)}
-    if not isinstance(data, dict) or set(data) != expected:
-        raise ValueError(f'{path}: keys must be exactly {sorted(expected)}')
+    required = expected - {'offer_radius_m'}
+    if not isinstance(data, dict) or not required <= set(data) <= expected:
+        raise ValueError(f'{path}: keys must be {sorted(required)}, and optionally offer_radius_m')
     return OperationsConfig(**data)
 
 

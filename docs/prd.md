@@ -109,8 +109,8 @@ The rates are placeholders. Every setting that needs a team decision is listed i
 |---|---|---|---|---|
 | K1 | Online and offline switch | M | Built | |
 | K2 | Offer shows area, distance and exact pay; address hidden until acceptance | M | Built | The offer shows the restaurant, distance, pay and tip. The delivery address appears after the courier claims the job. |
-| K3 | Offers go to the nearest couriers; offers expire; first acceptance wins; re-offer | M | Partly | The first valid claim wins, as one atomic update. Not built: targeting the nearest courier, offer expiry, re-offering. Offers are a shared list. |
-| K4 | Navigation to restaurant and customer | M | Partly | A link into the phone's own map app. No in-app navigation. |
+| K3 | Offers go to the nearest couriers; offers expire; first acceptance wins; re-offer | M | Partly | Offers go to online couriers within the offer radius (5 km, a Settings value) of the restaurant, nearest first, by their last shared position; an order nobody near takes in the "no courier" alert time (5 minutes) is offered to every online courier. The first valid claim wins, as one atomic update. Not built: offer expiry per courier. |
+| K4 | Navigation to restaurant and customer | M | Partly | A link into the phone's own map app, and a Call button to the customer between pickup and delivery (the number is never shown on the page; each call is logged). No in-app navigation. |
 | K5 | Pickup by order code; delivery by customer code or photo | M | Not built | Plain "picked up" and "delivered" buttons; nothing is checked. |
 | K6 | Earnings screen and trip history | M | Built | Today, seven days and all time, with a per-delivery list. |
 | K7 | Payout to mobile money; cash settlement rules | M | Partly | An admin presses Pay and a simulated provider pays the courier's payout number. No schedule, no instant option, no cash settlement. |
@@ -152,7 +152,7 @@ The rates are placeholders. Every setting that needs a team decision is listed i
 | Step 3 (automatic checks on names, dates, expiry) | Partly | Only file checks. No name, date or expiry checks. |
 | Step 5 (in-app guide) | Not built | |
 | Step 6 (activate at Tier 1) | Partly | Approval makes the user a courier. There is no tier field. |
-| Tiers 1, 2 and 3 | Not built | One level exists: approved. No cash limit, batching or deposit. |
+| Tiers 1, 2 and 3 | Not planned | Decided on 21 December 2026: no courier tiers. Offers go to any approved courier who is online and near. No cash limit, batching or deposit. |
 | Re-check documents before expiry | Not built | No expiry data is stored. |
 | Suspend with a way to appeal | Partly | Suspension with a required reason and reinstatement by an admin. No appeal route. |
 | Duplicate-account detection | Not built | One account per phone number, one application per user. No ID or device check. |

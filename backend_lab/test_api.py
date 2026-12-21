@@ -101,6 +101,7 @@ MATRIX = {
     ('GET', '/courier/payouts'): {'courier'},
     ('GET', '/admin/auth-events'): {'admin'},
     ('PATCH', '/courier/online'): {'courier'},
+    ('POST', '/courier/position'): {'courier'},
     ('POST', '/payments/simulated/{payment_id}/outcome'): {'admin'},
 }
 PUBLIC = {('GET', '/health'), ('POST', '/auth/request-code'), ('POST', '/auth/verify'), ('GET', '/')}
@@ -228,7 +229,13 @@ class ApiTests(unittest.TestCase):
             assert r.status_code == 200, r.text
             r = self.http.patch('/courier/online', headers=self.h(token), json={'online': True})
             assert r.status_code == 200, r.text
+            self.at_the_restaurant(token)
         return token, uid
+
+    def at_the_restaurant(self, token):
+        """The courier app reports a position at r1, so its orders count as near."""
+        r = self.http.post('/courier/position', headers=self.h(token), json={'lat': CITY[0], 'lng': CITY[1]})
+        assert r.status_code == 200, r.text
 
     def order(self, customer_id, restaurant='r1', items=ITEMS, status=None, paid=True):
         type(self).n += 1
@@ -634,6 +641,7 @@ class ApiTests(unittest.TestCase):
         r = self.post(token, f'/courier/offers/{oid}/accept')
         self.assertEqual(r.status_code, 409, r.text)
         self.assertEqual(online({'online': True}).json(), {'online': True})
+        self.at_the_restaurant(token)
         self.assertIn(oid, [o['order_id'] for o in self.get(token, '/courier/offers').json()])
         self.assertEqual(self.post(token, f'/courier/offers/{oid}/accept').status_code, 200)
         self.assertEqual(online({'online': False}).json(), {'online': False})  # the job underway stays theirs
@@ -641,6 +649,31 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.one('SELECT courier_id FROM orders WHERE id=:o', o=oid)[0], uid)
         for bad in ({}, {'online': 'true'}, {'online': 1}, {'online': None}, {'online': True, 'extra': 1}):
             self.assertEqual(online(bad).status_code, 422, bad)
+
+    def test_a_courier_app_sends_its_position_and_then_sees_nearby_orders(self):
+        token, uid = self.courier(approve=False)
+        self.assertEqual(self.http.post(f'/admin/couriers/{uid}/approve', headers=self.h(self.admin), json={}).status_code, 200)
+        here = {'lat': CITY[0], 'lng': CITY[1], 'accuracy_m': 12}
+        r = self.post(token, '/courier/position', json=here)
+        self.assertEqual(r.status_code, 409, r.text)  # offline: nothing is kept
+        self.http.patch('/courier/online', headers=self.h(token), json={'online': True})
+        r = self.post(token, '/courier/position', json=here)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json(), {'ok': True})
+        row = self.one('SELECT lat, lng, accuracy_m FROM courier_positions WHERE courier_id=:c', c=uid)
+        self.assertEqual((round(row[0], 4), round(row[1], 4), row[2]), (CITY[0], CITY[1], 12))
+        _, cid = self.customer()
+        oid = self.order(cid, status='ready')
+        offer = next(o for o in self.get(token, '/courier/offers').json() if o['order_id'] == oid)
+        self.assertLess(offer['pickup_distance_m'], 50)
+        self.assertFalse(offer['widened'])
+        for bad in ({}, {'lat': 91, 'lng': 0}, {'lat': 0, 'lng': 181}, {'lat': '1', 'lng': 2},
+                    {'lat': 0, 'lng': 0, 'accuracy_m': -1}, {'lat': 0, 'lng': 0, 'accuracy_m': 1.5},
+                    {'lat': 0, 'lng': 0, 'extra': 1}, {'lat': True, 'lng': 0}):
+            with self.subTest(bad=bad):
+                self.assertIn(self.post(token, '/courier/position', json=bad).status_code, (400, 422))
+        customer, _ = self.customer()
+        self.assertEqual(self.post(customer, '/courier/position', json=here).status_code, 403)
 
     def test_a_suspended_courier_cannot_go_online(self):
         token, uid = self.courier()

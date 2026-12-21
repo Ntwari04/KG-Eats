@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictFloat, StrictInt, StrictStr
 
 from app import scanner as scanning
 from app import surfaces
@@ -36,6 +36,7 @@ from app.placement import BelowMinimumOrder, ItemUnavailable
 from app.payments import service as payments
 from app.payments.provider import ProviderError, SimulatedProvider
 from app.pricing import load_pricing_config
+from app import tracking as courier_tracking
 from app import auth_trail, availability, dish_photos, favourites, heartbeat, notifications, onboarding, payouts, promos, \
     reorder, retention, reviews, settings, stats
 from app.reconciliation import reconciliation_report
@@ -147,6 +148,12 @@ class ReasonBody(Strict):
 
 class OnlineBody(Strict):
     online: StrictBool
+
+
+class PositionBody(Strict):
+    lat: StrictFloat | StrictInt
+    lng: StrictFloat | StrictInt
+    accuracy_m: StrictInt | None = None
 
 
 class PayBody(Strict):
@@ -635,10 +642,24 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         with db() as conn:
             return availability.set_online(conn, user['id'], body.online, now())
 
+    @app.post('/courier/position')
+    def courier_position(body: PositionBody, user: dict = Depends(roles('courier'))):
+        """The courier app sends where it is while online or on a delivery. Offers go first to couriers near the
+        restaurant, so a courier who never sends one only sees orders once they are open to everyone."""
+        try:
+            with db() as conn:
+                courier_tracking.record_position(conn, user['id'], body.lat, body.lng, body.accuracy_m, now())
+        except ValueError:
+            raise HTTPException(400, 'That is not a valid location.')
+        except courier_tracking.NotSharing:
+            raise HTTPException(409, 'You are offline, so your location is not shared.')
+        return {'ok': True}
+
     @app.get('/courier/offers')
     def offers(user: dict = Depends(roles('courier'))):
         with db() as conn:
-            return kyc.list_offers(conn, user['id'])
+            return kyc.list_offers(conn, user['id'], now(), operations_cfg.offer_radius_m,
+                                   operations_cfg.no_courier_minutes)
 
     @app.get('/courier/earnings')
     def courier_earnings(user: dict = Depends(roles('courier'))):

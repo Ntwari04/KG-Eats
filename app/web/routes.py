@@ -1496,7 +1496,11 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     def render_offers(request, user, status=200, error=None):
         try:
             with db() as conn:
-                offers = kyc.list_offers(conn, user['id'])
+                offers = kyc.list_offers(conn, user['id'], now(), operations_cfg.offer_radius_m,
+                                         operations_cfg.no_courier_minutes)
+                located = conn.execute(text('SELECT 1 FROM courier_positions WHERE courier_id = :c AND '
+                                            'recorded_at >= :t'), {'c': user['id'], 't': now() - timedelta(
+                                                seconds=kyc.OFFER_POSITION_SECONDS)}).first() is not None
                 current = order_flow.list_courier_orders(conn, user['id'])
         except PermissionError:
             raise WebError(403, 'Your courier account is suspended, so you cannot take orders right now.')
@@ -1514,6 +1518,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         done_today = sum(1 for d in report['deliveries'] if (d['delivered_at'] + offset).date() == today)
         hour = local_now().hour
         return page(request, 'courier_offers.html', status, offers=offers, current=current, error=error,
+                    located=located, radius_m=operations_cfg.offer_radius_m,
+                    widen_minutes=operations_cfg.no_courier_minutes,
                     online=online, ctab='offers', first=first_name(name), done_today=done_today,
                     today_rwf=report['today_rwf'],
                     greeting='Good morning' if hour < 12 else 'Good afternoon' if hour < 18 else 'Good evening')
@@ -1586,6 +1592,18 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
 
     courier_move('picked-up', 'picked_up')
     courier_move('delivered', 'delivered')
+
+    @router.get('/courier/orders/{order_id}/call')
+    def courier_call_customer(request: Request, order_id: str, user: dict = Depends(courier)):
+        """Logs the call and hands the phone's dialer the number; the delivery page itself never shows it."""
+        try:
+            with db() as conn:
+                phone = order_flow.customer_number_for_call(conn, user['id'], order_id)
+        except order_flow.OrderNotFound:
+            raise WebError(404, 'We could not find that delivery.')
+        except order_flow.CallNotAvailable as exc:
+            return render_delivery(request, user, order_id, 409, str(exc))
+        return RedirectResponse(f'tel:{phone}', status_code=303, headers={'Cache-Control': 'no-store'})
 
     def whole_or_none(raw):
         return int(raw) if LOCATION_WHOLE.fullmatch(raw) else None

@@ -54,6 +54,7 @@
   </div>
   {% endif %}
   <div class="section-head"><h3>Orders ready now</h3>{% if online and offers %}<span class="badge">{{ offers|length }}</span>{% endif %}</div>
+  {% if online %}<p class="caption">{% if located %}Orders within {{ radius_m|km }} of you come first. One nobody near takes in {{ widen_minutes }} minutes is open to every courier.{% else %}Share your location to see orders near you. Until then you only see orders nobody near has taken in {{ widen_minutes }} minutes.{% endif %}</p>{% endif %}
   <div style="margin-top:10px">
     {% if not online %}
     <article class="empty" data-offline>
@@ -68,8 +69,9 @@
         <span class="dish-art" aria-hidden="true">{{ o.restaurant_name[:1] }}</span>
         <div class="dish-body">
           <span class="strong" style="display:block">{{ o.restaurant_name }}</span>
-          <span class="caption">Order #{{ o.short }} · {{ o.distance_m|km }}</span>
+          <span class="caption">{% if o.pickup_distance_m is not none %}{{ o.pickup_distance_m|km }} from you · {% endif %}{{ o.distance_m|km }} delivery · #{{ o.short }}</span>
         </div>
+        {% if o.widened %}<span class="badge" title="Nobody near took it, so it is offered to every online courier">Open to all</span>{% endif %}
       </div>
       <div class="earn">
         <span><span class="caption">You earn</span><span class="stat">{{ o.earn_rwf|rwf }}</span></span>
@@ -84,7 +86,7 @@
     <div class="empty">
       <div class="skeleton" style="width:100%;height:14px" aria-hidden="true"></div>
       <div class="skeleton" style="width:70%;height:14px" aria-hidden="true"></div>
-      <p class="muted">No orders waiting right now. This page refreshes by itself.</p>
+      <p class="muted">No orders waiting near you right now. This page refreshes by itself.</p>
     </div>
     {% endif %}
     {% endfor %}

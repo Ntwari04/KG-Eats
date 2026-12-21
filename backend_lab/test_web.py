@@ -657,7 +657,7 @@ class PageHarness:
         with self.engine.connect() as c:
             return c.execute(sa.text(sql), kw).one()
 
-    def courier_token(self):
+    def courier_token(self, located=True):
         phone = self.phone()
         token = self.api_token(phone)
         uid = self.api(token, 'GET', '/me').json()['id']
@@ -672,7 +672,15 @@ class PageHarness:
         admin = self.api_token('+250788300001')
         self.assertEqual(self.api(admin, 'POST', f'/admin/couriers/{uid}/approve', json={}).status_code, 200)
         self.assertEqual(self.api(token, 'PATCH', '/courier/online', json={'online': True}).status_code, 200)
+        if located:
+            self.share_position(token)
         return token
+
+    def share_position(self, token, where=CITY):
+        """The courier's phone reports it is at the restaurant, so offers there count as near (as the courier page
+        does on its own once online)."""
+        r = self.api(token, 'POST', '/courier/position', json={'lat': where[0], 'lng': where[1]})
+        self.assertEqual(r.status_code, 200, r.text)
 
 
 @unittest.skipUnless(READY, SKIP)
@@ -2546,10 +2554,11 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertIsNone(self.one("SELECT lat FROM restaurants WHERE id='r9'")[0])
 
     # --- courier screens (boards K01 to K07) -------------------------------------------------------------
-    def courier_browser(self, approve=True):
-        """A signed-in courier's browser. approve=False gives a customer who has not been approved yet."""
+    def courier_browser(self, approve=True, located=True):
+        """A signed-in courier's browser. approve=False gives a customer who has not been approved yet;
+        located=False an online courier whose phone has not reported a position."""
         if approve:
-            token = self.courier_token()
+            token = self.courier_token(located)
         else:
             token = self.api_token(self.phone())
         b = client(self.app)
@@ -2827,6 +2836,7 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertIn('Go online to take an order', refused)
         self.assertNotIn('already taken', refused)
         courier.post('/app/courier/online', data={'online': 'on'})
+        self.share_position(courier.token)
         self.assertIn(oid[:8], courier.get('/app/courier/offers').text)
 
     def test_the_online_switch_refuses_nonsense_other_sites_and_the_suspended(self):
@@ -3414,6 +3424,7 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertEqual(admin.post(f'/app/admin/couriers/{applicant.uid}/approve').status_code, 303)
         self.assertIn('You are offline', applicant.get('/app/courier/offers').text)  # approved, not yet on shift
         self.assertEqual(applicant.post('/app/courier/online', data={'online': 'on'}).status_code, 303)
+        self.share_position(applicant.token)
         # A customer orders and pays; the restaurant takes it to ready.
         customer = self.browser()
         self.add(customer, 'm1')

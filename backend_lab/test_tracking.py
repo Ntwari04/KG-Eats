@@ -114,7 +114,7 @@ class TrackingTests(Fixtures, PageHarness, unittest.TestCase):
         self.assertIsNone(self.stored(courier.uid))
 
     def test_a_suspended_courier_with_no_delivery_cannot_send(self):
-        courier = self.courier_browser()
+        courier = self.courier_browser(located=False)
         with self.engine.begin() as c:
             c.execute(sa.text("UPDATE couriers SET online = false, status = 'suspended' WHERE user_id = :u"),
                       {'u': courier.uid})
@@ -148,7 +148,7 @@ class TrackingTests(Fixtures, PageHarness, unittest.TestCase):
         self.assertEqual(courier.post(POSITION).status_code, 400)
 
     def test_a_location_posted_from_another_site_is_refused(self):
-        courier = self.courier_browser()
+        courier = self.courier_browser(located=False)
         r = courier.post(POSITION, data={'lat': '1', 'lng': '2'}, headers={'Origin': 'https://evil.example'})
         self.assertEqual(r.status_code, 403)
         self.assertIsNone(self.stored(courier.uid))

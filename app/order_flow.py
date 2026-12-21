@@ -100,6 +100,25 @@ def get_order(conn, actor_id, order_id):
     return _view(conn, role, row)
 
 
+class CallNotAvailable(Exception):
+    """The courier may call the customer only while carrying the order: after pickup, before delivery."""
+
+
+def customer_number_for_call(conn, courier_id, order_id):
+    """The customer's phone for the courier carrying this order, and the call goes on the order's timeline.
+
+    Only between pickup and delivery; the courier's pages never show the number, only the phone's dialer gets it.
+    Raises OrderNotFound (not your delivery) or CallNotAvailable (not on the way right now)."""
+    role, row = _load(conn, courier_id, order_id)
+    if role != 'courier':
+        raise OrderNotFound('Order not found')
+    if row['status'] != 'picked_up':
+        raise CallNotAvailable('You can call the customer once you have picked the order up.')
+    phone = conn.execute(text('SELECT phone FROM users WHERE id = :i'), {'i': row['customer_id']}).scalar()
+    record_order_event(conn, order_id, courier_id, 'customer_called')
+    return phone
+
+
 def move_order(conn, actor_id, order_id, target):
     """Move an order to `target` if this actor may. Returns the actor's view of it.
 

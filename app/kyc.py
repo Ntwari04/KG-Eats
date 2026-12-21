@@ -19,7 +19,10 @@ Choices made here (open for the team to confirm):
 Every function runs inside the caller's transaction and raises before writing
 anything, so a refused call leaves nothing behind.
 """
+from datetime import timedelta
+
 from app import notifications, tracking
+from app.delivery import haversine_m
 from app.audit import record_courier_event, record_order_event
 from app.auth import normalize_phone, text
 
@@ -215,8 +218,16 @@ def suspend_courier(conn, admin_id, courier_id, reason=None, now=None):
     return {**result, 'released_order_ids': sorted(released)}
 
 
-def list_offers(conn, courier_id):
-    """Open offers for an approved courier who is online: paid, ready, unclaimed orders, oldest first."""
+OFFER_POSITION_SECONDS = 1800  # a courier position older than this does not count for "near"
+
+
+def list_offers(conn, courier_id, now=None, radius_m=None, widen_minutes=None):
+    """Open offers for an approved courier who is online: paid, ready, unclaimed orders.
+
+    With a radius, an order is offered to couriers whose last position (from the last 30 minutes) is within radius_m
+    of the restaurant, nearest first, with pickup_distance_m; once it has waited widen_minutes since it was ready (or
+    since a courier let it go) it is offered to every online courier (widened). Without a radius, every order, oldest
+    first, as before."""
     row = conn.execute(text('SELECT status, online FROM couriers WHERE user_id = :i'),
                        {'i': courier_id}).one_or_none()
     if row is None or not may_take_offers(row.status):
@@ -224,8 +235,26 @@ def list_offers(conn, courier_id):
     if not row.online:
         return []
     rows = conn.execute(text(
-        "SELECT o.id AS order_id, r.name AS restaurant_name, o.distance_m, o.courier_pay_rwf, o.tip_rwf "
+        "SELECT o.id AS order_id, r.name AS restaurant_name, o.distance_m, o.courier_pay_rwf, o.tip_rwf, "
+        "r.lat AS rlat, r.lng AS rlng, COALESCE((SELECT max(e.created_at) FROM order_events e WHERE e.order_id = o.id "
+        "AND e.event IN ('ready', 'courier_released')), o.created_at) AS waiting_since "
         "FROM orders o JOIN restaurants r ON r.id = o.restaurant_id "
         "WHERE o.status = 'ready' AND o.payment_status = 'paid' AND o.courier_id IS NULL "
         'ORDER BY o.created_at, o.id')).mappings().all()
-    return [dict(r) for r in rows]
+    if radius_m is None or now is None:
+        return [{k: r[k] for k in ('order_id', 'restaurant_name', 'distance_m', 'courier_pay_rwf', 'tip_rwf')}
+                for r in rows]
+    here = conn.execute(text('SELECT lat, lng FROM courier_positions WHERE courier_id = :c AND recorded_at >= :t'),
+                        {'c': courier_id, 't': now - timedelta(seconds=OFFER_POSITION_SECONDS)}).first()
+    offers = []
+    for r in rows:
+        away = (haversine_m(here.lat, here.lng, r['rlat'], r['rlng'])
+                if here is not None and r['rlat'] is not None and r['rlng'] is not None else None)
+        widened = widen_minutes is not None and now - r['waiting_since'] >= timedelta(minutes=widen_minutes)
+        if (away is not None and away <= radius_m) or widened:
+            offers.append({'order_id': r['order_id'], 'restaurant_name': r['restaurant_name'],
+                           'distance_m': r['distance_m'], 'courier_pay_rwf': r['courier_pay_rwf'],
+                           'tip_rwf': r['tip_rwf'], 'pickup_distance_m': away,
+                           'widened': away is None or away > radius_m})
+    offers.sort(key=lambda o: (o['pickup_distance_m'] is None, o['pickup_distance_m'] or 0))
+    return offers

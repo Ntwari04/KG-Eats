@@ -17,6 +17,9 @@ until a real reason to change it appears.
 
 ## 1. Money (pricing owner)
 
+Decided on 21 December 2026: admins set these values on the Settings page, so they are no longer waiting on the
+team. The numbers below are the starting values in the files.
+
 | Setting | Now | What it controls | Needs |
 |---|---|---|---|
 | `pricing.json` `delivery_base_rwf` | 500 | Flat part of the delivery fee the customer pays | The real fee, from the unit-economics sheet and the delivery partner's charges |
@@ -61,6 +64,7 @@ Commission is not in a config file: each restaurant's rate is stored with the re
 | `operations.json` `restaurant_slow_minutes` | 10 | A paid order not accepted for this long is flagged | Same |
 | `operations.json` `late_order_minutes` | 60 | An order placed this long ago and not delivered is flagged | Same |
 | `operations.json` `live_orders_limit` | 20 | Rows on the live board | Safe as is |
+| `operations.json` `offer_radius_m` | 5000 | New orders go first to online couriers within this distance of the restaurant (by their last shared position); an order nobody near takes within `no_courier_minutes` is offered to every online courier | Operations: how far a courier will ride to a pickup in the pilot areas |
 | `operations.json` `sweep_stale_minutes` | 5 | The board warns that the payment sweep has stopped when its last round is this old (it runs every minute) | Safe as is |
 
 ## 4. Payments (finance)
