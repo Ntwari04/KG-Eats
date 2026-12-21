@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_rating.html" import rating, stars %}
+{% block title %}Reviews{% endblock %}
+{% block body %}
+<div class="pad">
+  <div class="page-title">
+    <div><h2>Reviews</h2><p>What customers said about their delivered orders. Customers see the average once you have {{ min_shown }} ratings, and the newest comments.</p></div>
+  </div>
+  <div class="stats">
+    {% for r in owned %}
+    <div class="kpi"><span class="kpi-icon warn">{{ icon('star', '') }}</span><span><span class="caption">{{ r.name }}</span><span class="stat">{{ rating(summaries[r.id]) }}</span>{% if not summaries[r.id].rating %}<span class="caption">{{ summaries[r.id].review_count }} of {{ min_shown }} ratings needed</span>{% endif %}</span></div>
+    {% endfor %}
+  </div>
+  <div class="section-head"><h3>All reviews</h3>{% if rows %}<span class="badge">{{ rows|length }}</span>{% endif %}</div>
+  {% if rows %}
+  <ul class="rv-list">
+    {% for v in rows %}
+    <li class="card review-card">
+      <div class="review-top">{{ stars(v.stars) }}<span class="caption">{{ v.name or 'A customer' }} · {{ v.when }}{% if owned|length > 1 %} · {{ v.restaurant }}{% endif %} · order #{{ v.order_id[:8] }}</span></div>
+      {% if v.comment %}<p class="review-text">{{ v.comment }}</p>{% else %}<p class="caption">Stars only, no comment.</p>{% endif %}
+      {% if v.hidden %}<p class="caption review-hidden">{{ icon('shield', 'nav-icon') }}Hidden by Kigali Eats: customers do not see this comment. The stars still count.</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">
+    <h2>No reviews yet</h2>
+    <p class="muted">Customers can rate an order once it is delivered.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

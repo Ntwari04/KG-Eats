@@ -60,6 +60,7 @@ MATRIX = {
     ('GET', '/favourites'): {'customer'},
     ('PUT', '/favourites/{restaurant_id}'): {'customer'},
     ('DELETE', '/favourites/{restaurant_id}'): {'customer'},
+    ('GET', '/restaurants/{restaurant_id}/reviews'): {'customer'},
     ('GET', '/notifications'): {'customer'},
     ('POST', '/notifications/read'): {'customer'},
     ('GET', '/restaurant/notifications'): {'restaurant'},
@@ -874,7 +875,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         rows = r.json()
         self.assertEqual([x['id'] for x in rows], ['r1'])  # r2 is at the airport: out of range
-        self.assertEqual(set(rows[0]), {'id', 'name', 'distance_m', 'delivery_fee_rwf'})
+        self.assertEqual(set(rows[0]), {'id', 'name', 'distance_m', 'delivery_fee_rwf', 'rating_tenths', 'review_count'})
         self.assertEqual(self.get(cust, '/restaurants?lat=95&lng=30').status_code, 400)
         self.assertEqual(self.get(cust, '/restaurants').status_code, 422)
         menu = self.get(cust, '/restaurants/r1/menu')

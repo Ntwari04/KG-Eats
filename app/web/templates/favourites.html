@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_favourite.html" import heart %}
+{% from "_rating.html" import rating %}
 {% block title %}Favourite restaurants{% endblock %}
 {% block body %}
 <div class="pad">
@@ -16,7 +17,7 @@
       <a class="dish-link" href="/app/restaurants/{{ r.id }}">
         <span class="dish-art" aria-hidden="true">{% if r.photo %}<img src="/app/static/food/{{ r.photo }}" alt="" width="64" height="64" loading="lazy">{% else %}{{ r.name[:1] }}{% endif %}</span>
         <span class="dish-body">
-          <span class="strong" style="display:block">{{ r.name }}</span>
+          <span class="kit-name-row"><span class="strong">{{ r.name }}</span>{{ rating(r.summary) }}</span>
           {% if r.info %}
           <span class="caption" style="display:block">{{ r.info.distance_m|km }} away · Delivery {{ r.info.delivery_fee_rwf|rwf }}</span>
           {% elif here %}

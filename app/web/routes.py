@@ -32,7 +32,7 @@ from pathlib import Path
 from app import scanner as scanning
 from app import surfaces
 from app import tracking as courier_tracking
-from app import dish_photos, favourites, notifications, onboarding, payouts, promos, reorder
+from app import dish_photos, favourites, notifications, onboarding, payouts, promos, reorder, reviews
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -180,7 +180,7 @@ def write_cart(request, response, cart):
         response.delete_cookie(CART_COOKIE)
 
 
-HOME_SORTS = {'all': 'All', 'near': 'Nearest', 'fee': 'Lowest fee', 'fav': 'Favourites'}
+HOME_SORTS = {'all': 'All', 'near': 'Nearest', 'top': 'Top rated', 'fee': 'Lowest fee', 'fav': 'Favourites'}
 # where the favourite button may send the customer back to: a page of this site, never another address
 SAFE_NEXT = re.compile(r'^/app/[A-Za-z0-9_\-/?=&.%+]*$')
 
@@ -583,7 +583,14 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             rows = [r for r in rows if r['id'] in favs]
         if q:
             rows = [r for r in rows if q.casefold() in r['name'].casefold()]
-        if sort == 'near':
+        with db() as conn:
+            rated = reviews.summaries(conn, [r['id'] for r in rows], app.state.reviews)
+        for r in rows:
+            r.update(rated[r['id']])
+        if sort == 'top':  # rated restaurants, best first; then the new ones, nearest first
+            rows = sorted(rows, key=lambda r: (r['rating_tenths'] is None, -(r['rating_tenths'] or 0),
+                                               -r['review_count'], r['distance_m'], r['id']))
+        elif sort == 'near':
             rows = sorted(rows, key=lambda r: (r['distance_m'], r['id']))
         elif sort == 'fee':
             rows = sorted(rows, key=lambda r: (r['delivery_fee_rwf'], r['distance_m'], r['id']))
@@ -631,6 +638,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                 name = conn.execute(text('SELECT name FROM restaurants WHERE id = :i'),
                                     {'i': restaurant_id}).scalar()
                 favourite = restaurant_id in favourites.ids(conn, user['id'])
+                summary = reviews.summaries(conn, [restaurant_id], app.state.reviews)[restaurant_id]
+                comments = reviews.public_comments(conn, restaurant_id, app.state.reviews)
                 cart = read_cart(request)
                 bar = None
                 if cart['r'] == restaurant_id:
@@ -646,7 +655,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             dish['photo'] = dish_photo(dish['name'], dish['id'], uploaded)[0]  # decorative; the name sits beside it
         response = page(request, 'restaurant.html', restaurant_id=restaurant_id, name=name, dishes=dishes,
                         info=nearby.get(restaurant_id), bar=bar, count=count, removed=removed, tab='home',
-                        photo=stand_in_photo(restaurant_id), favourite=favourite)
+                        photo=stand_in_photo(restaurant_id), favourite=favourite, summary=summary,
+                        comments=stamp(comments, '%d %b %Y'))
         if removed:
             write_cart(request, response, cart)
         return response
@@ -695,7 +705,9 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         with db() as conn:
             rows = favourites.listed(conn, user['id'])
             nearby = {r['id']: r for r in deliverable(conn, here)} if here and rows else {}
+            rated = reviews.summaries(conn, [r['id'] for r in rows], app.state.reviews)
         for r in rows:
+            r['summary'] = rated[r['id']]
             r['info'] = nearby.get(r['id'])
             r['photo'] = stand_in_photo(r['id'])
         return page(request, 'favourites.html', rows=rows, here=here, tab='more')
@@ -1348,6 +1360,15 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     def restaurant_inbox(request: Request, user: dict = Depends(restaurant)):
         return inbox(request, user, rtab='notifications', **shop(request, user=user))
 
+    @router.get('/restaurant/reviews')
+    def restaurant_reviews_page(request: Request, user: dict = Depends(restaurant)):
+        context = shop(request, user=user)
+        with db() as conn:
+            rows = reviews.owner_reviews(conn, user['id'])
+            rated = reviews.summaries(conn, [r['id'] for r in context['owned']], app.state.reviews)
+        return page(request, 'restaurant_reviews.html', rows=stamp(rows, '%d %b %Y'), summaries=rated,
+                    min_shown=app.state.reviews.min_ratings_shown, rtab='reviews', **context)
+
     @router.get('/restaurant/payouts')
     def payouts_page(request: Request, user: dict = Depends(restaurant)):
         with db() as conn:
@@ -1800,6 +1821,26 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             row['when'] = (row['created_at'] + offset).strftime('%d %b, %H:%M')
         return page(request, 'admin_payouts.html', code, owed=owed, latest=latest, error=error,
                     labels=PAYOUT_LABEL, demo=simulated_payments, atab='payouts')
+
+    # --- admin: review comments ---------------------------------------------------------------------------
+    @router.get('/admin/reviews')
+    def admin_reviews_page(request: Request, user: dict = Depends(admin)):
+        with db() as conn:
+            rows = reviews.admin_reviews(conn)
+        return page(request, 'admin_reviews.html', rows=stamp(rows, '%d %b %Y'), atab='reviews')
+
+    def moderate(hidden):
+        @router.post(f"/admin/reviews/{{order_id}}/{'hide' if hidden else 'show'}", dependencies=[Depends(same_origin)])
+        def set_review_hidden(order_id: str, user: dict = Depends(admin)):
+            try:
+                with db() as conn:
+                    reviews.set_hidden(conn, user['id'], order_id, hidden)
+            except reviews.ReviewNotFound:
+                raise WebError(404, 'We could not find that review.')
+            return go('/app/admin/reviews')
+
+    moderate(True)
+    moderate(False)
 
     @router.get('/admin/payouts')
     def admin_payouts(request: Request, user: dict = Depends(admin)):

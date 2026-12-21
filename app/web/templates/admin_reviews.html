@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_rating.html" import stars %}
+{% block title %}Reviews{% endblock %}
+{% block body %}
+<div class="pad">
+  <div class="page-title">
+    <div><h2>Review comments</h2><p>Comments show on the restaurant's page with the customer's first name. Hide one that is abusive, personal or false: its stars still count, and the restaurant still reads it.</p></div>
+  </div>
+  {% if rows %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>Restaurant</th><th>Stars</th><th>Comment</th><th>From</th><th>Shown</th><th><span class="visually-hidden">Action</span></th></tr></thead>
+    <tbody>
+      {% for v in rows %}
+      <tr>
+        <td class="strong">{{ v.restaurant }}</td>
+        <td>{{ stars(v.stars) }}</td>
+        <td class="review-cell">{{ v.comment }}</td>
+        <td class="nowrap">{{ v.name or 'A customer' }}<br><span class="caption">{{ v.when }}</span></td>
+        <td>{% if v.hidden %}<span class="pill pill-cancelled">Hidden</span>{% else %}<span class="pill pill-delivered">Shown</span>{% endif %}</td>
+        <td>
+          <form method="post" action="/app/admin/reviews/{{ v.order_id }}/{{ 'show' if v.hidden else 'hide' }}">
+            <button class="btn {{ 'btn-secondary' if v.hidden else 'btn-destructive' }} btn-small" type="submit">{{ 'Show again' if v.hidden else 'Hide' }}</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <h2>No comments yet</h2>
+    <p class="muted">Comments appear here as customers rate their delivered orders.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

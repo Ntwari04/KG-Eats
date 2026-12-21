@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon, mark %}
 {% from "_favourite.html" import heart %}
+{% from "_rating.html" import rating %}
 {% block title %}Kigali Eats{% endblock %}
 {% block body %}
 <div class="home">
@@ -60,6 +61,7 @@
         </span>
         <span class="kit-body">
           <span class="kit-name">{{ r.name }}</span>
+          <span class="kit-rate">{{ rating(r) }}</span>
           <span class="kit-sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>{{ r.distance_m|km }} away</span>
           <span class="kit-fee">Delivery {{ r.delivery_fee_rwf|rwf }}</span>
         </span>

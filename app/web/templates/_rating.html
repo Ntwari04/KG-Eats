@@ -1,0 +1,13 @@
+{# A restaurant's rating: the average and how many ratings, or "New" until it has enough (app/reviews.py). #}
+{% macro rating(s) -%}
+{%- if s and s.rating -%}
+<span class="kit-rating" role="img" aria-label="Rated {{ s.rating }} out of 5 from {{ s.review_count }} rating{{ '' if s.review_count == 1 else 's' }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/></svg>{{ s.rating }} <span class="kit-rating-n">({{ s.review_count }})</span></span>
+{%- else -%}
+<span class="kit-rating kit-rating-new">New</span>
+{%- endif -%}
+{%- endmacro %}
+
+{# Stars as a picture with a text alternative, for one review. #}
+{% macro stars(n) -%}
+<span class="review-stars" role="img" aria-label="{{ n }} star{{ '' if n == 1 else 's' }} out of 5">{% for i in range(5) %}<svg viewBox="0 0 24 24" aria-hidden="true"{% if i >= n %} class="off"{% endif %}><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/></svg>{% endfor %}</span>
+{%- endmacro %}

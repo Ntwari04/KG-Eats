@@ -37,7 +37,7 @@ from app.payments import service as payments
 from app.payments.provider import ProviderError, SimulatedProvider
 from app.pricing import load_pricing_config
 from app import auth_trail, availability, dish_photos, favourites, heartbeat, notifications, onboarding, payouts, promos, \
-    reorder, retention, stats
+    reorder, retention, reviews, stats
 from app.reconciliation import reconciliation_report
 from app.web import config as web_config
 from app.web import routes as web_routes
@@ -230,7 +230,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
                delivery_cfg=None, pricing_cfg=None, menu_cfg=None, web_cfg=None, docs_enabled=False,
                documents_cfg=None, operations_cfg=None, retention_cfg=None, forwarded_hops=0,
                scanner=None, wallet_cfg=None, surface='all', courier_site_url=None, restaurant_site_url=None,
-               onboarding_cfg=None, road_router=None, promos_cfg=None):
+               onboarding_cfg=None, road_router=None, promos_cfg=None, reviews_cfg=None):
     """simulated_payments=True adds the test-only route that forces a payment outcome.
     Leave it off anywhere real customers could reach.
 
@@ -251,6 +251,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     app.state.restaurant_site_url = check_site_url(restaurant_site_url, 'restaurant') if restaurant_site_url else None
     app.state.onboarding = onboarding_cfg or onboarding.load_onboarding_config()
     app.state.promos = promos_cfg or promos.load_promos_config()
+    app.state.reviews = reviews_cfg or reviews.load_reviews_config()
     app.state.road_router = road_router
     app.state.surface = surfaces.parse(surface)
     app.state.session_cookie = surfaces.session_cookie(surface)
@@ -443,7 +444,17 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     @app.get('/restaurants')
     def nearby_restaurants(lat: float, lng: float, user: dict = Depends(roles('customer'))):
         with db() as conn:
-            return quoting.list_nearby(conn, lat, lng, pricing_cfg, delivery_cfg, app.state.road_router)
+            rows = quoting.list_nearby(conn, lat, lng, pricing_cfg, delivery_cfg, app.state.road_router)
+            rated = reviews.summaries(conn, [r['id'] for r in rows], app.state.reviews)
+        # rating_tenths stays None until the restaurant has enough ratings (config/reviews.json)
+        return [dict(r, rating_tenths=rated[r['id']]['rating_tenths'], review_count=rated[r['id']]['review_count'])
+                for r in rows]
+
+    @app.get('/restaurants/{restaurant_id}/reviews')
+    def restaurant_reviews(restaurant_id: str, user: dict = Depends(roles('customer'))):
+        """The rating and the newest public comments, first names only."""
+        with db() as conn:
+            return reviews.for_restaurant(conn, restaurant_id, app.state.reviews)
 
     @app.get('/restaurants/{restaurant_id}/menu')
     def restaurant_menu(restaurant_id: str, user: dict = Depends(roles('customer'))):
