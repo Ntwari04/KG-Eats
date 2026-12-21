@@ -198,6 +198,55 @@ class AdminSettingsTests(PageHarness, unittest.TestCase):
             self.assertEqual(c.execute(sa.text('SELECT count(*) FROM settings')).scalar(), 0)
             self.assertEqual(c.execute(sa.text('SELECT count(*) FROM setting_changes')).scalar(), 0)
 
+    # --- courier pay never above what the customer pays for delivery ----------------------------------------------
+    def stored(self, key):
+        with self.engine.connect() as c:
+            return c.execute(sa.text('SELECT value FROM settings WHERE key = :k'), {'k': key}).scalar()
+
+    def test_courier_base_pay_cannot_be_above_the_delivery_fee_base(self):
+        r = self.save('money', pricing__courier_base_rwf='600')  # the fee base is 500
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('Courier pay: base (600 RWF) cannot be above Delivery fee: base (500 RWF)', r.text)
+        self.assertIsNone(self.stored('pricing.courier_base_rwf'))
+
+    def test_courier_pay_per_km_cannot_be_above_the_delivery_fee_per_km(self):
+        r = self.save('money', pricing__courier_per_km_rwf='350')  # the fee is 300 per km
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('Courier pay: per km (350 RWF) cannot be above Delivery fee: per km (300 RWF)', r.text)
+        self.assertIsNone(self.stored('pricing.courier_per_km_rwf'))
+
+    def test_lowering_the_fee_below_courier_pay_is_refused_too(self):
+        r = self.save('money', pricing__delivery_base_rwf='300')  # courier base is 400
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('cannot be above', r.text)
+        self.assertIsNone(self.stored('pricing.delivery_base_rwf'))
+
+    def test_the_typed_values_together_decide_not_the_stored_ones(self):
+        r = self.save('money', pricing__delivery_base_rwf='900', pricing__courier_base_rwf='800')
+        self.assertEqual(r.status_code, 303, r.text)
+        self.assertEqual((self.stored('pricing.delivery_base_rwf'), self.stored('pricing.courier_base_rwf')), (900, 800))
+        r = self.save('money', pricing__delivery_base_rwf='700', pricing__courier_base_rwf='800')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.stored('pricing.delivery_base_rwf'), 900)
+
+    def test_pay_equal_to_the_fee_is_allowed_and_zero_is_allowed(self):
+        r = self.save('money', pricing__courier_base_rwf='500', pricing__courier_per_km_rwf='300')
+        self.assertEqual(r.status_code, 303, r.text)
+        r = self.save('money', pricing__delivery_base_rwf='0', pricing__courier_base_rwf='0')
+        self.assertEqual(r.status_code, 303, r.text)
+
+    def test_the_rule_does_not_stop_saving_other_settings_when_pay_is_already_above_the_fee(self):
+        with self.engine.begin() as c:  # a state saved before the rule existed
+            c.execute(sa.text("INSERT INTO settings (key, value, updated_at) VALUES "
+                              "('pricing.courier_base_rwf', '900', now())"))
+        self.app.state.settings.invalidate()
+        r = self.save('contact', reason='phone')
+        self.assertEqual(r.status_code, 303, r.text)
+        r = self.save('money', delivery__min_order_rwf='1500')  # another money value, pay untouched: allowed
+        self.assertEqual(r.status_code, 303, r.text)
+        r = self.save('money', pricing__courier_base_rwf='950')  # touching that pay figure brings the rule back
+        self.assertEqual(r.status_code, 400)
+
     def test_commission_settings_are_percentages_and_the_start_stays_under_the_top(self):
         r = self.save('money', onboarding__default_commission_bps='20', onboarding__max_commission_bps='40')
         self.assertEqual(r.status_code, 303, r.text)

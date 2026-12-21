@@ -502,8 +502,25 @@ def _reason(raw):
     return reason or None
 
 
-def _cross_checks(configs):
+PAY_RULES = (  # courier pay may not be above the delivery fee, part by part, so a delivery never costs the platform money
+    ('pricing.courier_base_rwf', 'pricing.delivery_base_rwf'),
+    ('pricing.courier_per_km_rwf', 'pricing.delivery_per_km_rwf'),
+)
+
+
+def _cross_checks(configs, touched=None):
+    """The rules between settings, in words. `touched` (the keys being saved) limits the pay rule to saves that change
+    a fee or a pay figure, so a value saved before the rule existed does not block an unrelated save."""
     problems = []
+    pricing = configs.get('pricing')
+    if pricing is not None:
+        for pay_key, fee_key in PAY_RULES:
+            if touched is not None and pay_key not in touched and fee_key not in touched:
+                continue
+            pay, fee = getattr(pricing, BY_KEY[pay_key].field), getattr(pricing, BY_KEY[fee_key].field)
+            if pay > fee:
+                problems.append(f'{BY_KEY[pay_key].label} ({pay:,} RWF) cannot be above {BY_KEY[fee_key].label} '
+                                f'({fee:,} RWF), or the platform loses money on every delivery.')
     onboarding = configs.get('onboarding')
     if onboarding is not None and onboarding.default_commission_bps > onboarding.max_commission_bps:
         problems.append('Commission for new restaurants cannot be above the highest commission.')
@@ -587,7 +604,7 @@ def save(conn, store, group, form, admin_id, reason, now, loaded=None):
              for name, cfg in current.items()}
     for setting, (_, value) in changes.items():
         setattr(views[setting.config], setting.field, _config_value(setting, value))
-    errors += _cross_checks(views)
+    errors += _cross_checks(views, {s.key for s in changes})
     if errors:
         raise SettingsError(errors)
     candidate = dict(current)

@@ -213,10 +213,10 @@ Built 18 Dec 2026 (`app/tracking.py`, migration 0023). Still to decide before re
 
 Found by reading `7de8e63` and `b7082a8`; not changed because they touch pricing rules or need a choice:
 
-- **Courier pay against the delivery fee.** Nothing stops an admin saving courier pay above what the customer pays for
-  delivery (set the fee to 0 and courier pay to 10,000), so every order would lose money on delivery. A safe rule needs
-  both parts: courier base at most the fee base, and courier per km at most the fee per km. Decide the rule, or whether
-  a reason should be required for money settings.
+- **Courier pay against the delivery fee.** Done (21 Dec 2026): the Settings page refuses a save where courier base pay
+  is above the delivery fee base, or courier pay per km is above the fee per km (equal is allowed), checked on the
+  values typed together. It applies only when that save changes one of those four figures, so a value saved before the
+  rule existed does not block an unrelated save. Still open: whether a reason should be required for money settings.
 - **The price the customer saw.** Checkout shows a quote and the order is priced again when it is placed. If an admin
   saves a new fee between the two (or another site has not refreshed yet, up to 5 seconds), the customer is charged a
   total they did not see. Fix: send the quoted total with the order and show a "price changed" page on a mismatch.
