@@ -100,6 +100,7 @@ MATRIX = {
     ('GET', '/restaurant/payouts'): {'restaurant'},
     ('GET', '/courier/payouts'): {'courier'},
     ('GET', '/admin/auth-events'): {'admin'},
+    ('GET', '/courier/online'): {'courier'},
     ('PATCH', '/courier/online'): {'courier'},
     ('POST', '/courier/position'): {'courier'},
     ('POST', '/payments/simulated/{payment_id}/outcome'): {'admin'},

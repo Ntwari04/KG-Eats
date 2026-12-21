@@ -92,6 +92,9 @@
     {% endfor %}
   </div>
   {% if online %}
+  {% if in_app %}
+  <p class="caption" data-in-app style="margin-top:20px">The Kigali Eats courier app shares your location while you are online, even with the screen off. Switch it off in the app when you stop.</p>
+  {% else %}
   <section class="card stack" id="share-location" data-post="/app/courier/position" aria-labelledby="share-title" style="margin-top:20px">
     <h3 id="share-title">Share your location</h3>
     <p class="caption">Your location is shared with Kigali Eats staff while you are online, so they can see who is free to take an order. When you carry an order it is also shared with the restaurant and, once you pick it up, the customer. Sharing stops when you go offline, unless you are still carrying an order. Keep this page open and your screen on.</p>
@@ -100,6 +103,7 @@
     <noscript><p class="caption">Location sharing needs JavaScript.</p></noscript>
   </section>
   <script src="/app/static/courier-share.js"></script>
+  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

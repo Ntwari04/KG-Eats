@@ -79,7 +79,9 @@
   </div>
   <a class="btn btn-pill" href="/app/courier/offers">Back to orders</a>
   {% endif %}
-  {% if order.status in ('ready', 'picked_up') %}
+  {% if order.status in ('ready', 'picked_up') and in_app %}
+  <p class="caption" data-in-app>The Kigali Eats courier app shares your location until you mark the order delivered.</p>
+  {% elif order.status in ('ready', 'picked_up') %}
   <section class="card stack" id="share-location" data-post="/app/courier/position" aria-labelledby="share-title">
     <h3 id="share-title">Share your location</h3>
     <p class="caption">Your location is shared with the restaurant and Kigali Eats staff, and with the customer once you pick up the order, until you mark the order delivered. Keep this page open and your screen on.</p>

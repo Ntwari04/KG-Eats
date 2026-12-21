@@ -658,6 +658,16 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         with db() as conn:
             return documents.store_upload(conn, documents_cfg, user['id'], kind, data, now(), scanner=app.state.scanner)
 
+    @app.get('/courier/online')
+    def courier_online_state(user: dict = Depends(roles('courier'))):
+        """Whether this courier is online now and may go online: the native app shows its switch from this."""
+        with db() as conn:
+            row = conn.execute(order_flow.text('SELECT status, online FROM couriers WHERE user_id = :i'),
+                               {'i': user['id']}).one_or_none()
+        if row is None:
+            raise HTTPException(403, 'Only couriers have an online state')
+        return {'online': bool(row.online), 'may_go_online': kyc.may_take_offers(row.status), 'status': row.status}
+
     @app.patch('/courier/online')
     def courier_online(body: OnlineBody, user: dict = Depends(roles('courier'))):
         with db() as conn:

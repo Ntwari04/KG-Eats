@@ -50,6 +50,7 @@ WALLET_LOCKED = 'Too many wrong PINs. Try again later, or reset your PIN with a 
 LOCATION_COOKIE_DAYS = 30
 MAX_QUANTITY = 20
 MAX_TIP_DIGITS = 8
+IN_APP_AGENT = 'KigaliEatsCourierApp/'  # what the native courier app adds to its user agent
 SOLD_OUT_MESSAGE = 'A dish in your cart sold out. Go back to your cart to review it.'
 PINNED = 'Pinned location'
 MAP_WAITING = 'Your courier appears here once they pick up your order.'
@@ -387,6 +388,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             return notifications.unread_count(conn, user['id'])
 
     def page(request, template, status=200, **context):
+        # the native courier app (courier_app/) shares the location itself and is already installed
+        context.setdefault('in_app', IN_APP_AGENT in request.headers.get('user-agent', ''))
         me = viewer(request) if {'tab', 'ctab', 'rtab'} & set(context) else None
         if 'tab' in context:  # the customer's bottom bar: items waiting in the cart, orders still on their way
             context['cart_count'] = sum(read_cart(request)['i'].values())

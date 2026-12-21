@@ -9,7 +9,7 @@
 <link rel="preload" href="/app/static/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app/static/style.css">
 <link rel="icon" href="/app/static/icon.svg" type="image/svg+xml">
-{% if ctab %}
+{% if ctab and not in_app %}
 <link rel="manifest" href="/app/courier/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/app/static/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
