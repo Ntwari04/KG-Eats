@@ -31,7 +31,9 @@ until a real reason to change it appears.
 | `menu.json` `price_step_rwf` | 100 | Dish prices must be a multiple of this | Safe as is, if restaurants price in hundreds |
 | `menu.json` `min_price_rwf` | 500 | Cheapest dish a restaurant may list | Safe as is, unless cheaper items exist |
 | `menu.json` `max_price_rwf` | 1,000,000 | Dearest dish a restaurant may list; stops typing mistakes and overflow | Safe as is, unless large catering platters are sold |
-| `menu.json` `photo_max_bytes` | 1,500,000 (1.5 MB) | Largest dish photo a restaurant may upload. There is no image library to shrink photos, so this keeps menus quick on mobile data | Safe as is; raise it only if owners keep hitting it, or add resizing |
+| `menu.json` `photo_max_bytes` | 8000000 | Largest dish photo a restaurant may upload (8 MB, a phone photo as it is) | Safe as is |
+| `menu.json` `photo_max_side_px` | 1200 | Every dish photo is shrunk to this on its longer side and saved as a JPEG without the phone's metadata, so menus stay quick on mobile data | Safe as is; lower it if data costs matter more than sharpness |
+| `menu.json` `photo_quality` | 82 | JPEG quality of the shrunk photo | Safe as is |
 | `onboarding.json` `default_commission_bps` | 1500 (15%) | The commission the admin's approve form starts at for a new restaurant; the admin can change it per restaurant | The commission the business wants to charge, from the unit-economics sheet |
 | `onboarding.json` `max_commission_bps` | 5000 (50%) | The highest commission an admin may set; stops typing mistakes | Safe as is, or lower it to the most the business would ever charge |
 | `promos.json` `max_percent_bps` | 5000 (50%) | The largest percentage off an admin may give with a promo code; the platform pays every discount | The marketing owner, with finance: the deepest discount the business would fund |

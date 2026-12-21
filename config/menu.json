@@ -2,5 +2,7 @@
   "price_step_rwf": 100,
   "min_price_rwf": 500,
   "max_price_rwf": 1000000,
-  "photo_max_bytes": 1500000
+  "photo_max_bytes": 8000000,
+  "photo_max_side_px": 1200,
+  "photo_quality": 82
 }

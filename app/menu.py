@@ -36,7 +36,9 @@ class MenuConfig:
     price_step_rwf: int
     min_price_rwf: int
     max_price_rwf: int = 1_000_000
-    photo_max_bytes: int = 1_500_000  # a dish photo; phone photos are bigger, but customers load these on mobile data
+    photo_max_bytes: int = 8_000_000  # what an owner may upload: a phone photo as it is
+    photo_max_side_px: int = 1200     # then shrunk to this on its longer side, so menus stay quick on mobile data
+    photo_quality: int = 82           # JPEG quality of the shrunk photo
 
     def __post_init__(self):
         if type(self.price_step_rwf) is not int or self.price_step_rwf < 1:
@@ -48,14 +50,19 @@ class MenuConfig:
         if type(self.photo_max_bytes) is not int or not 1 <= self.photo_max_bytes <= PHOTO_BYTES_LIMIT:
             raise ValueError(f'photo_max_bytes must be a whole number from 1 to {PHOTO_BYTES_LIMIT}, '
                              f'got {self.photo_max_bytes!r}')
+        if type(self.photo_max_side_px) is not int or not 320 <= self.photo_max_side_px <= 4000:
+            raise ValueError(f'photo_max_side_px must be a whole number from 320 to 4000, got {self.photo_max_side_px!r}')
+        if type(self.photo_quality) is not int or not 40 <= self.photo_quality <= 95:
+            raise ValueError(f'photo_quality must be a whole number from 40 to 95, got {self.photo_quality!r}')
 
 
 def load_menu_config(path=None):
     path = Path(path or os.environ.get(ENV_CONFIG_PATH) or DEFAULT_CONFIG_PATH)
     data = json.loads(path.read_text(encoding='utf-8'))
     keys = {'price_step_rwf', 'min_price_rwf', 'max_price_rwf'}
-    if not isinstance(data, dict) or not keys <= set(data) <= keys | {'photo_max_bytes'}:
-        raise ValueError(f'{path}: keys must be {sorted(keys)}, and optionally photo_max_bytes')
+    optional = {'photo_max_bytes', 'photo_max_side_px', 'photo_quality'}
+    if not isinstance(data, dict) or not keys <= set(data) <= keys | optional:
+        raise ValueError(f'{path}: keys must be {sorted(keys)}, and optionally {sorted(optional)}')
     return MenuConfig(**data)
 
 

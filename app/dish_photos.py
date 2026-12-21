@@ -2,14 +2,19 @@
 
 One photo per dish. A new upload replaces the old one under a new id, so a photo's address never changes what it
 shows and may be cached for good. The bytes decide what the file is (JPEG, PNG or WebP), never its name or the
-type the browser claims; the size cap is menu.json's photo_max_bytes. With a scanner (app/scanner.py) the photo must
-also scan clean.
+type the browser claims; the upload cap is menu.json's photo_max_bytes. With a scanner (app/scanner.py) the photo must
+also scan clean. It is then stood upright, shrunk to photo_max_side_px on its longer side and saved as a JPEG with
+none of the phone's metadata, so a menu photo never gives away where it was taken.
 
 Only dish_photos is ever served publicly. Courier identity photos live in uploaded_files and are never reachable
 from here.
 """
 import hashlib
+import io
 import uuid
+import warnings
+
+from PIL import Image, ImageOps
 
 from app import audit, documents, scanner as scanning
 from app.audit import record_catalog_event
@@ -20,6 +25,37 @@ URL_PREFIX = '/app/dish-photos/'
 # public food photos: a cache may keep them for good, because a new photo gets a new address
 SERVE_HEADERS = {'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=31536000, immutable',
                  'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline'}
+
+
+MAX_PIXELS = 50_000_000  # a phone camera stays well under; a file that opens into more is refused, not decoded
+
+
+def shrink(data, max_side, quality):
+    """The photo as a JPEG at most `max_side` px on its longer side, upright, without metadata. Never enlarged.
+
+    Raises documents.UnsupportedType when the picture cannot be read or opens into an enormous image."""
+    unreadable = documents.UnsupportedType('We could not read that photo. Take it again or choose another one.')
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', Image.DecompressionBombWarning)
+            image = Image.open(io.BytesIO(data))
+            if image.width * image.height > MAX_PIXELS:
+                raise unreadable
+            image.load()
+            image = ImageOps.exif_transpose(image)
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+        raise unreadable from None
+    if image.mode in ('RGBA', 'LA') or (image.mode == 'P' and 'transparency' in image.info):
+        rgba = image.convert('RGBA')
+        flat = Image.new('RGB', rgba.size, (255, 255, 255))  # see-through parts on white, as the menu shows them
+        flat.paste(rgba, mask=rgba.getchannel('A'))
+        image = flat
+    elif image.mode != 'RGB':
+        image = image.convert('RGB')
+    image.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    image.save(out, 'JPEG', quality=quality, optimize=True, progressive=True)  # no exif=: nothing of the phone's kept
+    return out.getvalue()
 
 
 def url(photo_id):
@@ -37,7 +73,7 @@ def _owned_item(conn, owner_id, item_id):
         raise MenuItemNotFound('Dish not found')  # someone else's dish looks the same as no dish
 
 
-def set_photo(conn, owner_id, item_id, data, now, max_bytes, scanner=None):
+def set_photo(conn, owner_id, item_id, data, now, max_bytes, scanner=None, max_side=1200, quality=82):
     """Store `data` as the photo of a dish this owner sells, replacing any photo it had. Returns {'id', 'url'}."""
     _owned_item(conn, owner_id, item_id)
     if not isinstance(data, (bytes, bytearray)) or not data:
@@ -58,6 +94,7 @@ def set_photo(conn, owner_id, item_id, data, now, max_bytes, scanner=None):
             audit.log_upload_refused('upload_scan_unavailable', owner_id)
             raise documents.ScanFailed('We could not check that photo for viruses just now, so it was not saved. '
                                        'Try again in a few minutes.') from None
+    data, found = shrink(data, max_side, quality), 'image/jpeg'
     photo_id = str(uuid.uuid4())
     had = conn.execute(text('SELECT id FROM dish_photos WHERE item_id = :i'), {'i': item_id}).scalar()
     conn.execute(text(

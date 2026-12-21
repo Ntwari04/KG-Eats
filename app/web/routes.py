@@ -1306,7 +1306,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         try:
             with db() as conn:
                 dish_photos.set_photo(conn, user['id'], item_id, data, now(), menu_cfg.photo_max_bytes,
-                                      scanner=app.state.scanner)
+                                      scanner=app.state.scanner, max_side=menu_cfg.photo_max_side_px,
+                                      quality=menu_cfg.photo_quality)
         except menu.MenuItemNotFound:
             raise WebError(404, 'We could not find that dish.')
         except documents.UploadTooLarge as exc:

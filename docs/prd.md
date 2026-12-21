@@ -91,7 +91,7 @@ The rates are placeholders. Every setting that needs a team decision is listed i
 | ID | Requirement | Pri | Status | What exists, or what is missing |
 |---|---|---|---|---|
 | R1 | Self-signup with admin verification | M | Built | A customer applies; an admin approves (with a commission) or rejects with a reason. |
-| R2 | Menu editor: items, photos, prices, availability | M | Built | Add, edit, sold-out switch, photo upload (1.5 MB cap), ingredients and description. |
+| R2 | Menu editor: items, photos, prices, availability | M | Built | Add, edit, sold-out switch, photo upload (up to 8 MB, shrunk to 1200 px), ingredients and description. |
 | R3 | Opening hours; pause or busy mode | M | Not built | Only a per-dish availability switch. |
 | R4 | New-order alert (sound, push); accept or reject with a reason | M | Partly | Order board refreshing every 15 seconds, a bell and an in-app inbox. No sound, no push, and rejecting takes no reason. |
 | R5 | Set or adjust preparation time per order | S | Partly | One preparation time per restaurant, not per order. |
@@ -181,7 +181,7 @@ The rates are placeholders. Every setting that needs a team decision is listed i
 | ID | Area | Status | What exists, or what is missing |
 |---|---|---|---|
 | N1 | Connectivity | Partly | Orders need an Idempotency-Key, so a retry cannot create a duplicate. No offline states. |
-| N2 | Low data | Partly | Photo cap of 1.5 MB, lazy images, compression by the web server. No resizing or low-data mode. |
+| N2 | Low data | Partly | Dish photos shrunk to 1200 px JPEGs, lazy images, compression by the web server. No low-data mode. |
 | N3 | Devices | Partly | A plain web app; no minimum version set; no Android app. |
 | N4 | Language and money | Partly | All money is whole RWF integers. English and French only. |
 | N5 | Security | Built | Role and ownership checked on every request; signed sessions with revocation; same-origin checks on forms; secrets only in the environment; security headers; request size limits. |

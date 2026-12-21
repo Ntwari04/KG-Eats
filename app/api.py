@@ -595,7 +595,8 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         data = await file.read(menu_cfg.photo_max_bytes + 1)  # one byte over is enough to know it is too big
         with db() as conn:
             return dish_photos.set_photo(conn, user['id'], item_id, data, now(), menu_cfg.photo_max_bytes,
-                                         scanner=app.state.scanner)
+                                         scanner=app.state.scanner, max_side=menu_cfg.photo_max_side_px,
+                                         quality=menu_cfg.photo_quality)
 
     @app.post('/restaurant/menu', status_code=201)
     def add_menu_item(body: NewDishBody, user: dict = Depends(roles('restaurant'))):
