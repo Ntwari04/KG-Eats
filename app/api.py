@@ -237,7 +237,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
                delivery_cfg=None, pricing_cfg=None, menu_cfg=None, web_cfg=None, docs_enabled=False,
                documents_cfg=None, operations_cfg=None, retention_cfg=None, forwarded_hops=0,
                scanner=None, wallet_cfg=None, surface='all', courier_site_url=None, restaurant_site_url=None,
-               onboarding_cfg=None, road_router=None, promos_cfg=None, reviews_cfg=None):
+               onboarding_cfg=None, road_router=None, promos_cfg=None, reviews_cfg=None, push_cfg=None):
     """simulated_payments=True adds the test-only route that forces a payment outcome.
     Leave it off anywhere real customers could reach.
 
@@ -260,6 +260,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     app.state.promos = promos_cfg or promos.load_promos_config()
     app.state.reviews = reviews_cfg or reviews.load_reviews_config()
     app.state.road_router = road_router
+    app.state.push_cfg = push_cfg  # phone notifications (app/push.py); None: off, and the switch is not shown
     app.state.surface = surfaces.parse(surface)
     app.state.session_cookie = surfaces.session_cookie(surface)
     app.state.engine = engine

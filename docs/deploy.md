@@ -99,6 +99,28 @@ closed to addresses outside `ADMIN_ALLOWED_IPS`, except `/health`, so an outside
    Variables). Until then it does nothing. GitHub may start these runs late at busy times and pauses them after 60
    days without a commit, so it is a backup, not the main alarm. Run it by hand from the Actions tab to test it.
 
+## Phone notifications (web push)
+
+The in-app inbox works without any setup. To also send notes to a locked phone, make a key pair once and add it to
+`deploy/.env`:
+
+```
+docker compose run --rm customer python -m app.push
+```
+
+Copy the three `KE_VAPID_*` lines it prints into `deploy/.env` (set the subject to a mailbox you read), then
+`docker compose up -d`. Keep the private key secret and never change it: a new key pair silently ends every phone's
+subscription, and people would have to switch notifications on again. People switch it on from their inbox page
+(the bell). Android Chrome works straight away; an iPhone needs iOS 16.4 or later and the site added to the home
+screen first.
+
+## The courier app on a phone
+
+The courier site installs like an app: in Chrome on Android, open `https://courier.<your domain>`, sign in, then
+choose *Add to home screen* (or *Install app*). It opens full screen from its own icon. While a courier shares their
+location for a delivery the page asks the phone to keep the screen on; a browser still cannot send a location with the
+app closed or the phone locked, so the maps show such a courier as *location paused* after a minute.
+
 ## Not covered yet
 
 - **Real payments.** The app still has only the simulated payment provider, and production never switches on the demo

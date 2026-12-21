@@ -18,7 +18,7 @@ from collections import OrderedDict
 from app.auth import text
 
 SHARING_STATES = ('ready', 'picked_up')  # claimed and not yet delivered
-FRESH_SECONDS = 120
+FRESH_SECONDS = 60  # the courier app repeats its position every 15 s, so a minute of silence means paused
 GIVE_UP_SECONDS = 1800
 MAX_ACCURACY_M = 100_000
 DECIMALS = 6

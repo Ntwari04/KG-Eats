@@ -27,6 +27,9 @@ KE_ROUTING_URL    an OSRM server for road distances, such as http://osrm:5000 (K
                   default 2). Unset means delivery fees and courier pay use the straight line plus delivery.json
                   safety_margin_bps. When it is set but does not answer, each quote falls back to that. See
                   app/routing.py.
+KE_VAPID_PUBLIC_KEY, KE_VAPID_PRIVATE_KEY, KE_VAPID_SUBJECT  phone notifications by web push (app/push.py). Make a
+                  key pair with python -m app.push; the subject is mailto:you@example or an https address. All three or
+                  none: unset means no phone notifications (the in-app inbox still works).
 KE_SWEEP_EVERY    seconds between the server's own payment sweeps (default 60; 0 or off to switch it off, for
                   example when `python -m app.sweep` runs from a scheduler instead). See app/sweep.py.
 
@@ -47,7 +50,7 @@ from app.audit import configure_logging
 from app.auth import AuthService, SimulatedCodeSender, load_auth_config, secret_from_env
 import logging
 
-from app import client_ip, demo_mode, routing, scanner, sms, surfaces, sweep
+from app import client_ip, demo_mode, push, routing, scanner, sms, surfaces, sweep
 
 
 def create():
@@ -76,6 +79,9 @@ def create():
     if road_router is None:
         logging.getLogger('kigali_eats').warning('road routing is OFF: distances are the straight line plus a margin. '
                                                  'Set KE_ROUTING_URL to turn it on')
+    push_cfg = push.load_push_config(os.environ)  # a half-set or mismatched key pair stops the server here
+    if push_cfg is None:
+        logging.getLogger('kigali_eats').warning('phone notifications are OFF: set KE_VAPID_* to turn them on')
     if demo:
         logging.getLogger('kigali_eats').warning(
             'SIMULATED PAYMENTS are ON (KE_SIMULATED_PAYMENTS): customers can mark their own orders paid and no real '
@@ -84,6 +90,8 @@ def create():
                      scanner=virus_scanner, simulated_payments=demo, surface=surface,
                      courier_site_url=os.environ.get('KE_COURIER_SITE_URL') or None,
                      restaurant_site_url=os.environ.get('KE_RESTAURANT_SITE_URL') or None,
-                     road_router=road_router)
+                     road_router=road_router, push_cfg=push_cfg)
     app.state.sweep = sweep.attach(app, engine, every, retention_cfg=app.state.retention) if every else None  # unpaid payments time out by themselves
+    if push_cfg is not None:
+        push.attach(app, engine, push_cfg)  # new notes go to the phones that switched notifications on
     return app

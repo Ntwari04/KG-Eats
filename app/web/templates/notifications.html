@@ -15,6 +15,18 @@
     <span class="kit-icon-btn" aria-hidden="true"></span>
   </div>
   {% endif %}
+  {% if push_key %}
+  <section class="card push-card" data-push-key="{{ push_key }}" aria-labelledby="push-title" hidden>
+    <span class="kpi-icon" aria-hidden="true">{{ icon('bell', '') }}</span>
+    <div class="grow">
+      <h2 class="row-title" id="push-title">Phone notifications</h2>
+      <p class="caption" data-push-status role="status"></p>
+    </div>
+    <button class="btn btn-small" type="button" data-push-on hidden>Turn on</button>
+    <button class="btn btn-small btn-secondary" type="button" data-push-off hidden>Turn off</button>
+  </section>
+  {% endif %}
   {{ notes_list(rows) }}
 </div>
+{% if push_key %}<script src="/app/static/push.js"></script>{% endif %}
 {% endblock %}

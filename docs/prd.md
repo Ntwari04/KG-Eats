@@ -59,7 +59,7 @@ expiry, insurance, tiers).
 | D5 | Courier pay base plus per-km; tips 100% to courier | Built, with placeholder rates: 400 + 250 per km. Tips are not part of the platform's take. |
 | D6 | One published restaurant rate | Not as written: one rate per restaurant, 15% default (see above). |
 | D7 | MTN and Airtel first; cash with limits | Not built. Simulated only. |
-| D8 | Android app plus web | Web only. |
+| D8 | Android app plus web | Web only. The courier site installs to the home screen (web app manifest) and keeps the screen on while sharing a delivery. |
 
 The rates are placeholders. Every setting that needs a team decision is listed in `docs/open-decisions.md`.
 
@@ -93,7 +93,7 @@ The rates are placeholders. Every setting that needs a team decision is listed i
 | R1 | Self-signup with admin verification | M | Built | A customer applies; an admin approves (with a commission) or rejects with a reason. |
 | R2 | Menu editor: items, photos, prices, availability | M | Built | Add, edit, sold-out switch, photo upload (up to 8 MB, shrunk to 1200 px), ingredients and description. |
 | R3 | Opening hours; pause or busy mode | M | Not built | Only a per-dish availability switch. |
-| R4 | New-order alert (sound, push); accept or reject with a reason | M | Partly | Order board refreshing every 15 seconds, a bell and an in-app inbox. No sound, no push, and rejecting takes no reason. |
+| R4 | New-order alert (sound, push); accept or reject with a reason | M | Partly | Order board refreshing every 15 seconds, a bell, an in-app inbox and phone notifications by web push (when the VAPID keys are set). No sound, and rejecting takes no reason. |
 | R5 | Set or adjust preparation time per order | S | Partly | One preparation time per restaurant, not per order. |
 | R6 | Mark ready; courier arrival time; pickup code check | M | Partly | Mark ready and a Track courier map are built. No arrival time and no pickup code. |
 | R7 | Order history and daily sales summary | S | Built | Dashboard with seven-day sales and volume charts and the share delivered on time. |

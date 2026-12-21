@@ -996,3 +996,9 @@ button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
 button[aria-busy="true"] { opacity: .7; cursor: progress; }
 button[aria-busy="true"]::after { content: '…'; margin-left: .15em; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* phone notifications switch on the inbox pages (static/push.js) */
+.push-card { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.push-card .row-title { font-size: 15px; }
+.push-card .btn { width: auto; flex: none; }
+@media (max-width: 420px) { .push-card { flex-wrap: wrap; } .push-card .btn { width: 100%; } }

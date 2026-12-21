@@ -2,7 +2,9 @@
    admins can see who is free and the restaurant and customer can follow a delivery. It starts by itself only if
    the browser has already been allowed to share the location; otherwise the courier taps "Share my location"
    and the browser asks.
-   A phone sends its location only while this page is open and the screen is on: a browser cannot do more. */
+   A phone sends its location only while this page is open and the screen is on: a browser cannot do more. So while
+   it shares, it asks the phone to keep the screen on, and when the courier comes back to the app it sends a fresh
+   position at once; in between, the maps call the courier "location paused". */
 (function () {
   var box = document.getElementById('share-location');
   if (!box) return;
@@ -34,11 +36,26 @@
     if (e && e.code === 1) { say('Location is turned off for this page. Allow it in your browser settings, then tap Share my location.'); button.hidden = false; watching = false; }
     else say('We cannot find your position yet. Check that location is on.');
   }
+  var lock = null;
+  function stayAwake() {  // keep the screen on while sharing; the phone drops the lock when the page is hidden
+    if (!('wakeLock' in navigator) || lock || document.hidden) return;
+    navigator.wakeLock.request('screen').then(function (l) {
+      lock = l;
+      l.addEventListener('release', function () { lock = null; });
+    }, function () {});
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden || !watching || stopped) return;
+    stayAwake();
+    navigator.geolocation.getCurrentPosition(function (p) { last = p.coords; send(last); }, function () {},
+                                             {enableHighAccuracy: true, maximumAge: 10000, timeout: 20000});
+  });
   function start() {
     if (watching) return;
     watching = true;
     button.hidden = true;
     say('Finding your position...');
+    stayAwake();
     navigator.geolocation.watchPosition(onPosition, onError, {enableHighAccuracy: true, maximumAge: 5000, timeout: 30000});
     // a courier who stands still gets no new fixes, so repeat the last one: the map should not call them lost
     window.setInterval(function () { if (!stopped && last && Date.now() - sentAt >= KEEP_ALIVE) send(last); }, 5000);

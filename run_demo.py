@@ -108,7 +108,7 @@ def main():
     server = sa.engine.make_url(f'postgresql+psycopg://postgres:{container_password()}@127.0.0.1:54330/postgres')
     url = fresh_database(server)
     os.environ.update({'KE_DATABASE_URL': url, 'KE_AUTH_SECRET': secrets.token_hex(24), 'KE_SIMULATED_PAYMENTS': '1'})
-    from app import api, auth, sweep
+    from app import api, auth, push, sweep
 
     class PrintingSender(auth.SimulatedCodeSender):
         def send(self, phone, code):
@@ -117,8 +117,11 @@ def main():
 
     engine = sa.create_engine(url, pool_pre_ping=True)
     service = auth.AuthService(auth.load_auth_config(), auth.secret_from_env(), real_sms or PrintingSender())
-    app = api.create_app(engine, service, simulated_payments=True)
+    push_cfg = push.load_push_config(os.environ)
+    app = api.create_app(engine, service, simulated_payments=True, push_cfg=push_cfg)
     app.state.sweep = sweep.attach(app, engine, 60, retention_cfg=app.state.retention)
+    if push_cfg is not None:
+        push.attach(app, engine, push_cfg)
     print(f'\nKigali Eats demo is running: http://127.0.0.1:{PORT}/app/sign-in')
     print('Demo phones: admin 0788000001, customer 0788000002, courier 0788000003, owners 0788000004 and 0788000005.')
     if real_sms:

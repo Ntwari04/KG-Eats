@@ -46,11 +46,13 @@
       var busy = couriers.filter(function (c) { return c.status !== 'available'; }).length;
       var free = couriers.length - busy;
       return couriers.length + (couriers.length === 1 ? ' courier' : ' couriers') + ' on the map: ' + busy + ' on a delivery, ' + free +
-             ' waiting for an order. Updated ' + ago(Math.min.apply(null, couriers.map(function (c) { return c.age_s; }))) + '.';
+             ' waiting for an order. Updated ' + ago(Math.min.apply(null, couriers.map(function (c) { return c.age_s; }))) + '.' +
+             (function (n) { return n ? ' ' + n + (n === 1 ? ' has' : ' have') + ' their location paused.' : ''; })(
+               couriers.filter(function (c) { return c.stale; }).length);
     }
     if (!couriers.length) return (data.status === 'picked_up' && el.dataset.emptyOnWay) || el.dataset.empty || '';
     var c = couriers[0];
-    return c.stale ? c.label + ': the last location came ' + ago(c.age_s) + '. They may have lost signal.'
+    return c.stale ? c.label + ': location paused. Last heard ' + ago(c.age_s) + '. Their app may be closed or without signal.'
                    : c.label + ' updated ' + ago(c.age_s) + '.';
   }
 

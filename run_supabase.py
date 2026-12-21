@@ -146,7 +146,7 @@ def main(argv=None, env=None):
         sys.exit(str(exc))
 
     import sqlalchemy as sa
-    from app import api, auth, sweep
+    from app import api, auth, push, sweep
     engine = sa.create_engine(url, pool_pre_ping=True)
     check_head(engine)
     now = datetime.now(timezone.utc)
@@ -167,10 +167,14 @@ def main(argv=None, env=None):
             print(f'\n  >>> Sign-in code for {phone_}: {code}\n', flush=True)
 
     service = auth.AuthService(auth.load_auth_config(), secret.encode(), real_sms or PrintingSender())
+    push_cfg = push.load_push_config(env)
     app = api.create_app(engine, service, simulated_payments=args.simulated_payments, surface=args.surface,
                          courier_site_url=env.get('KE_COURIER_SITE_URL') or None,
-                         restaurant_site_url=env.get('KE_RESTAURANT_SITE_URL') or None, road_router=road_router)
+                         restaurant_site_url=env.get('KE_RESTAURANT_SITE_URL') or None, road_router=road_router,
+                         push_cfg=push_cfg)
     app.state.sweep = None if args.no_sweep else sweep.attach(app, engine, 60, retention_cfg=app.state.retention)
+    if push_cfg is not None:
+        push.attach(app, engine, push_cfg)
     site = 'Kigali Eats' if args.surface == 'all' else f'Kigali Eats {args.surface} site'
     print(f'\n{site} is running on your database: http://{HOST}:{args.port}/app/sign-in  (this computer only)')
     if args.surface in ('all', 'customer'):  # payments are the customer site's business

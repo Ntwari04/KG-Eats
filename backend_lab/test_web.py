@@ -688,12 +688,16 @@ class PageTests(PageHarness, unittest.TestCase):
     # --- guards -----------------------------------------------------------------------------
     WEB_PUBLIC = {('GET', '/app/welcome'), ('GET', '/app/sign-in'), ('POST', '/app/sign-in'), ('POST', '/app/verify'),
                   ('GET', '/app/privacy'), ('GET', '/app/dish-photos/{photo_id}'),  # a photo on a public menu
-                  ('POST', '/app/sign-out'), ('POST', '/app/sign-out-everywhere')}
+                  ('POST', '/app/sign-out'), ('POST', '/app/sign-out-everywhere'),
+                  ('GET', '/app/sw.js'),  # the service worker file: code only, no data
+                  ('GET', '/app/courier/manifest.webmanifest')}  # browsers fetch it without cookies
 
     @staticmethod
     def expected_roles(method, path):
         if path == '/app/restaurant/apply':  # sign-up: a customer applies to add a restaurant
             return {'customer'}
+        if path.startswith('/app/push/'):  # phone notifications: everyone with an inbox (not admins)
+            return {'customer', 'restaurant', 'courier'}
         if path.startswith('/app/restaurant/'):
             return {'restaurant'}
         if path == '/app/courier/apply':  # sign-up: customers apply; approved couriers read their status

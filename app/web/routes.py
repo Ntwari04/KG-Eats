@@ -32,7 +32,7 @@ from pathlib import Path
 from app import scanner as scanning
 from app import surfaces
 from app import tracking as courier_tracking
-from app import admin_search, dish_photos, favourites, notifications, onboarding, payouts, promos, reorder, reviews, settings
+from app import admin_search, push, dish_photos, favourites, notifications, onboarding, payouts, promos, reorder, reviews, settings
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -673,7 +673,60 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         with db() as conn:
             rows = notifications.listed(conn, user['id'])
             notifications.mark_read(conn, user['id'])
-        return page(request, 'notifications.html', rows=stamp(rows, '%d %b, %H:%M'), **context)
+        cfg = app.state.push_cfg
+        return page(request, 'notifications.html', rows=stamp(rows, '%d %b, %H:%M'),
+                    push_key=cfg.public_key if cfg else None, **context)
+
+    # --- phone notifications (web push, app/push.py) ---------------------------------------------------------
+    SW_JS = (Path(__file__).parent / 'static' / 'sw.js').read_text(encoding='utf-8')
+    inbox_people = web_roles('customer', 'restaurant', 'courier')
+
+    @router.get('/sw.js')
+    def service_worker():
+        """Served from /app/ rather than /app/static/ so it may look after every page under /app/."""
+        return Response(SW_JS, media_type='text/javascript',
+                        headers={'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/app/'})
+
+    async def push_body(request):
+        if app.state.push_cfg is None:
+            raise WebError(404, 'Phone notifications are not switched on here.')
+        try:
+            return json.loads((await request.body())[:4096])
+        except ValueError:
+            raise WebError(400, 'That is not a browser subscription.')
+
+    COURIER_MANIFEST = json.dumps({
+        'name': 'Kigali Eats Courier', 'short_name': 'KE Courier', 'id': '/app/courier/',
+        'description': 'Delivery offers, your active delivery and your earnings.',
+        'start_url': '/app/courier/offers', 'scope': '/app/courier/', 'display': 'standalone',
+        'orientation': 'portrait', 'theme_color': '#191927', 'background_color': '#F8F8FC',
+        'icons': [{'src': '/app/static/icon-192.png', 'sizes': '192x192', 'type': 'image/png'},
+                  {'src': '/app/static/icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
+                  {'src': '/app/static/icon-maskable-512.png', 'sizes': '512x512', 'type': 'image/png',
+                   'purpose': 'maskable'}]}, indent=2)
+
+    @router.get('/courier/manifest.webmanifest')
+    def courier_manifest():
+        """What makes the courier site installable. Public: a browser fetches it without the sign-in cookie."""
+        return Response(COURIER_MANIFEST, media_type='application/manifest+json',
+                        headers={'Cache-Control': 'public, max-age=3600'})
+
+    @router.post('/push/subscribe', dependencies=[Depends(same_origin)])
+    async def push_subscribe(request: Request, user: dict = Depends(inbox_people)):
+        data = await push_body(request)
+        try:
+            with db() as conn:
+                push.subscribe(conn, user['id'], data)
+        except push.PushError as exc:
+            return JSONResponse({'detail': str(exc)}, status_code=400)
+        return Response(status_code=204)
+
+    @router.post('/push/unsubscribe', dependencies=[Depends(same_origin)])
+    async def push_unsubscribe(request: Request, user: dict = Depends(inbox_people)):
+        data = await push_body(request)
+        with db() as conn:
+            push.unsubscribe(conn, user['id'], data.get('endpoint') if isinstance(data, dict) else None)
+        return Response(status_code=204)
 
     @router.get('/notifications')
     def customer_inbox(request: Request, user: dict = Depends(customer)):

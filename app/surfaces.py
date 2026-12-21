@@ -29,7 +29,10 @@ _HOME = {'restaurant': '/app/restaurant/dashboard', 'courier': '/app/courier/off
 # on every site: sign in and out, the privacy notice, the app's own files, health, who-am-i, and the docs pages
 # (which only exist at all when the operator switched them on)
 _SHARED_EXACT = frozenset({'/', '/health', '/me', '/docs', '/redoc', '/openapi.json', '/app/sign-in', '/app/verify',
-                           '/app/sign-out', '/app/sign-out-everywhere', '/app/privacy'})
+                           '/app/sign-out', '/app/sign-out-everywhere', '/app/privacy',
+                           '/app/sw.js'})  # the service worker that shows phone notifications
+# switching phone notifications on and off: on every site with an inbox (the admin site has none)
+_INBOX_EXACT = frozenset({'/app/push/subscribe', '/app/push/unsubscribe'})
 _SHARED_PREFIX = ('/auth/', '/app/static/', '/app/dish-photos/')  # dish photos sit on public menus
 _STAFF = (('/app/admin', 'admin'), ('/admin', 'admin'), ('/app/restaurant', 'restaurant'), ('/restaurant', 'restaurant'),
           ('/app/courier', 'courier'), ('/courier', 'courier'),
@@ -85,6 +88,8 @@ def allows(surface, method, path):
         return True
     if path in _SHARED_EXACT or path.startswith(_SHARED_PREFIX):
         return True
+    if path in _INBOX_EXACT:
+        return surface != 'admin'
     if method == 'PATCH' and _OWNER_LOCATION.match(path):
         return surface == 'restaurant'
     for prefix, site in _STAFF:

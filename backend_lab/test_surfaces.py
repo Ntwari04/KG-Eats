@@ -95,7 +95,9 @@ class PureTests(unittest.TestCase):
         ('POST', '/app/verify', SITES), ('POST', '/app/sign-out', SITES), ('POST', '/app/sign-out-everywhere', SITES),
         ('GET', '/app/privacy', SITES), ('GET', '/app/static/style.css', SITES), ('GET', '/app/static/fonts/plus-jakarta-sans-latin.woff2', SITES),
         ('POST', '/auth/request-code', SITES), ('POST', '/auth/verify', SITES), ('POST', '/auth/sign-out', SITES),
-        ('GET', '/me', SITES),
+        ('GET', '/me', SITES), ('GET', '/app/sw.js', SITES),
+        ('POST', '/app/push/subscribe', ('customer', 'restaurant', 'courier')),
+        ('POST', '/app/push/unsubscribe', ('customer', 'restaurant', 'courier')),
         # the customer site
         ('GET', '/app', ('customer',)), ('GET', '/app/welcome', ('customer',)), ('GET', '/app/', ('customer',)), ('GET', '/app/cart', ('customer',)),
         ('POST', '/app/checkout', ('customer',)), ('GET', '/app/orders/abc', ('customer',)),
