@@ -68,6 +68,7 @@ def reconciliation_report(conn, now, cfg, since=None):
         'COALESCE(SUM(o.delivery_rwf),0) AS delivery, COALESCE(SUM(o.tip_rwf),0) AS tip, '
         'COALESCE(SUM(o.total_rwf),0) AS total, COALESCE(SUM(o.commission_rwf),0) AS commission, '
         'COALESCE(SUM(o.courier_pay_rwf),0) AS courier_pay, COALESCE(SUM(o.platform_take_rwf),0) AS take, '
+        'COALESCE(SUM(o.discount_rwf),0) AS discount, '
         "COALESCE(SUM((SELECT SUM(x.amount_rwf) FROM payments x WHERE x.order_id = o.id "
         "AND x.status = 'succeeded')),0) AS collected "
         f"FROM orders o WHERE o.status = 'delivered' AND o.payment_status = 'paid' AND {_SINCE}"), p).mappings().one()
@@ -76,8 +77,8 @@ def reconciliation_report(conn, now, cfg, since=None):
         'orders': t['orders'], 'food_rwf': t['food'], 'delivery_rwf': t['delivery'], 'tip_rwf': t['tip'],
         'total_rwf': t['total'], 'commission_rwf': t['commission'], 'courier_pay_rwf': t['courier_pay'],
         'platform_take_rwf': t['take'], 'restaurant_receives_rwf': receives,
-        'money_collected_rwf': t['collected'],
+        'money_collected_rwf': t['collected'], 'discount_rwf': t['discount'],
         'balanced': t['total'] == receives + t['courier_pay'] + t['tip'] + t['take']
-                    and t['total'] == t['collected'] and t['total'] == t['food'] + t['delivery'] + t['tip'],
+                    and t['total'] == t['collected'] and t['total'] == t['food'] + t['delivery'] + t['tip'] - t['discount'],
     }
     return report

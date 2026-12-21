@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Promo codes{% endblock %}
+{% block body %}
+<div class="pad">
+  <div class="page-title"><div><h2>Promo codes</h2><p>Codes customers type at checkout. The platform pays for every discount: restaurants are still paid on the full food price, and couriers' pay does not change.</p></div></div>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+  <details class="panel add-dish"{% if error or not rows %} open{% endif %}>
+    <summary>
+      <span class="add-dish-icon" aria-hidden="true">{{ icon('plus', '') }}</span>
+      <span class="grow"><span class="row-title">New promo code</span><span class="caption">The discount comes off the food only, never the delivery fee or the tip.</span></span>
+      {{ icon('down', '') }}
+    </summary>
+    <form class="add-dish-form" method="post" action="/app/admin/promos">
+      <div class="field">
+        <label for="promo-code">Code</label>
+        <input id="promo-code" name="code" value="{{ typed.code or '' }}" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" required aria-describedby="promo-code-hint">
+        <span class="hint" id="promo-code-hint">4 to 20 letters or digits, like WELCOME</span>
+      </div>
+      <fieldset class="field">
+        <legend class="label-legend">Discount</legend>
+        <div class="choice-row">
+          <label class="choice"><input type="radio" name="kind" value="amount"{% if typed.kind != 'percent' %} checked{% endif %}> Fixed amount</label>
+          <label class="choice"><input type="radio" name="kind" value="percent"{% if typed.kind == 'percent' %} checked{% endif %}> Percentage</label>
+        </div>
+      </fieldset>
+      <div class="field">
+        <label for="promo-amount">Amount off, in RWF (fixed amount)</label>
+        <input id="promo-amount" name="amount" type="number" min="1" max="{{ cfg.max_discount_rwf }}" step="1" inputmode="numeric" value="{{ typed.amount or '' }}" aria-describedby="promo-amount-hint">
+        <span class="hint" id="promo-amount-hint">Up to {{ cfg.max_discount_rwf|rwf }}</span>
+      </div>
+      <div class="field">
+        <label for="promo-percent">Percentage off (percentage)</label>
+        <input id="promo-percent" name="percent" type="number" min="0.01" max="{{ max_percent }}" step="0.01" inputmode="decimal" value="{{ typed.percent or '' }}" aria-describedby="promo-percent-hint">
+        <span class="hint" id="promo-percent-hint">Up to {{ max_percent }}%</span>
+      </div>
+      <div class="field">
+        <label for="promo-cap">Most a percentage takes off, in RWF</label>
+        <input id="promo-cap" name="max_discount" type="number" min="1" max="{{ cfg.max_discount_rwf }}" step="1" inputmode="numeric" value="{{ typed.max_discount or '' }}">
+      </div>
+      <div class="field">
+        <label for="promo-min">Minimum food amount, in RWF</label>
+        <input id="promo-min" name="min_food" type="number" min="0" step="1" inputmode="numeric" value="{{ typed.min_food or '' }}" placeholder="0">
+      </div>
+      <div class="field">
+        <label for="promo-starts">First day</label>
+        <input id="promo-starts" name="starts" type="date" value="{{ typed.starts or today }}" required>
+      </div>
+      <div class="field">
+        <label for="promo-ends">Last day</label>
+        <input id="promo-ends" name="ends" type="date" value="{{ typed.ends or '' }}" required>
+      </div>
+      <div class="field">
+        <label for="promo-uses">Number of uses in all</label>
+        <input id="promo-uses" name="max_uses" type="number" min="1" step="1" inputmode="numeric" value="{{ typed.max_uses or '' }}" required aria-describedby="promo-uses-hint">
+        <span class="hint" id="promo-uses-hint">Each customer can use a code once.</span>
+      </div>
+      <div class="field">
+        <label class="choice"><input type="checkbox" name="first_order"{% if typed.first_order %} checked{% endif %}> First order only</label>
+      </div>
+      <div class="field-wide add-dish-actions"><button class="btn" type="submit">{{ icon('plus', '') }}Create code</button></div>
+    </form>
+  </details>
+
+  <section class="panel" aria-labelledby="promo-list">
+    <div class="panel-head"><h3 id="promo-list">All codes</h3></div>
+    {% if rows %}
+    <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>Code</th><th>Discount</th><th>Rules</th><th>Dates</th><th>Used</th><th>Given</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        {% for p in rows %}
+        <tr>
+          <td class="strong">{{ p.code }}</td>
+          <td class="nowrap">{% if p.kind == 'amount' %}{{ p.amount_rwf|rwf }} off{% else %}{{ p.percent }} off, up to {{ p.max_discount_rwf|rwf }}{% endif %}</td>
+          <td>{% if p.min_food_rwf %}From {{ p.min_food_rwf|rwf }} of food{% else %}Any order{% endif %}{% if p.first_order_only %}<span class="caption" style="display:block">First order only</span>{% endif %}</td>
+          <td class="nowrap">{{ p.dates }}</td>
+          <td class="nowrap">{{ p.uses }} of {{ p.max_uses }}</td>
+          <td class="nowrap">{{ p.given_rwf|rwf }}</td>
+          <td><span class="pill {{ 'pill-delivered' if p.state == 'on' else 'pill-placed' if p.state == 'scheduled' else 'pill-cancelled' }}">{{ states[p.state] }}</span></td>
+          <td>
+            {% if p.active %}
+            <form method="post" action="/app/admin/promos/{{ p.id }}/off"><button class="btn btn-secondary btn-small" type="submit" aria-label="Switch off {{ p.code }}">Switch off</button></form>
+            {% else %}
+            <form method="post" action="/app/admin/promos/{{ p.id }}/on"><button class="btn btn-secondary btn-small" type="submit" aria-label="Switch on {{ p.code }}">Switch on</button></form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p class="caption" style="padding:0 16px 14px">Used counts orders that are not cancelled and whose payment has not failed. Given is the discount on paid orders.</p>
+    {% else %}
+    <div class="empty"><p class="muted">No promo codes yet.</p></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

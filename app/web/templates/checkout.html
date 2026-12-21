@@ -31,19 +31,38 @@
     <h2 class="kit-h">Tip for your courier</h2>
     <div class="chips" style="margin-top:8px">
       {% for t in tips %}
-      <a class="chip{% if t == tip %} selected{% endif %}" href="/app/checkout?tip={{ t }}">{{ t|rwf if t else 'None' }}</a>
+      <a class="chip{% if t == tip %} selected{% endif %}" href="/app/checkout?tip={{ t }}{% if quote.promo_code %}&amp;promo={{ quote.promo_code }}{% endif %}">{{ t|rwf if t else 'None' }}</a>
       {% endfor %}
     </div>
     <form class="row" method="get" action="/app/checkout" style="margin-top:8px">
       <input type="number" name="tip" min="0" step="1" inputmode="numeric" placeholder="Other amount" aria-label="Other tip amount in RWF">
+      {% if quote.promo_code %}<input type="hidden" name="promo" value="{{ quote.promo_code }}">{% endif %}
       <button class="btn btn-secondary" type="submit" style="width:auto">Apply</button>
     </form>
     <p class="caption" style="margin-top:4px">100% goes to the courier.</p>
   </div>
 
+  <div>
+    <h2 class="kit-h"><label for="promo">Promo code</label></h2>
+    {% if quote.promo_code %}
+    <div class="promo-applied" role="status">
+      <span>{{ icon('check', 'nav-icon') }}<strong>{{ quote.promo_code }}</strong> applied: {{ quote.discount_rwf|rwf }} off</span>
+      <a class="link" href="/app/checkout?tip={{ tip }}">Remove</a>
+    </div>
+    {% else %}
+    <form class="row" method="get" action="/app/checkout" style="margin-top:8px">
+      <input type="hidden" name="tip" value="{{ tip }}">
+      <input type="text" id="promo" name="promo" value="{{ promo_typed or '' }}" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. WELCOME"{% if promo_error %} aria-invalid="true" aria-describedby="promo-error"{% endif %}>
+      <button class="btn btn-secondary" type="submit" style="width:auto">Apply</button>
+    </form>
+    {% if promo_error %}<p class="error" id="promo-error" role="alert" style="margin-top:6px">{{ promo_error }}</p>{% endif %}
+    {% endif %}
+  </div>
+
   <form class="stack" method="post" action="/app/checkout">
     <input type="hidden" name="key" value="{{ key }}">
     <input type="hidden" name="tip" value="{{ tip }}">
+    {% if quote.promo_code %}<input type="hidden" name="promo" value="{{ quote.promo_code }}">{% endif %}
     <label>Landmark or directions
       <input type="text" name="landmark" value="{{ landmark or '' }}" maxlength="200" placeholder="Near the pharmacy, blue gate">
     </label>
@@ -73,6 +92,7 @@
         <div class="row"><span>Food subtotal</span><span>{{ quote.food_rwf|rwf }}</span></div>
         <div class="row"><span>Delivery ({{ quote.distance_m|km }})</span><span>{{ quote.delivery_fee_rwf|rwf }}</span></div>
         <div class="row"><span>Tip</span><span>{{ quote.tip_rwf|rwf }}</span></div>
+        {% if quote.discount_rwf %}<div class="row promo-row"><span>Promo {{ quote.promo_code }}</span><span>−{{ quote.discount_rwf|rwf }}</span></div>{% endif %}
         <div class="row total"><span>Total</span><span>{{ quote.total_rwf|rwf }}</span></div>
       </div>
     </div>

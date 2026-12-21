@@ -15,9 +15,11 @@ neither is ever a client-chosen price.
 import hashlib
 import json
 import uuid
+from datetime import datetime, timezone
 
 from sqlalchemy import text
 
+from app import promos
 from app.audit import record_order_event
 from app.delivery import check_point
 from app.pricing import order_split
@@ -93,8 +95,11 @@ def check_minimum(food_rwf, min_order_rwf):
 
 
 def place_order(conn, customer_id, restaurant_id, items, address, distance_m, tip_rwf, key, cfg,
-                dropoff=None, min_order_rwf=0, max_tip_rwf=None, distance_method='straight'):
+                dropoff=None, min_order_rwf=0, max_tip_rwf=None, distance_method='straight', promo_code=None, now=None):
     """items = [{'item_id': 'm1', 'quantity': 2}]. Returns the order row as a dict.
+
+    promo_code, when given, must be usable by this customer on this food (app/promos.py, else promos.PromoError);
+    its discount comes off the total and the platform's take, and the code is part of the request hash.
 
     distance_method says how distance_m was measured ('road' or 'straight', see app/quoting.py) and is kept on the
     order, so finance can tell which orders were priced by the straight line while road routing was down.
@@ -107,8 +112,10 @@ def place_order(conn, customer_id, restaurant_id, items, address, distance_m, ti
     normalized = _validate(address, key, items, tip_rwf, distance_m, max_tip_rwf)
     address = address.strip()
     pin = check_point(*dropoff) if dropoff is not None else (None, None)
+    code = promos.normalize_code(promo_code) if promo_code else None
     request_hash = hashlib.sha256(json.dumps(
-        [restaurant_id, normalized, address, tip_rwf] + ([list(pin)] if dropoff is not None else []),
+        [restaurant_id, normalized, address, tip_rwf] + ([list(pin)] if dropoff is not None else [])
+        + ([['promo', code]] if code else []),
         sort_keys=True).encode()).hexdigest()
 
     # Serialise retries of the same request: a second transaction with the same
@@ -134,19 +141,22 @@ def place_order(conn, customer_id, restaurant_id, items, address, distance_m, ti
     check_minimum(subtotal, min_order_rwf)
 
     split = order_split(subtotal, distance_m, tip_rwf, restaurant['commission_bps'], cfg)
+    promo = promos.claim(conn, code, customer_id, subtotal, now or datetime.now(timezone.utc)) if code else None
+    discount = promo['discount_rwf'] if promo else 0
     order_id = str(uuid.uuid4())
     conn.execute(text(
         'INSERT INTO orders (id, customer_id, restaurant_id, address, subtotal_rwf, delivery_rwf, '
         'commission_rwf, total_rwf, status, idempotency_key, request_hash, '
-        'tip_rwf, courier_pay_rwf, platform_take_rwf, distance_m, dropoff_lat, dropoff_lng, distance_method) VALUES '
+        'tip_rwf, courier_pay_rwf, platform_take_rwf, distance_m, dropoff_lat, dropoff_lng, distance_method, '
+        'discount_rwf, promo_code_id) VALUES '
         "(:id, :customer, :restaurant, :address, :subtotal, :delivery, :commission, :total, 'placed', "
-        ':key, :hash, :tip, :pay, :take, :distance, :dlat, :dlng, :method)'),
+        ':key, :hash, :tip, :pay, :take, :distance, :dlat, :dlng, :method, :discount, :promo)'),
         {'id': order_id, 'customer': customer_id, 'restaurant': restaurant_id, 'address': address,
          'subtotal': split.food_rwf, 'delivery': split.delivery_fee_rwf,
-         'commission': split.commission_rwf, 'total': split.total_rwf, 'key': key,
+         'commission': split.commission_rwf, 'total': split.total_rwf - discount, 'key': key,
          'hash': request_hash, 'tip': split.tip_rwf, 'pay': split.courier_pay_rwf,
-         'take': split.platform_take_rwf, 'distance': distance_m, 'dlat': pin[0], 'dlng': pin[1],
-         'method': distance_method})
+         'take': split.platform_take_rwf - discount, 'distance': distance_m, 'dlat': pin[0], 'dlng': pin[1],
+         'method': distance_method, 'discount': discount, 'promo': promo['promo_id'] if promo else None})
     for item_id, name, price, qty in lines:
         conn.execute(text('INSERT INTO order_items (order_id, item_id, name_snapshot, '
                           'unit_price_rwf, quantity) VALUES (:o, :i, :n, :p, :q)'),

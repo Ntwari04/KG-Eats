@@ -188,7 +188,7 @@ class QuotingTests(unittest.TestCase):
 
     def test_quote_never_exposes_commission_or_courier_pay(self):
         self.assertEqual(set(self.quote()), {'restaurant_id', 'food_rwf', 'delivery_fee_rwf', 'tip_rwf',
-                                             'total_rwf', 'distance_m'})
+                                             'total_rwf', 'distance_m', 'discount_rwf', 'promo_code'})
 
     def test_quote_matches_the_order_that_follows(self):
         q = self.quote(tip=300)

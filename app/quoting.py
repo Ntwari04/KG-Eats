@@ -5,7 +5,11 @@ dish lookup, the same distance rule and the same pricing functions. It never
 shows commission or courier pay. The client sends a pin, items and a tip; every
 money figure and the distance come back from here.
 """
+from datetime import datetime, timezone
+
 from sqlalchemy import text
+
+from app import promos
 
 from app.delivery import billed_distance_m, billed_road_m, check_point, check_range, haversine_m
 from app.delivery import OutOfDeliveryRange
@@ -59,15 +63,22 @@ def restaurant_distance_m(conn, restaurant_id, lat, lng, delivery_cfg, router=No
     return restaurant_distance(conn, restaurant_id, lat, lng, delivery_cfg, router)[0]
 
 
-def quote(conn, restaurant_id, items, lat, lng, tip_rwf, pricing_cfg, delivery_cfg, router=None):
+def quote(conn, restaurant_id, items, lat, lng, tip_rwf, pricing_cfg, delivery_cfg, router=None, promo_code=None,
+          customer_id=None, now=None):
+    """The price of a cart delivered to this pin. With promo_code, the discount this customer would get
+    (app/promos.py; promos.PromoError when the code cannot be used)."""
     normalized = normalize_items(items)
     check_tip(tip_rwf, delivery_cfg.max_tip_rwf)
     distance = restaurant_distance_m(conn, restaurant_id, lat, lng, delivery_cfg, router)
     _, food = price_items(conn, restaurant_id, normalized)
     check_minimum(food, delivery_cfg.min_order_rwf)
     fee = delivery_fee_rwf(distance, pricing_cfg)
+    promo = (promos.preview(conn, promo_code, customer_id, food, now or datetime.now(timezone.utc))
+             if promo_code else None)
+    discount = promo['discount_rwf'] if promo else 0
     return {'restaurant_id': restaurant_id, 'food_rwf': food, 'delivery_fee_rwf': fee,
-            'tip_rwf': tip_rwf, 'total_rwf': food + fee + tip_rwf, 'distance_m': distance}
+            'tip_rwf': tip_rwf, 'discount_rwf': discount, 'promo_code': promo['code'] if promo else None,
+            'total_rwf': food + fee + tip_rwf - discount, 'distance_m': distance}
 
 
 def list_nearby(conn, lat, lng, pricing_cfg, delivery_cfg, router=None):

@@ -704,6 +704,18 @@ details.add-dish[open] summary { border-bottom: 1px solid var(--border); }
 .hint { display: block; margin-top: 4px; color: var(--muted-ink); font-size: 12px; }
 p.hint { margin: 0; }
 .add-dish-actions .btn { width: auto; min-width: 200px; }
+fieldset.field { margin: 0; padding: 0; border: 0; min-width: 0; }
+.label-legend { margin-bottom: 6px; padding: 0; font-size: 12px; font-weight: 600; color: var(--ink); }
+.choice-row { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+label.choice { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; font-weight: 500; }
+label.choice input { width: 20px; height: 20px; margin: 0; accent-color: var(--indigo); }
+/* checkout: the promo code that is on the order */
+.kit-h label { display: inline; font: inherit; color: inherit; }
+.promo-applied { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 10px 14px; border: 1px solid var(--indigo-soft); border-radius: var(--r-md); background: var(--indigo-glass); font-size: 14px; }
+.promo-applied > span { display: inline-flex; align-items: center; gap: 6px; }
+.promo-applied .nav-icon { width: 18px; height: 18px; color: var(--indigo); }
+.promo-applied .link { display: inline-flex; align-items: center; min-height: 44px; }
+.promo-row span:last-child { color: var(--success-ink); font-weight: 700; }
 /* restaurant location: the area picker sits under its own label */
 .area-form label { margin-bottom: 6px; }
 .area-pick { display: flex; flex-wrap: wrap; gap: 10px; }

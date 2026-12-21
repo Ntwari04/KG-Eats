@@ -22,7 +22,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from app import wallet
+from app import promos, wallet
 from app.audit import record_payment_event
 from app.auth import normalize_phone, text
 from app.order_flow import OrderNotFound
@@ -87,6 +87,7 @@ def start_payment(conn, provider, customer_id, order_id, payer_phone, now):
         return _payment_dict(active, False)
     if order['status'] != 'placed':
         raise PaymentStateError('This order can no longer be paid')
+    _reclaim_promo(conn, order_id, order['payment_status'])
     payment_id = str(uuid.uuid4())
     provider_ref = provider.charge(payer, order['total_rwf'], payment_id)
     conn.execute(text(
@@ -117,6 +118,8 @@ def pay_with_wallet(conn, customer_id, order_id, now):
         raise PaymentStateError('A payment for this order is already under way')
     if order['status'] != 'placed':
         raise PaymentStateError('This order can no longer be paid')
+    _reclaim_promo(conn, order_id, conn.execute(text('SELECT payment_status FROM orders WHERE id = :o'),
+                                                {'o': order_id}).scalar())
     if not wallet.debit(conn, customer_id, 'order_payment', order['total_rwf'], order_id):
         raise PaymentStateError('This order was already paid from the wallet')
     payment_id = str(uuid.uuid4())
@@ -131,6 +134,16 @@ def pay_with_wallet(conn, customer_id, order_id, now):
     apply_outcome(conn, payment_id, 'succeeded', now)
     return _payment_dict(conn.execute(text(f'SELECT {_COLUMNS} FROM payments WHERE id = :p'),
                                       {'p': payment_id}).mappings().one(), True)
+
+
+def _reclaim_promo(conn, order_id, payment_status):
+    """A failed payment gave the order's promo code use back (app/promos.py): paying again takes it again, or is
+    refused when someone else has taken it meanwhile."""
+    if payment_status == 'failed':
+        try:
+            promos.reclaim(conn, order_id)
+        except promos.PromoError as exc:
+            raise PaymentStateError(str(exc))
 
 
 def apply_outcome(conn, payment_id, outcome, now):
@@ -197,7 +210,8 @@ def expire_stale_payments(conn, now, cfg):
 
 
 def place_and_pay(conn, provider, customer_id, restaurant_id, items, address, distance_m, tip_rwf, key,
-                  cfg, payer_phone, now, dropoff=None, min_order_rwf=0, max_tip_rwf=None, distance_method='straight'):
+                  cfg, payer_phone, now, dropoff=None, min_order_rwf=0, max_tip_rwf=None, distance_method='straight',
+                  promo_code=None):
     """Place an order and start its payment as one idempotent request.
 
     The same request sent twice (same customer and Idempotency-Key) returns the
@@ -209,7 +223,7 @@ def place_and_pay(conn, provider, customer_id, restaurant_id, items, address, di
     payer = normalize_phone(payer_phone)  # refuse a bad number before anything is written
     order = place_order(conn, customer_id, restaurant_id, items, address, distance_m, tip_rwf, key, cfg,
                         dropoff=dropoff, min_order_rwf=min_order_rwf, max_tip_rwf=max_tip_rwf,
-                        distance_method=distance_method)
+                        distance_method=distance_method, promo_code=promo_code, now=now)
     first = conn.execute(text(f'SELECT {_COLUMNS} FROM payments WHERE order_id = :o ORDER BY seq LIMIT 1'),
                          {'o': order['id']}).mappings().first()
     if first is None:

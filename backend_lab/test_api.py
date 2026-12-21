@@ -881,7 +881,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         q = r.json()
         self.assertEqual(set(q), {'restaurant_id', 'food_rwf', 'delivery_fee_rwf', 'tip_rwf', 'total_rwf',
-                                  'distance_m'})
+                                  'distance_m', 'discount_rwf', 'promo_code'})
         self.assertEqual(q['food_rwf'], 9000)
         self.assertEqual(q['total_rwf'], q['food_rwf'] + q['delivery_fee_rwf'] + 300)
         for field in ('price', 'total_rwf', 'delivery_fee_rwf', 'distance_m'):  # clients cannot set money

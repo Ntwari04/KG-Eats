@@ -49,6 +49,7 @@
     <p class="side-group">Money</p>
     <nav class="side-nav" aria-label="Money">
       {{ side_link('/app/admin/payouts', 'payouts', 'Payouts', atab == 'payouts') }}
+      {{ side_link('/app/admin/promos', 'flag', 'Promo codes', atab == 'promos') }}
     </nav>
     <p class="side-group">Security</p>
     <nav class="side-nav" aria-label="Security">
@@ -73,7 +74,7 @@
         <span class="shop-mark" aria-hidden="true">{{ mark(dark=True) }}</span>
         <div>
           <h1>Kigali Eats admin</h1>
-          <p>{% if atab == 'operations' %}Live view of orders. This page refreshes by itself.{% elif atab == 'sign_ins' %}Who tried to sign in, and what happened.{% elif atab == 'map' %}Where the active couriers are right now.{% elif atab == 'restaurants' %}Review restaurants applying to join.{% elif atab == 'payouts' %}Pay restaurants and couriers what they earned.{% else %}Review courier applications.{% endif %}</p>
+          <p>{% if atab == 'operations' %}Live view of orders. This page refreshes by itself.{% elif atab == 'sign_ins' %}Who tried to sign in, and what happened.{% elif atab == 'map' %}Where the active couriers are right now.{% elif atab == 'restaurants' %}Review restaurants applying to join.{% elif atab == 'payouts' %}Pay restaurants and couriers what they earned.{% elif atab == 'promos' %}Discount codes for customers.{% else %}Review courier applications.{% endif %}</p>
         </div>
         {% endif %}
       </div>

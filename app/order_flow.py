@@ -27,9 +27,10 @@ class OrderNotFound(LookupError):
     """No such order, or not yours. Deliberately the same answer for both."""
 
 
-_LOAD = ('SELECT o.*, r.owner_id, r.name AS restaurant_name, r.lat AS restaurant_lat, r.lng AS restaurant_lng '
-         'FROM orders o '
-         'JOIN restaurants r ON r.id = o.restaurant_id WHERE o.id = :id')
+_LOAD = ('SELECT o.*, r.owner_id, r.name AS restaurant_name, r.lat AS restaurant_lat, r.lng AS restaurant_lng, '
+         'p.code AS promo_code FROM orders o '
+         'JOIN restaurants r ON r.id = o.restaurant_id LEFT JOIN promo_codes p ON p.id = o.promo_code_id '
+         'WHERE o.id = :id')
 
 
 def _actor_role(conn, actor_id):
@@ -74,8 +75,8 @@ def _view(conn, role, row):
         return {**base, 'payment_status': row['payment_status'], 'restaurant_id': row['restaurant_id'],
                 'restaurant_name': row['restaurant_name'], 'address': row['address'],
                 'subtotal_rwf': row['subtotal_rwf'], 'delivery_rwf': row['delivery_rwf'],
-                'tip_rwf': row['tip_rwf'], 'total_rwf': row['total_rwf'],
-                'items': _items(conn, row['id'])}
+                'tip_rwf': row['tip_rwf'], 'discount_rwf': row['discount_rwf'], 'promo_code': row['promo_code'],
+                'total_rwf': row['total_rwf'], 'items': _items(conn, row['id'])}
     if role == 'restaurant':
         return {**base, 'subtotal_rwf': row['subtotal_rwf'], 'commission_rwf': row['commission_rwf'],
                 'courier_assigned': row['courier_id'] is not None,

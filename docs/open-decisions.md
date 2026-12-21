@@ -30,6 +30,8 @@ until a real reason to change it appears.
 | `menu.json` `photo_max_bytes` | 1,500,000 (1.5 MB) | Largest dish photo a restaurant may upload. There is no image library to shrink photos, so this keeps menus quick on mobile data | Safe as is; raise it only if owners keep hitting it, or add resizing |
 | `onboarding.json` `default_commission_bps` | 1500 (15%) | The commission the admin's approve form starts at for a new restaurant; the admin can change it per restaurant | The commission the business wants to charge, from the unit-economics sheet |
 | `onboarding.json` `max_commission_bps` | 5000 (50%) | The highest commission an admin may set; stops typing mistakes | Safe as is, or lower it to the most the business would ever charge |
+| `promos.json` `max_percent_bps` | 5000 (50%) | The largest percentage off an admin may give with a promo code; the platform pays every discount | The marketing owner, with finance: the deepest discount the business would fund |
+| `promos.json` `max_discount_rwf` | 20,000 | The largest fixed amount off, and the largest cap on a percentage code; a code never takes more than the food | The marketing owner, with finance |
 | `web.json` `tip_presets_rwf` | 0, 500, 1000 | The tip buttons at checkout | Safe as is |
 
 Commission is not in a config file: each restaurant's rate is stored with the restaurant (the demo uses 15% and

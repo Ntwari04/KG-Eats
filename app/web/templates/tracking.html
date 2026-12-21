@@ -57,6 +57,7 @@
     {% endfor %}
     <div class="row"><span>Delivery</span><span>{{ order.delivery_rwf|rwf }}</span></div>
     <div class="row"><span>Tip</span><span>{{ order.tip_rwf|rwf }}</span></div>
+    {% if order.discount_rwf %}<div class="row promo-row"><span>Promo {{ order.promo_code }}</span><span>−{{ order.discount_rwf|rwf }}</span></div>{% endif %}
     <div class="row total"><span>Total</span><span>{{ order.total_rwf|rwf }}</span></div>
   </div>
   <p class="caption">Delivering to {{ order.address }}</p>

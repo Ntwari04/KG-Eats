@@ -36,7 +36,7 @@ from app.placement import BelowMinimumOrder, ItemUnavailable
 from app.payments import service as payments
 from app.payments.provider import ProviderError, SimulatedProvider
 from app.pricing import load_pricing_config
-from app import auth_trail, availability, dish_photos, favourites, heartbeat, onboarding, payouts, reorder, retention, stats
+from app import auth_trail, availability, dish_photos, favourites, heartbeat, onboarding, payouts, promos, reorder, retention, stats
 from app.reconciliation import reconciliation_report
 from app.web import config as web_config
 from app.web import routes as web_routes
@@ -182,6 +182,7 @@ class QuoteBody(Strict):
     lat: float
     lng: float
     tip_rwf: int = 0
+    promo_code: str | None = None
 
 
 class OrderBody(QuoteBody):
@@ -228,7 +229,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
                delivery_cfg=None, pricing_cfg=None, menu_cfg=None, web_cfg=None, docs_enabled=False,
                documents_cfg=None, operations_cfg=None, retention_cfg=None, forwarded_hops=0,
                scanner=None, wallet_cfg=None, surface='all', courier_site_url=None, restaurant_site_url=None,
-               onboarding_cfg=None, road_router=None):
+               onboarding_cfg=None, road_router=None, promos_cfg=None):
     """simulated_payments=True adds the test-only route that forces a payment outcome.
     Leave it off anywhere real customers could reach.
 
@@ -248,6 +249,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     # and its "Add your restaurant" door opens the restaurant site
     app.state.restaurant_site_url = check_site_url(restaurant_site_url, 'restaurant') if restaurant_site_url else None
     app.state.onboarding = onboarding_cfg or onboarding.load_onboarding_config()
+    app.state.promos = promos_cfg or promos.load_promos_config()
     app.state.road_router = road_router
     app.state.surface = surfaces.parse(surface)
     app.state.session_cookie = surfaces.session_cookie(surface)
@@ -454,7 +456,8 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     def make_quote(body: QuoteBody, user: dict = Depends(roles('customer'))):
         with db() as conn:
             return quoting.quote(conn, body.restaurant_id, cart(body), body.lat, body.lng, body.tip_rwf,
-                                 pricing_cfg, delivery_cfg, app.state.road_router)
+                                 pricing_cfg, delivery_cfg, app.state.road_router, promo_code=body.promo_code,
+                                 customer_id=user['id'], now=now())
 
     @app.post('/orders')
     def create_order(body: OrderBody, response: Response, user: dict = Depends(roles('customer')),
@@ -468,7 +471,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
                 conn, provider, user['id'], body.restaurant_id, cart(body), body.address, distance,
                 body.tip_rwf, idempotency_key, pricing_cfg, body.payer_phone, now(),
                 dropoff=(body.lat, body.lng), min_order_rwf=delivery_cfg.min_order_rwf,
-                max_tip_rwf=delivery_cfg.max_tip_rwf, distance_method=method)
+                max_tip_rwf=delivery_cfg.max_tip_rwf, distance_method=method, promo_code=body.promo_code)
             payment = result['payment']
             view = order_flow.get_order(conn, user['id'], result['order']['id'])
         response.status_code = 201 if payment['created'] else 200
@@ -702,6 +705,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         return handler
 
     app.add_exception_handler(ValueError, problem(400))
+    app.add_exception_handler(promos.PromoError, problem(422))
     app.add_exception_handler(payouts.PayoutStateError, problem(409))
     app.add_exception_handler(payouts.PayeeNotFound, problem(404))
     app.add_exception_handler(onboarding.ApplicationStateError, problem(409))

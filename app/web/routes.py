@@ -32,7 +32,7 @@ from pathlib import Path
 from app import scanner as scanning
 from app import surfaces
 from app import tracking as courier_tracking
-from app import dish_photos, favourites, onboarding, payouts, reorder
+from app import dish_photos, favourites, onboarding, payouts, promos, reorder
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -773,15 +773,25 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         return response
 
     # --- C08: checkout -----------------------------------------------------------------------------------
-    def checkout_context(request, cart, here, tip_raw):
-        """Everything the checkout page shows, from one server quote. Returns (context, redirect)."""
+    def checkout_context(request, cart, here, tip_raw, user_id, promo_raw=''):
+        """Everything the checkout page shows, from one server quote. Returns (context, redirect). A promo code that
+        cannot be used is shown with its reason, and the order is priced without it."""
         tip, tip_error = parse_tip(tip_raw, delivery_cfg.max_tip_rwf)
+        promo_raw = (promo_raw or '').strip()[:40]
         context = {'tip': tip, 'error': tip_error, 'quote': None, 'here': here, 'tips': web_cfg.tip_presets_rwf,
-                   'restaurant_id': cart['r'], 'key': uuid.uuid4().hex}
+                   'restaurant_id': cart['r'], 'key': uuid.uuid4().hex, 'promo_typed': promo_raw,
+                   'promo_error': None}
         try:
             with db() as conn:
-                context['quote'] = quoting.quote(conn, cart['r'], cart_items(cart), here[0], here[1], tip,
-                                                 pricing_cfg, delivery_cfg, app.state.road_router)
+                def priced(code):
+                    return quoting.quote(conn, cart['r'], cart_items(cart), here[0], here[1], tip, pricing_cfg,
+                                         delivery_cfg, app.state.road_router, promo_code=code or None,
+                                         customer_id=user_id, now=now())
+                try:
+                    context['quote'] = priced(promo_raw)
+                except promos.PromoError as exc:
+                    context['promo_error'] = str(exc)
+                    context['quote'] = priced(None)
                 context['restaurant_name'] = conn.execute(
                     text('SELECT name FROM restaurants WHERE id = :i'), {'i': cart['r']}).scalar()
         except quoting.RestaurantNotFound:
@@ -820,11 +830,11 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             return wallet_choice(conn, user_id, context['quote']['total_rwf'] if context['quote'] else None)
 
     @router.get('/checkout')
-    def checkout_page(request: Request, tip: str = '0', user: dict = Depends(customer)):
+    def checkout_page(request: Request, tip: str = '0', promo: str = '', user: dict = Depends(customer)):
         cart, here, redirect = checkout_inputs(request)
         if redirect:
             return redirect
-        context, redirect = checkout_context(request, cart, here, tip)
+        context, redirect = checkout_context(request, cart, here, tip, user['id'], promo)
         if redirect:
             return redirect
         if context.pop('sold_out', False):
@@ -835,7 +845,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     @router.post('/checkout', dependencies=[Depends(same_origin)])
     def place_order(request: Request, key: str = Form(''), tip: str = Form('0'), landmark: str = Form(''),
                     payer_phone: str = Form(''), method: str = Form('momo'), pin: str = Form(''),
-                    user: dict = Depends(customer)):
+                    promo: str = Form(''), user: dict = Depends(customer)):
         cart, here, redirect = checkout_inputs(request)
         if redirect:
             with db() as conn:  # a second tap after the cart was cleared: show the order that tap made
@@ -845,7 +855,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         tip_value, tip_error = parse_tip(tip, delivery_cfg.max_tip_rwf)
 
         def refuse(status, message):
-            context, again = checkout_context(request, cart, here, tip)
+            context, again = checkout_context(request, cart, here, tip, user['id'], promo)
             if again:
                 return again
             context.pop('sold_out', None)
@@ -876,7 +886,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                     order = placement.place_order(
                         conn, user['id'], cart['r'], cart_items(cart), address, distance, tip_value, key, pricing_cfg,
                         dropoff=(here[0], here[1]), min_order_rwf=delivery_cfg.min_order_rwf,
-                        max_tip_rwf=delivery_cfg.max_tip_rwf, distance_method=measured_by)
+                        max_tip_rwf=delivery_cfg.max_tip_rwf, distance_method=measured_by,
+                        promo_code=promo.strip() or None, now=now())
                     payments.pay_with_wallet(conn, user['id'], order['id'], now())
                     placed = {'order': order}
                 else:
@@ -884,10 +895,12 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                         conn, provider, user['id'], cart['r'], cart_items(cart), address, distance, tip_value, key,
                         pricing_cfg, payer_phone, now(), dropoff=(here[0], here[1]),
                         min_order_rwf=delivery_cfg.min_order_rwf, max_tip_rwf=delivery_cfg.max_tip_rwf,
-                        distance_method=measured_by)
+                        distance_method=measured_by, promo_code=promo.strip() or None)
         except wallet.InsufficientFunds:
             return refuse(409, 'Not enough money in your wallet. Add money, or pay by mobile money.')
         except payments.PaymentStateError as exc:
+            return refuse(409, str(exc))
+        except promos.PromoError as exc:
             return refuse(409, str(exc))
         except quoting.RestaurantNotFound:
             return go('/app/cart', request, {'r': None, 'i': {}})
@@ -1686,6 +1699,60 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         except ValueError as exc:
             return render_restaurant_queue(request, user, 'pending', 400, str(exc))
         return go('/app/admin/restaurants')
+
+    # --- admin: promo codes ----------------------------------------------------------------------------------
+    PROMO_STATES = {'on': 'On', 'scheduled': 'Starts later', 'expired': 'Ended', 'used_up': 'Used up',
+                    'off': 'Switched off'}
+
+    def render_promos(request, user, code=200, error=None, typed=None):
+        offset = timedelta(minutes=web_cfg.utc_offset_minutes)
+        with db() as conn:
+            rows = promos.listed(conn, user['id'], now())
+        for p in rows:
+            first = (p['starts_at'] + offset).strftime('%d %b')
+            last = (p['ends_at'] + offset - timedelta(days=1)).strftime('%d %b %Y')  # ends at the end of that day
+            p['dates'] = f'{first} to {last}'
+            if p['percent_bps'] is not None:
+                p['percent'] = f'{p["percent_bps"] / 100:g}%'
+        cfg = app.state.promos
+        return page(request, 'admin_promos.html', code, rows=rows, error=error, typed=typed or {},
+                    cfg=cfg, max_percent=f'{cfg.max_percent_bps / 100:g}', states=PROMO_STATES,
+                    today=(now() + offset).date().isoformat(), atab='promos')
+
+    @router.get('/admin/promos')
+    def admin_promos(request: Request, user: dict = Depends(admin)):
+        return render_promos(request, user)
+
+    @router.post('/admin/promos', dependencies=[Depends(same_origin)])
+    async def admin_create_promo(request: Request, user: dict = Depends(admin)):
+        form = await request.form()
+        typed = {k: str(form.get(k, ''))[:40] for k in ('code', 'kind', 'amount', 'percent', 'max_discount',
+                                                         'min_food', 'starts', 'ends', 'max_uses', 'first_order')}
+        try:
+            fields_ = promos.parse_form(typed, app.state.promos, web_cfg.utc_offset_minutes)
+            with db() as conn:
+                promos.create(conn, user['id'], fields_)
+        except promos.DuplicateCode as exc:
+            return render_promos(request, user, 409, str(exc), typed)
+        except ValueError as exc:
+            return render_promos(request, user, 400, str(exc), typed)
+        return go('/app/admin/promos')
+
+    def switch_promo(promo_id, user, active):
+        try:
+            with db() as conn:
+                promos.set_active(conn, user['id'], promo_id, active)
+        except promos.PromoNotFound:
+            raise WebError(404, 'We could not find that promo code.')
+        return go('/app/admin/promos')
+
+    @router.post('/admin/promos/{promo_id}/on', dependencies=[Depends(same_origin)])
+    def admin_promo_on(promo_id: str, user: dict = Depends(admin)):
+        return switch_promo(promo_id, user, True)
+
+    @router.post('/admin/promos/{promo_id}/off', dependencies=[Depends(same_origin)])
+    def admin_promo_off(promo_id: str, user: dict = Depends(admin)):
+        return switch_promo(promo_id, user, False)
 
     # --- admin: paying restaurants and couriers ---------------------------------------------------------------
     def render_payouts(request, user, code=200, error=None):
