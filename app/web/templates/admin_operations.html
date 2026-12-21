@@ -52,6 +52,7 @@
     <div class="kpi"><span class="kpi-icon">{{ icon('pulse', '') }}</span><span><span class="stat" data-stat="in_progress">{{ report.now.orders_in_progress }}</span><span class="caption">Orders in progress</span></span></div>
     <div class="kpi"><span class="kpi-icon warn">{{ icon('clock', '') }}</span><span><span class="stat" data-stat="waiting">{{ report.now.waiting_for_courier }}</span><span class="caption">Waiting for a courier</span></span></div>
     <div class="kpi"><span class="kpi-icon warn">{{ icon('alert', '') }}</span><span><span class="stat" data-stat="reconcile">{{ report.now.payments_to_reconcile }}</span><span class="caption">Payments to reconcile</span></span></div>
+    <div class="kpi"><span class="kpi-icon ok">{{ icon('clock', '') }}</span><span><span class="stat" data-stat="on_time">{{ '%d%%'|format(prompt.percent) if prompt.percent is not none else '–' }}</span><span class="caption">{% if prompt.delivered %}Delivered on time · {{ prompt.delivered }} in 30 days{% else %}No deliveries in 30 days{% endif %}</span></span></div>
   </div>
 
   <div class="panels even">

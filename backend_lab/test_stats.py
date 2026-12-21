@@ -354,5 +354,26 @@ class StatsTests(unittest.TestCase):
         self.assertEqual(s['orders_by_day'], {today - timedelta(days=2): 1, today: 1})
 
 
+    def test_on_time_counts_deliveries_within_the_late_limit_of_being_placed(self):
+        # delivered 40 min after placing: on time; exactly 60: on time; 61: late (CFG.late_order_minutes = 60)
+        self.make('delivered', restaurant='r1', created=NOW - mins(50), since=10)
+        self.make('delivered', restaurant='r1', created=NOW - mins(70), since=10)
+        self.make('delivered', restaurant='r2', created=NOW - mins(71), since=10)
+        self.make('delivered', restaurant='r1', created=NOW - timedelta(days=40), since=40 * 24 * 60 - 30)  # too old
+        self.make('preparing', restaurant='r1', created=NOW - mins(200))  # not delivered: not counted
+        self.make('cancelled', restaurant='r1', created=NOW - mins(200))
+        with self.engine.connect() as c:
+            every = stats.on_time(c, NOW, 60)
+            mine = stats.on_time(c, NOW, 60, owner_id='owner2')
+            other = stats.on_time(c, NOW, 60, owner_id='owner')
+        self.assertEqual(every, {'delivered': 3, 'on_time': 2, 'percent': 66})
+        self.assertEqual(mine, {'delivered': 1, 'on_time': 0, 'percent': 0})
+        self.assertEqual(other, {'delivered': 2, 'on_time': 2, 'percent': 100})
+
+    def test_on_time_with_no_deliveries_has_no_percent(self):
+        with self.engine.connect() as c:
+            self.assertEqual(stats.on_time(c, NOW, 60), {'delivered': 0, 'on_time': 0, 'percent': None})
+
+
 if __name__ == '__main__':
     unittest.main()

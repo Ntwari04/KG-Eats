@@ -96,7 +96,7 @@ The rates are placeholders. Every setting that needs a team decision is listed i
 | R4 | New-order alert (sound, push); accept or reject with a reason | M | Partly | Order board refreshing every 15 seconds, a bell and an in-app inbox. No sound, no push, and rejecting takes no reason. |
 | R5 | Set or adjust preparation time per order | S | Partly | One preparation time per restaurant, not per order. |
 | R6 | Mark ready; courier arrival time; pickup code check | M | Partly | Mark ready and a Track courier map are built. No arrival time and no pickup code. |
-| R7 | Order history and daily sales summary | S | Built | Dashboard with seven-day sales and volume charts. |
+| R7 | Order history and daily sales summary | S | Built | Dashboard with seven-day sales and volume charts and the share delivered on time. |
 | R8 | Payout statements: sales, commission, net | S | Built | Food, commission, amount received, paid and owed. |
 | R9 | Staff accounts with limited roles | M | Not built | One owner login per restaurant. |
 | R10 | Report a late or missing courier | M | Not built | |
@@ -123,7 +123,7 @@ The rates are placeholders. Every setting that needs a team decision is listed i
 
 | ID | Requirement | Pri | Status | What exists, or what is missing |
 |---|---|---|---|---|
-| A1 | Live operations board of orders and couriers | M | Built | Live orders, alerts (no courier, restaurant slow, late), couriers online, and a courier map. |
+| A1 | Live operations board of orders and couriers | M | Built | Live orders, alerts (no courier, restaurant slow, late), couriers online, on-time share over 30 days, a courier map that marks couriers whose location is paused, and search across orders, restaurants, couriers and promo codes with an order page. |
 | A2 | Courier KYC queue; approve, reject, suspend | M | Built | With a required reason, a document viewer, and reinstatement. |
 | A3 | Restaurant onboarding review | M | Built | |
 | A4 | Manual dispatch and reassignment | M | Not built | Suspending a courier releases unclaimed jobs; there is no assign or reassign action. |

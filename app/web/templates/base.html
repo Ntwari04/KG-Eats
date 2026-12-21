@@ -80,7 +80,7 @@
         <span class="shop-mark" aria-hidden="true">{{ mark(dark=True) }}</span>
         <div>
           <h1>Kigali Eats admin</h1>
-          <p>{% if atab == 'operations' %}Live view of orders. This page refreshes by itself.{% elif atab == 'sign_ins' %}Who tried to sign in, and what happened.{% elif atab == 'map' %}Where the active couriers are right now.{% elif atab == 'restaurants' %}Review restaurants applying to join.{% elif atab == 'payouts' %}Pay restaurants and couriers what they earned.{% elif atab == 'promos' %}Discount codes for customers.{% elif atab == 'reviews' %}Hide review comments that break the rules.{% elif atab == 'settings' %}Fees, commissions, areas and limits, changed without a restart.{% else %}Review courier applications.{% endif %}</p>
+          <p>{% if atab == 'operations' %}Live view of orders. This page refreshes by itself.{% elif atab == 'sign_ins' %}Who tried to sign in, and what happened.{% elif atab == 'map' %}Where the active couriers are right now.{% elif atab == 'restaurants' %}Review restaurants applying to join.{% elif atab == 'payouts' %}Pay restaurants and couriers what they earned.{% elif atab == 'promos' %}Discount codes for customers.{% elif atab == 'reviews' %}Hide review comments that break the rules.{% elif atab == 'settings' %}Fees, commissions, areas and limits, changed without a restart.{% elif atab == 'search' %}Find an order, restaurant, courier or promo code.{% else %}Review courier applications.{% endif %}</p>
         </div>
         {% endif %}
       </div>
@@ -88,6 +88,11 @@
         {% if rtab %}
         <a class="icon-btn" href="/app/restaurant/notifications" aria-label="Notifications: {{ unread ~ ' unread' if unread else 'none unread' }}">{{ icon('bell', 'nav-icon') }}{% if unread %}<span class="icon-count" aria-hidden="true">{{ '9+' if unread > 9 else unread }}</span>{% endif %}</a>
         {% else %}
+        <form class="topbar-search" role="search" action="/app/admin/search" method="get">
+          <label class="visually-hidden" for="topbar-q">Search orders, restaurants, couriers and codes</label>
+          <input id="topbar-q" type="search" name="q" value="{{ q if atab == 'search' else '' }}" maxlength="60" placeholder="Search" autocomplete="off" spellcheck="false">
+          <button class="icon-btn" type="submit" aria-label="Search">{{ icon('search', 'nav-icon') }}</button>
+        </form>
         {% set bell_count = (badges or {}).get('alerts', 0) %}
         <a class="icon-btn" href="/app/admin/operations" aria-label="Orders needing attention: {{ bell_count }}">{{ icon('bell', 'nav-icon') }}{% if bell_count %}<span class="icon-dot" aria-hidden="true"></span>{% endif %}</a>
         {% endif %}

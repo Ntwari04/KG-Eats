@@ -182,3 +182,21 @@ def top_restaurants(conn, admin_id, limit=5):
              'reviews': int(r['reviews']),
              'rating_tenths': average_tenths(int(r['stars']), int(r['reviews']))}
             for r in rows]
+
+
+def on_time(conn, now, late_minutes, days=30, owner_id=None):
+    """Of the orders delivered in the last `days` days, how many arrived within `late_minutes` of being placed.
+
+    The same limit the live board uses to call an order late, so the two agree. With `owner_id`, only that owner's
+    restaurants. percent is whole and rounded down (None with no deliveries). Callers check who may see it."""
+    since = now - timedelta(days=days)
+    mine = 'AND r.owner_id = :o ' if owner_id is not None else ''
+    delivered, prompt = conn.execute(text(
+        "SELECT COUNT(*), COUNT(*) FILTER (WHERE e.at <= o.created_at + make_interval(mins => :late)) "
+        "FROM orders o JOIN restaurants r ON r.id = o.restaurant_id "
+        "JOIN (SELECT order_id, MAX(created_at) AS at FROM order_events WHERE event = 'delivered' "
+        "GROUP BY order_id) e ON e.order_id = o.id "
+        "WHERE o.status = 'delivered' AND e.at >= :since AND e.at <= :now " + mine),
+        {'late': late_minutes, 'since': since, 'now': now, 'o': owner_id}).one()
+    delivered, prompt = int(delivered), int(prompt)
+    return {'delivered': delivered, 'on_time': prompt, 'percent': prompt * 100 // delivered if delivered else None}

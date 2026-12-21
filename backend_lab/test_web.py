@@ -3538,7 +3538,20 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertRegex(page, r'<a class="side-link" href="/app/restaurant/dashboard" data-tip="Dashboard" aria-current="page">')
         new = re.search(r'(?s)href="/app/restaurant/orders" data-tip="Orders">.*?</a>', page).group(0)
         self.assertRegex(new, r'<span class="side-badge" aria-label="(\d+) waiting">')  # the paid order waits to be accepted
-        self.assertNotIn('% on time', page)  # nothing the backend cannot measure
+        self.assertIn('data-stat="on_time"', page)
+
+    def test_on_time_share_shows_on_the_restaurant_dashboard_and_the_admin_overview(self):
+        from app import stats as stats_module
+        self.deliver(self.courier_browser(), self.ready_order())
+        late = stats_module.load_operations_config().late_order_minutes
+        with self.engine.connect() as c:
+            every = stats_module.on_time(c, NOW, late)
+        self.assertGreaterEqual(every['delivered'], 1)
+        ops = self.admin_browser().get('/app/admin/operations').text
+        self.assertEqual(self.stat(ops, 'on_time'), f"{every['percent']}%")
+        self.assertIn(f"Delivered on time · {every['delivered']} in 30 days", ops)
+        page = self.owner_browser().get('/app/restaurant/dashboard').text
+        self.assertRegex(self.stat(page, 'on_time'), r'^(\d{1,3}%|–)$')
 
     def test_desk_pages_have_a_collapsible_sidebar_kept_by_a_small_script(self):
         for b, path in ((self.owner_browser(), '/app/restaurant/orders'), (self.admin_browser(), '/app/admin/operations')):

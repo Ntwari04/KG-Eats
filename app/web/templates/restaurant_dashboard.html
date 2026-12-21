@@ -37,8 +37,9 @@
 </div>
 <div class="panels even">
   <section class="panel" aria-labelledby="volume-title">
-    <div class="panel-head"><h3 id="volume-title">Order performance</h3><span class="caption">Delivered orders a day</span></div>
+    <div class="panel-head"><h3 id="volume-title">Order performance</h3><span class="caption">{% if prompt.delivered %}<span class="strong" data-stat="on_time">{{ prompt.percent }}%</span> on time · last 30 days{% else %}<span data-stat="on_time">–</span> No deliveries in 30 days{% endif %}</span></div>
     {{ bar_chart(volume, 'Delivered orders each day this week') }}
+    <p class="caption" style="margin-top:12px">On time means it reached the customer within {{ late_minutes }} minutes of being placed.</p>
   </section>
   <section class="panel" aria-labelledby="money-title">
     <div class="panel-head"><h3 id="money-title">Money so far</h3><a class="see-all" href="/app/restaurant/payouts">Payouts {{ icon('arrow', '') }}</a></div>
@@ -47,7 +48,7 @@
       <div class="row"><span>Commission{% if report.commission_bps is not none %} ({{ report.commission_bps|percent }}){% endif %}</span><span>{{ report.commission_rwf|rwf }}</span></div>
       <div class="row total"><span>You receive</span><span>{{ report.receives_rwf|rwf }}</span></div>
     </div>
-    <p class="caption" style="margin-top:12px">Only delivered orders count. Paying money out to restaurants is not set up yet.</p>
+    <p class="caption" style="margin-top:12px">Only delivered orders count.</p>
   </section>
 </div>
 {% endblock %}

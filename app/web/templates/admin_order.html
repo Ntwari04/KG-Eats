@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Order #{{ short }}{% endblock %}
+{% block body %}
+<div class="pad">
+  <div class="page-title">
+    <div><h2>Order #{{ short }}</h2><p>{{ order.restaurant_name }} · placed {{ stamp }}</p></div>
+    <span class="pill {{ 'pill-delivered' if order.status == 'delivered' else 'pill-cancelled' if order.status == 'cancelled' else 'pill-live' }}">{{ labels[order.status] }}</span>
+  </div>
+  <div class="panels even">
+    <section class="panel" aria-labelledby="order-dishes">
+      <div class="panel-head"><h3 id="order-dishes">Dishes</h3><span class="caption">{{ pay_labels.get(order.payment_status, order.payment_status) }}</span></div>
+      <div class="order-info">
+        {% for i in order['items'] %}
+        <div class="row"><span>{{ i.quantity }} × {{ i.name }}</span><span>{{ i.line_rwf|rwf }}</span></div>
+        {% endfor %}
+        <div class="row"><span>Delivery fee</span><span>{{ order.delivery_rwf|rwf }}</span></div>
+        {% if order.tip_rwf %}<div class="row"><span>Tip</span><span>{{ order.tip_rwf|rwf }}</span></div>{% endif %}
+        {% if order.discount_rwf %}<div class="row"><span>Promo {{ order.promo_code or '' }}</span><span>−{{ order.discount_rwf|rwf }}</span></div>{% endif %}
+        <div class="row total"><span>{{ 'Customer paid' if order.payment_status == 'paid' else 'Total' }}</span><span>{{ order.total_rwf|rwf }}</span></div>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="order-split">
+      <div class="panel-head"><h3 id="order-split">Who gets what</h3><span class="caption">Fixed when the order was placed</span></div>
+      <div class="order-info">
+        <div class="row"><span>Restaurant receives</span><span>{{ split.restaurant_rwf|rwf }}</span></div>
+        <div class="row"><span>Commission</span><span>{{ order.commission_rwf|rwf }}</span></div>
+        <div class="row"><span>Courier{% if courier %} · {{ courier }}{% endif %}</span><span>{{ split.courier_rwf|rwf }}</span></div>
+        <div class="row total"><span>Platform keeps</span><span>{{ order.platform_take_rwf|rwf }}</span></div>
+      </div>
+      <p class="caption" style="margin-top:12px">{{ order.distance_m|km }}{% if order.distance_method %} · {{ 'road distance' if order.distance_method == 'road' else 'straight line plus margin' }}{% endif %}{% if order.courier_id %} · <a href="/app/admin/couriers/{{ order.courier_id }}">Courier details</a>{% endif %}</p>
+    </section>
+  </div>
+  <section class="panel" aria-labelledby="order-timeline">
+    <div class="panel-head"><h3 id="order-timeline">Timeline</h3><span class="caption">Local time</span></div>
+    {% if timeline %}
+    <ol class="timeline">
+      {% for step in timeline %}<li><span>{{ step.label }}</span><span class="caption">{{ step.stamp }}</span></li>{% endfor %}
+    </ol>
+    {% else %}<div class="chart-empty"><p>Nothing recorded yet.</p></div>{% endif %}
+  </section>
+</div>
+{% endblock %}

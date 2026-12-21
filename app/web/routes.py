@@ -32,7 +32,7 @@ from pathlib import Path
 from app import scanner as scanning
 from app import surfaces
 from app import tracking as courier_tracking
-from app import dish_photos, favourites, notifications, onboarding, payouts, promos, reorder, reviews, settings
+from app import admin_search, dish_photos, favourites, notifications, onboarding, payouts, promos, reorder, reviews, settings
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -1162,13 +1162,15 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             summary = earnings.restaurant_summary(conn, user['id'], now(), web_cfg.utc_offset_minutes)
             report = earnings.restaurant_earnings(conn, user['id'], limit=1)
             rows = order_flow.list_restaurant_orders(conn, user['id'])
+            prompt = stats.on_time(conn, now(), operations_cfg.late_order_minutes, owner_id=user['id'])
         offset = timedelta(minutes=web_cfg.utc_offset_minutes)
         recent = sorted(rows, key=lambda r: (r['created_at'], r['id']), reverse=True)[:6]
         uploaded = uploaded_photos(r['items'][0].get('item_id') for r in recent if r['items'])
         for row in recent:
             order_row_fields(row, offset, uploaded)
         today = local_now().date()
-        return page(request, 'restaurant_dashboard.html', summary=summary, report=report, recent=recent,
+        return page(request, 'restaurant_dashboard.html', summary=summary, report=report, recent=recent, prompt=prompt,
+                    late_minutes=operations_cfg.late_order_minutes,
                     labels=BOARD_STATUS_LABEL, rating=dish_details.rating_text(summary['rating_tenths']),
                     sales=charts.line(charts.days(summary['sales_by_day'], today)),
                     volume=charts.bars(charts.days(summary['orders_by_day'], today)),
@@ -1640,6 +1642,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             report = stats.admin_stats(conn, user['id'], now(), operations_cfg, payments_cfg)
             week = stats.trend(conn, user['id'], now(), web_cfg.utc_offset_minutes)
             top = stats.top_restaurants(conn, user['id'])
+            prompt = stats.on_time(conn, now(), operations_cfg.late_order_minutes)
         report['scanner'] = {'state': scanning.status(app.state.scanner)}
         roads = app.state.road_router  # outside the database transaction: the check may wait for the router
         report['roads'] = {'state': 'off' if roads is None else 'ok' if roads.healthy() else 'down',
@@ -1649,9 +1652,52 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             row['photo'] = stand_in_photo(row['id'])
         today = local_now().date()
         return page(request, 'admin_operations.html', report=report, labels=BOARD_STATUS_LABEL,
-                    alerts=ALERT_LABEL, atab='operations', badges=admin_badges(user, report), top=top,
+                    alerts=ALERT_LABEL, atab='operations', badges=admin_badges(user, report), top=top, prompt=prompt,
                     orders_week=charts.line(charts.days(week['orders'], today)),
                     revenue_week=charts.bars(charts.days(week['revenue'], today)))
+
+    # --- admin: search and one order ----------------------------------------------------------------------
+    ORDER_EVENT_LABEL = {**BOARD_STATUS_LABEL, 'courier_assigned': 'Courier assigned',
+                         'courier_released': 'Courier let it go', 'customer_called': 'Courier called the customer'}
+    PAYMENT_STATUS_LABEL = {'unpaid': 'Not paid', 'pending': 'Payment pending', 'paid': 'Paid', 'failed': 'Payment failed',
+                            'refund_pending': 'Refund due', 'refunded': 'Refunded'}
+
+    @router.get('/admin/search')
+    def admin_search_page(request: Request, q: str = '', user: dict = Depends(admin)):
+        offset = timedelta(minutes=web_cfg.utc_offset_minutes)
+        try:
+            query = admin_search.clean(q)
+        except admin_search.SearchError as exc:
+            return page(request, 'admin_search.html', 400, q=q[:admin_search.MAX_LENGTH], query='', found=None,
+                        error=str(exc), atab='search')
+        with db() as conn:
+            found = admin_search.search(conn, query)
+        for row in found['orders']:
+            row['short'] = row['id'][:8]
+            row['stamp'] = (row['created_at'] + offset).strftime('%d %b, %H:%M')
+        return page(request, 'admin_search.html', q=q, query=query, found=found,
+                    total=sum(len(v) for v in found.values()), labels=BOARD_STATUS_LABEL,
+                    pay_labels=PAYMENT_STATUS_LABEL, kyc=KYC_TABS, vehicles=VEHICLE_LABEL, atab='search')
+
+    @router.get('/admin/orders/{order_id}')
+    def admin_order_page(request: Request, order_id: str, user: dict = Depends(admin)):
+        offset = timedelta(minutes=web_cfg.utc_offset_minutes)
+        with db() as conn:
+            try:
+                order = order_flow.get_order(conn, user['id'], order_id)
+            except order_flow.OrderNotFound:
+                raise WebError(404, 'We could not find that order.')
+            timeline = admin_search.order_timeline(conn, order_id)
+            courier = conn.execute(text('SELECT full_name FROM couriers WHERE user_id = :i'),
+                                   {'i': order['courier_id']}).scalar() if order['courier_id'] else None
+        for step in timeline:
+            step['label'] = ORDER_EVENT_LABEL.get(step['event'], step['event'].replace('_', ' ').capitalize())
+            step['stamp'] = (step['created_at'] + offset).strftime('%d %b, %H:%M')
+        split = {'restaurant_rwf': order['subtotal_rwf'] - order['commission_rwf'],
+                 'courier_rwf': order['courier_pay_rwf'] + order['tip_rwf']}
+        return page(request, 'admin_order.html', order=order, short=order['id'][:8], timeline=timeline,
+                    courier=courier, split=split, labels=BOARD_STATUS_LABEL, pay_labels=PAYMENT_STATUS_LABEL,
+                    stamp=(order['created_at'] + offset).strftime('%d %b %Y, %H:%M'), atab='search')
 
     # --- admin: where the couriers are -------------------------------------------------------------------
     @router.get('/admin/map')
