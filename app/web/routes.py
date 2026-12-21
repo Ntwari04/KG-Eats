@@ -32,7 +32,7 @@ from pathlib import Path
 from app import scanner as scanning
 from app import surfaces
 from app import tracking as courier_tracking
-from app import dish_photos, favourites, onboarding, payouts, promos, reorder
+from app import dish_photos, favourites, notifications, onboarding, payouts, promos, reorder
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -378,11 +378,21 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                 report = stats.admin_stats(conn, user['id'], now(), operations_cfg, payments_cfg)
         return {'couriers': pending, 'restaurants': shops, 'alerts': sum(1 for o in report['live_orders'] if o['alert'])}
 
+    def unread_for(user):
+        """The number on the bell: inbox notes not read yet (customers, restaurants and couriers)."""
+        if not user or user['role'] not in ('customer', 'restaurant', 'courier'):
+            return 0
+        with db() as conn:
+            return notifications.unread_count(conn, user['id'])
+
     def page(request, template, status=200, **context):
+        me = viewer(request) if {'tab', 'ctab', 'rtab'} & set(context) else None
         if 'tab' in context:  # the customer's bottom bar: items waiting in the cart, orders still on their way
             context['cart_count'] = sum(read_cart(request)['i'].values())
             if 'nav_live' not in context:
-                context['nav_live'] = live_order_count(viewer(request))
+                context['nav_live'] = live_order_count(me)
+        if me is not None and 'unread' not in context:
+            context['unread'] = unread_for(me)
         if 'atab' in context and 'badges' not in context:
             context['badges'] = admin_badges(viewer(request))
         return templates.TemplateResponse(request, template, context, status_code=status)
@@ -640,6 +650,24 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         if removed:
             write_cart(request, response, cart)
         return response
+
+    def stamp(rows, fmt, key='created_at'):
+        """Each row gets 'when': its time in Kigali, formatted."""
+        offset = timedelta(minutes=web_cfg.utc_offset_minutes)
+        for row in rows:
+            row['when'] = (row[key] + offset).strftime(fmt)
+        return rows
+
+    # --- notifications: one inbox per site; opening it marks everything read ---------------------------------
+    def inbox(request, user, **context):
+        with db() as conn:
+            rows = notifications.listed(conn, user['id'])
+            notifications.mark_read(conn, user['id'])
+        return page(request, 'notifications.html', rows=stamp(rows, '%d %b, %H:%M'), **context)
+
+    @router.get('/notifications')
+    def customer_inbox(request: Request, user: dict = Depends(customer)):
+        return inbox(request, user, tab='more', back='/app/more')
 
     # --- favourite restaurants ------------------------------------------------------------------------------
     @router.post('/favourites/{restaurant_id}', dependencies=[Depends(same_origin)])
@@ -1316,6 +1344,10 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             return menu_page_response(request, user, 400, str(exc))
         return go('/app/restaurant/menu')
 
+    @router.get('/restaurant/notifications')
+    def restaurant_inbox(request: Request, user: dict = Depends(restaurant)):
+        return inbox(request, user, rtab='notifications', **shop(request, user=user))
+
     @router.get('/restaurant/payouts')
     def payouts_page(request: Request, user: dict = Depends(restaurant)):
         with db() as conn:
@@ -1551,6 +1583,10 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         except courier_tracking.NotSharing:
             return JSONResponse({'error': 'You are offline, so your location is not shared.'}, status_code=409)
         return JSONResponse({'ok': True}, headers={'Cache-Control': 'no-store'})
+
+    @router.get('/courier/notifications')
+    def courier_inbox(request: Request, user: dict = Depends(courier)):
+        return inbox(request, user, ctab='offers', back='/app/courier/offers')
 
     @router.get('/courier/earnings')
     def courier_earnings_page(request: Request, user: dict = Depends(courier)):

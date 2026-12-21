@@ -79,8 +79,12 @@
         {% endif %}
       </div>
       <div class="topbar-actions">
-        {% set bell_count = (new_orders or 0) if rtab else (badges or {}).get('alerts', 0) %}
-        <a class="icon-btn" href="{{ '/app/restaurant/orders' if rtab else '/app/admin/operations' }}" aria-label="{% if rtab %}New orders: {{ bell_count }}{% else %}Orders needing attention: {{ bell_count }}{% endif %}">{{ icon('bell', 'nav-icon') }}{% if bell_count %}<span class="icon-dot" aria-hidden="true"></span>{% endif %}</a>
+        {% if rtab %}
+        <a class="icon-btn" href="/app/restaurant/notifications" aria-label="Notifications: {{ unread ~ ' unread' if unread else 'none unread' }}">{{ icon('bell', 'nav-icon') }}{% if unread %}<span class="icon-count" aria-hidden="true">{{ '9+' if unread > 9 else unread }}</span>{% endif %}</a>
+        {% else %}
+        {% set bell_count = (badges or {}).get('alerts', 0) %}
+        <a class="icon-btn" href="/app/admin/operations" aria-label="Orders needing attention: {{ bell_count }}">{{ icon('bell', 'nav-icon') }}{% if bell_count %}<span class="icon-dot" aria-hidden="true"></span>{% endif %}</a>
+        {% endif %}
         <details class="account">
           <summary aria-label="Account"><span class="account-mark" aria-hidden="true">{{ ((shop or 'R')[:1] if rtab else 'A')|upper }}</span>{{ icon('down', 'nav-icon') }}</summary>
           <div class="account-menu">

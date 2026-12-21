@@ -36,7 +36,8 @@ from app.placement import BelowMinimumOrder, ItemUnavailable
 from app.payments import service as payments
 from app.payments.provider import ProviderError, SimulatedProvider
 from app.pricing import load_pricing_config
-from app import auth_trail, availability, dish_photos, favourites, heartbeat, onboarding, payouts, promos, reorder, retention, stats
+from app import auth_trail, availability, dish_photos, favourites, heartbeat, notifications, onboarding, payouts, promos, \
+    reorder, retention, stats
 from app.reconciliation import reconciliation_report
 from app.web import config as web_config
 from app.web import routes as web_routes
@@ -486,6 +487,22 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     def cancel_order(order_id: str, user: dict = Depends(roles('customer'))):
         with db() as conn:
             return order_flow.move_order(conn, user['id'], order_id, 'cancelled')
+
+    def inbox_routes(prefix, role):
+        @app.get(f'{prefix}/notifications', name=f'{role}_notifications')
+        def list_notifications(user: dict = Depends(roles(role))):
+            with db() as conn:
+                return {'unread': notifications.unread_count(conn, user['id']),
+                        'notifications': notifications.listed(conn, user['id'])}
+
+        @app.post(f'{prefix}/notifications/read', status_code=204, name=f'{role}_notifications_read')
+        def read_notifications(user: dict = Depends(roles(role))):
+            with db() as conn:
+                notifications.mark_read(conn, user['id'])
+            return Response(status_code=204)
+
+    for prefix, role in (('', 'customer'), ('/restaurant', 'restaurant'), ('/courier', 'courier')):
+        inbox_routes(prefix, role)
 
     @app.post('/orders/{order_id}/reorder')
     def reorder_order(order_id: str, user: dict = Depends(roles('customer'))):

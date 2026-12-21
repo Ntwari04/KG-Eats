@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_notes.html" import notes_list %}
+{% block title %}Notifications{% endblock %}
+{% block body %}
+<div class="pad">
+  {% if rtab %}
+  <div class="page-title">
+    <div><h2>Notifications</h2><p>New orders, cancellations and payouts. Opening this page marks them read.</p></div>
+  </div>
+  {% else %}
+  <div class="kit-top">
+    <a class="kit-icon-btn" href="{{ back }}" aria-label="Back">{{ icon('back', '') }}</a>
+    <h1 class="kit-title">Notifications</h1>
+    <span class="kit-icon-btn" aria-hidden="true"></span>
+  </div>
+  {% endif %}
+  {{ notes_list(rows) }}
+</div>
+{% endblock %}

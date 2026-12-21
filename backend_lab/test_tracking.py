@@ -668,7 +668,8 @@ class ServiceTests(Fixtures, PageHarness, unittest.TestCase):
         cfg = retention.load_retention_config()
         self.assertEqual(cfg.courier_positions_hours, 24)
         result = retention.run_all(self.engine, NOW, cfg)
-        self.assertEqual(set(result), {'auth_events', 'rejected_photos', 'unused_photos', 'courier_positions'})
+        self.assertEqual(set(result), {'auth_events', 'rejected_photos', 'unused_photos', 'courier_positions',
+                                       'notifications'})
 
     def test_an_unknown_or_missing_key_in_the_file_is_still_refused(self):
         import json

@@ -1038,7 +1038,9 @@ class PageTests(PageHarness, unittest.TestCase):
         b = self.browser()
         t = b.get('/app/').text
         self.assertRegex(t, r'(?s)<header class="app-hero on-dark">.*<h1 class="kit-greet">Good (morning|afternoon|evening)!</h1>.*</header>')
-        self.assertRegex(t, r'<a class="icon-btn" href="/app/orders" aria-label="Your orders">')
+        # the bell opens the inbox; orders stay one tap away in the bottom bar
+        self.assertRegex(t, r'<a class="icon-btn" href="/app/notifications" aria-label="Notifications: none unread">')
+        self.assertRegex(t, r'(?s)<nav class="nav" aria-label="Main">.*<a href="/app/orders">')
         self.assertRegex(t, r'<a class="kit-avatar" href="/app/more" aria-label="Your profile">')
         # the kit has no "Change" word: the whole address line is the link to the area picker
         self.assertRegex(t, r'(?s)<a class="kit-loc" href="/app/location" aria-label="Delivering to Pinned location\. Change area">\s*<svg.*?</svg>\s*<span><strong>Pinned location</strong></span>.*?</a>')

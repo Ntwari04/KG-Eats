@@ -34,7 +34,7 @@ _SHARED_PREFIX = ('/auth/', '/app/static/', '/app/dish-photos/')  # dish photos 
 _STAFF = (('/app/admin', 'admin'), ('/admin', 'admin'), ('/app/restaurant', 'restaurant'), ('/restaurant', 'restaurant'),
           ('/app/courier', 'courier'), ('/courier', 'courier'),
           ('/payments', 'admin'))  # the test-only route that forces a payment outcome is an admin tool
-_CUSTOMER_API = ('/orders', '/quotes', '/restaurants', '/favourites')
+_CUSTOMER_API = ('/orders', '/quotes', '/restaurants', '/favourites', '/notifications')
 _OWNER_LOCATION = re.compile(r'^/restaurants/[^/]+/location$')
 
 

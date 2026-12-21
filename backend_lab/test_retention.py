@@ -62,15 +62,15 @@ class RetentionConfigTests(unittest.TestCase):
 
     def test_a_file_can_be_chosen_by_environment_variable(self):
         path = self.write({'auth_events_days': 45, 'rejected_photos_days': 20, 'unused_photos_days': 3,
-                           'courier_positions_hours': 12})
+                           'courier_positions_hours': 12, 'notifications_days': 60})
         with mock.patch.dict(os.environ, {'KE_RETENTION_CONFIG': str(path)}):
             cfg = retention.load_retention_config()
         self.assertEqual((cfg.auth_events_days, cfg.rejected_photos_days, cfg.unused_photos_days,
-                          cfg.courier_positions_hours), (45, 20, 3, 12))
+                          cfg.courier_positions_hours, cfg.notifications_days), (45, 20, 3, 12, 60))
 
     def test_bad_files_are_refused(self):
         good = {'auth_events_days': 30, 'rejected_photos_days': 30, 'unused_photos_days': 7,
-                'courier_positions_hours': 24}
+                'courier_positions_hours': 24, 'notifications_days': 90}
         longest = {key: 3650 for key in good}
         longest['courier_positions_hours'] = 168  # a week: a position only matters while a delivery is under way
         bad = {'not an object': '[1]', 'missing everything': {}, 'extra key': {**good, 'x': 1}}

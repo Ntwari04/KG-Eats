@@ -19,7 +19,7 @@ import uuid
 from dataclasses import dataclass, fields
 from pathlib import Path
 
-from app import delivery
+from app import delivery, notifications
 from app.audit import record_catalog_event
 from app.auth import normalize_phone, text
 
@@ -183,6 +183,7 @@ def approve(conn, admin_id, user_id, commission_bps, cfg, now):
         'restaurant_id = :r WHERE user_id = :u'), {'t': now, 'a': admin_id, 'r': restaurant_id, 'u': user_id})
     record_catalog_event(conn, admin_id, 'restaurant', restaurant_id, 'restaurant_approved', None,
                          f'commission_bps={commission_bps}')
+    notifications.restaurant_decided(conn, user_id, True, row['restaurant_name'])
     return restaurant_id
 
 
@@ -193,7 +194,8 @@ def reject(conn, admin_id, user_id, reason, now):
         raise ValueError('Say why, so the restaurant knows what to fix.')
     if len(reason) > REASON_MAX:
         raise ValueError(f'Keep the reason to {REASON_MAX} characters or fewer.')
-    _pending(conn, user_id)
+    row = _pending(conn, user_id)
     conn.execute(text(
         "UPDATE restaurant_applications SET status = 'rejected', decided_at = :t, decided_by = :a, "
         'decision_reason = :r WHERE user_id = :u'), {'t': now, 'a': admin_id, 'r': reason, 'u': user_id})
+    notifications.restaurant_decided(conn, user_id, False, row['restaurant_name'], reason)

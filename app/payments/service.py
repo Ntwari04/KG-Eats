@@ -22,7 +22,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from app import promos, wallet
+from app import notifications, promos, wallet
 from app.audit import record_payment_event
 from app.auth import normalize_phone, text
 from app.order_flow import OrderNotFound
@@ -178,6 +178,7 @@ def apply_outcome(conn, payment_id, outcome, now):
         set_payment(outcome)
         if order['payment_status'] == 'pending':
             conn.execute(text("UPDATE orders SET payment_status = 'failed' WHERE id = :o"), {'o': order_id})
+            notifications.payment_failed(conn, order_id)
         _event(conn, payment_id, outcome, now)
         return result(outcome, True)
 
@@ -190,6 +191,8 @@ def apply_outcome(conn, payment_id, outcome, now):
     set_payment('succeeded')
     new_status = 'refund_pending' if order['status'] == 'cancelled' else 'paid'
     conn.execute(text('UPDATE orders SET payment_status = :s WHERE id = :o'), {'s': new_status, 'o': order_id})
+    if new_status == 'paid':
+        notifications.order_paid(conn, order_id)
     _event(conn, payment_id, 'succeeded', now)
     return result('succeeded', True)
 

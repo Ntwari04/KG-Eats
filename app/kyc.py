@@ -19,7 +19,7 @@ Choices made here (open for the team to confirm):
 Every function runs inside the caller's transaction and raises before writing
 anything, so a refused call leaves nothing behind.
 """
-from app import tracking
+from app import notifications, tracking
 from app.audit import record_courier_event, record_order_event
 from app.auth import normalize_phone, text
 
@@ -180,6 +180,7 @@ def _decide(conn, admin_id, courier_id, source, target, event, reason, reason_re
                       'WHERE user_id=:i'),
                  {'s': target, 't': now, 'a': admin_id, 'r': reason, 'i': courier_id})
     _event(conn, courier_id, admin_id, event, reason, now)
+    notifications.courier_decided(conn, courier_id, target, reason)
     return {'user_id': courier_id, 'status': target}
 
 

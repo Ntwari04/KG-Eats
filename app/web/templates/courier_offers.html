@@ -6,10 +6,13 @@
 <header class="courier-head on-dark">
   <div class="hero-top">
     <span class="brand">{{ mark(dark=True) }}<span>Kigali<br>Eats</span></span>
+    <div class="hero-actions">
+    <a class="icon-btn" href="/app/courier/notifications" aria-label="Notifications: {{ unread ~ ' unread' if unread else 'none unread' }}">{{ icon('bell') }}{% if unread %}<span class="icon-count" aria-hidden="true">{{ '9+' if unread > 9 else unread }}</span>{% endif %}</a>
     <form method="post" action="/app/courier/online">
       <input type="hidden" name="online" value="{{ 'off' if online else 'on' }}">
       <button class="status-pill{% if online %} is-on{% endif %}" type="submit" aria-pressed="{{ 'true' if online else 'false' }}" aria-label="Your status: {{ 'online. Go offline' if online else 'offline. Go online' }}" data-online="{{ 'yes' if online else 'no' }}">{{ 'Online' if online else 'Offline' }}<span class="dot {{ 'on' if online else 'off' }}" aria-hidden="true"></span></button>
     </form>
+    </div>
   </div>
   <h1>{{ greeting }}{% if first %}, {{ first }}{% endif %}!</h1>
   <p class="hero-sub">Let's make deliveries happen.</p>

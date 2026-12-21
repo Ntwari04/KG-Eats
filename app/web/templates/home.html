@@ -8,7 +8,7 @@
     <div class="hero-top">
       <a class="brand" href="/app/">{{ mark(dark=True) }}<span>Kigali<br>Eats</span></a>
       <div class="hero-actions">
-        <a class="icon-btn" href="/app/orders" aria-label="Your orders{% if nav_live %}: {{ nav_live }} on the way{% endif %}">{{ icon('orders') }}{% if nav_live %}<span class="icon-dot" aria-hidden="true"></span>{% endif %}</a>
+        <a class="icon-btn" href="/app/notifications" aria-label="Notifications: {{ unread ~ ' unread' if unread else 'none unread' }}">{{ icon('bell') }}{% if unread %}<span class="icon-count" aria-hidden="true">{{ '9+' if unread > 9 else unread }}</span>{% endif %}</a>
         <a class="kit-avatar" href="/app/more" aria-label="Your profile">{% if first %}{{ first[:1]|upper }}{% else %}{{ icon('profile') }}{% endif %}</a>
       </div>
     </div>

@@ -18,6 +18,7 @@
     <ul class="menu-list">
       {{ menu_row('/app/more/personal', 'personal', t('more.personal')) }}
       {{ menu_row('/app/more/wallet', 'wallet', t('more.wallet'), None if wallet_on else t('more.soon')) }}
+      {{ menu_row('/app/notifications', 'bell', t('more.notifications')) }}
       {{ menu_row('/app/favourites', 'heart', t('more.favourites')) }}
       {{ menu_row('/app/more/address', 'address', t('more.address')) }}
       {{ menu_row('/app/more/reviews', 'reviews', t('more.reviews')) }}

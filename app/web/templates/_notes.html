@@ -1,0 +1,22 @@
+{# The inbox list, shared by the customer, restaurant and courier sites. #}
+{% macro notes_list(rows) -%}
+{% if rows %}
+<ul class="note-list">
+  {% for n in rows %}
+  <li class="card note{% if not n.read %} unread{% endif %}">
+    {% if n.link %}<a class="note-link" href="{{ n.link }}">{% else %}<div class="note-link">{% endif %}
+      <span class="note-head"><span class="strong">{{ n.title }}</span>{% if not n.read %}<span class="note-new">New</span>{% endif %}</span>
+      <span class="note-body">{{ n.body }}</span>
+      <span class="caption">{{ n.when }}</span>
+    {% if n.link %}</a>{% else %}</div>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty" style="margin-top:12px">
+  <svg class="empty-art" viewBox="0 0 148 120" aria-hidden="true"><circle cx="74" cy="62" r="50" fill="#EEEDFD"/><path d="M52 80h44l-6-9V56a16 16 0 0 0-32 0v15z" fill="#FFFFFF" stroke="#5145E5" stroke-width="5" stroke-linejoin="round"/><path d="M68 86a6 6 0 0 0 12 0" fill="none" stroke="#5145E5" stroke-width="5" stroke-linecap="round"/><circle cx="112" cy="30" r="8" fill="#C6F36B"/></svg>
+  <h2>No notifications yet</h2>
+  <p class="muted">We will tell you here when something happens to your orders or payouts.</p>
+</div>
+{% endif %}
+{%- endmacro %}

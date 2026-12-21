@@ -18,6 +18,8 @@ backstop for one that is left behind, for example when an order is never marked 
 recorded more than `courier_positions_hours` ago. Positions are not logged one by one, since they are only ever
 the latest point of a delivery in progress.
 
+In-app notifications (app/notifications.py) go `notifications_days` after they were made, read or not.
+
 The windows in the shipped file are placeholders for the team to agree.
 """
 import json
@@ -42,6 +44,7 @@ class RetentionConfig:
     rejected_photos_days: int  # photos of a rejected applicant go this many days after the rejection
     unused_photos_days: int    # an upload no application points to goes this many days after it was made
     courier_positions_hours: int = 24  # a courier's position left behind goes this many hours after it was sent
+    notifications_days: int = 90  # an inbox note goes this many days after it was made
 
     def __post_init__(self):
         for field in fields(self):
@@ -150,13 +153,31 @@ def purge_courier_positions(engine, now, cfg, batch=DEFAULT_BATCH):
             return removed
 
 
+def purge_notifications(engine, now, cfg, batch=DEFAULT_BATCH):
+    """Remove inbox notes made before the window. Returns how many were removed."""
+    if type(batch) is not int or batch < 1:
+        raise ValueError('batch must be a whole number of at least 1')
+    cutoff = now - timedelta(days=cfg.notifications_days)
+    removed = 0
+    while True:
+        with engine.begin() as conn:
+            count = conn.execute(text(
+                'DELETE FROM notifications WHERE id IN (SELECT id FROM notifications WHERE created_at < :c '
+                'ORDER BY id LIMIT :n)'), {'c': cutoff, 'n': batch}).rowcount
+        removed += count
+        if count < batch:
+            return removed
+
+
 def run_all(engine, now, cfg, batch=DEFAULT_BATCH):
-    """Every retention job: {'auth_events': n, 'rejected_photos': n, 'unused_photos': n, 'courier_positions': n}.
+    """Every retention job: {'auth_events': n, 'rejected_photos': n, 'unused_photos': n, 'courier_positions': n,
+    'notifications': n}.
     A job that fails does not stop the others; the first failure is raised once they have all run."""
     result, failure = {}, None
     jobs = (('auth_events', lambda: {'auth_events': purge_auth_events(engine, now, cfg, batch)}),
             ('photos', lambda: purge_courier_photos(engine, now, cfg, batch)),
-            ('positions', lambda: {'courier_positions': purge_courier_positions(engine, now, cfg, batch)}))
+            ('positions', lambda: {'courier_positions': purge_courier_positions(engine, now, cfg, batch)}),
+            ('notifications', lambda: {'notifications': purge_notifications(engine, now, cfg, batch)}))
     for _name, job in jobs:
         try:
             result.update(job())

@@ -86,6 +86,7 @@ Commission is not in a config file: each restaurant's rate is stored with the re
 | `wallet.json` `pin_lockout_seconds` | 900 | How long a locked wallet waits (a reset by text-message code unlocks it at once) | Same |
 | `retention.json` `unused_photos_days` | 7 | Days after which an upload that no application points to is deleted | Safe as is; it only clears leftovers |
 | `retention.json` `courier_positions_hours` | 24 | Hours after which a courier's live position that was left behind is deleted (a position is normally removed when the courier goes offline with no delivery, or finishes their last delivery while offline) | The team, on privacy grounds; shorter is safer, and a delivery rarely lasts hours |
+| `retention.json` `notifications_days` | 90 | Days after which an in-app notification is deleted, read or not | The team; notes only point to orders and payouts that are kept elsewhere |
 | `documents.json` `max_bytes` | 8000000 | Largest courier photo | Safe as is |
 | `documents.json` `max_files_per_user` | 12 | Photos one person may keep | Safe as is |
 | `documents.json` `allowed_types` | JPEG, PNG, WebP | Accepted photo formats | Safe as is |

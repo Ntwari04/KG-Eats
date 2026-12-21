@@ -14,6 +14,7 @@ Every function runs in the caller's transaction.
 """
 import uuid
 
+from app import notifications
 from app.auth import text
 from app.payments.provider import ProviderError
 
@@ -150,7 +151,9 @@ def pay(conn, provider, admin_id, kind, payee_id, now):
     except ProviderError as exc:
         conn.execute(text("UPDATE payouts SET status = 'failed', settled_at = :t, failure_reason = :r WHERE id = :i"),
                      {'t': now, 'r': str(exc)[:REASON_MAX], 'i': payout_id})
-        return get(conn, payout_id)
+        failed = get(conn, payout_id)
+        notifications.payout_settled(conn, failed)
+        return failed
     conn.execute(text('UPDATE payouts SET provider_ref = :r WHERE id = :i'), {'r': ref, 'i': payout_id})
     return get(conn, payout_id)
 
@@ -189,4 +192,6 @@ def apply_outcome(conn, payout_id, outcome, now, reason=None):
         raise PayoutStateError(f'This payout is already {row[0]}.')
     conn.execute(text('UPDATE payouts SET status = :s, settled_at = :t, failure_reason = :r WHERE id = CAST(:i AS uuid)'),
                  {'s': outcome, 't': now, 'r': (reason or None) if outcome == 'failed' else None, 'i': payout_id})
-    return get(conn, payout_id)
+    settled = get(conn, payout_id)
+    notifications.payout_settled(conn, settled)
+    return settled
