@@ -89,6 +89,24 @@ everybody is signed out):
 
 Open http://127.0.0.1:8000/app/sign-in, enter your own number and use the code printed in the terminal.
 
+### Everything with one command: `start`
+
+Once your settings are in a `.env` file, one command brings the database up to date and starts all four sites:
+
+```powershell
+copy .env.example .env      # once; then fill in KE_DATABASE_URL and KE_AUTH_SECRET in .env
+.\start                     # every day (in cmd.exe just: start; or double-click start.cmd)
+```
+
+- **`.env`** sits in the project folder and stays on this computer: it is in `.gitignore`, so it is never committed.
+  The sites read it for any setting your terminal does not already set (the terminal wins), and never print its values.
+  `.env.example` lists the settings.
+- **`start.cmd`** runs `run_sites.py --migrate --simulated-payments`. `--migrate` applies any new migrations first (the
+  same as `alembic upgrade head`); if the database cannot be reached it stops with the reason, before any site starts.
+  Leave out `--simulated-payments` (run `run_sites.py` yourself) anywhere anyone else could reach the sites.
+- **Options are passed on:** on the first run, `.\start --admin 0788123456 --load-demo`; `.\start --base-port 9000`
+  moves the ports.
+
 ### One site per audience (customer, restaurant, courier, admin)
 
 `run_sites.py` runs the four sites side by side, each its own server on its own port, all on the same database:

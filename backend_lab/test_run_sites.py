@@ -210,5 +210,95 @@ class MainTests(unittest.TestCase):
             self.assertTrue(p.cmd[1].endswith('run_supabase.py'))
 
 
+class OneCommandTests(unittest.TestCase):
+    """start.cmd runs everything with one command: settings from a local .env file, the database brought up to date
+    (--migrate), then the four sites."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__('shutil').rmtree, self.dir, True)
+
+    def env_file(self, text):
+        f = self.dir / '.env'
+        f.write_text(text, encoding='utf-8')
+        return f
+
+    def run_main(self, fleet, *argv, env=ENV, env_file=None, migrate=None):
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()), \
+                mock.patch.object(run_sites.run_demo, 'port_is_free', lambda p: True):
+            run_sites.main(list(argv), env, spawn=fleet.spawn, wait_ready=fleet.wait_ready, sleep=fleet.sleep,
+                           migrate=migrate or (lambda url: self.fail('migrated without --migrate')),
+                           env_file=env_file)
+        return out.getvalue()
+
+    def test_the_env_file_is_read_with_comments_quotes_and_blank_lines(self):
+        f = self.env_file('# my settings\n\nKE_DATABASE_URL="postgresql+psycopg://a:p%40ss@h/db"\n'
+                          "KE_AUTH_SECRET='abc'\n  KE_SMS_PROVIDER = africastalking  \nnot a setting\n=empty\n")
+        self.assertEqual(run_sites.read_env_file(f), {'KE_DATABASE_URL': 'postgresql+psycopg://a:p%40ss@h/db',
+                                                      'KE_AUTH_SECRET': 'abc', 'KE_SMS_PROVIDER': 'africastalking'})
+
+    def test_a_missing_env_file_is_no_settings(self):
+        self.assertEqual(run_sites.read_env_file(self.dir / 'nothing.env'), {})
+
+    def test_settings_from_the_env_file_reach_every_site(self):
+        f = self.env_file(f"KE_DATABASE_URL={ENV['KE_DATABASE_URL']}\nKE_AUTH_SECRET={'s' * 48}\n")
+        fleet = Fleet()
+        out = self.run_main(fleet, env={}, env_file=f)
+        self.assertEqual(len(fleet.spawned), 4)
+        for p in fleet.spawned:
+            self.assertEqual(p.env['KE_DATABASE_URL'], ENV['KE_DATABASE_URL'])
+            self.assertEqual(p.env['KE_AUTH_SECRET'], 's' * 48)
+        self.assertNotIn('s' * 48, out)
+        self.assertNotIn('nobody@', out)
+
+    def test_a_setting_in_the_terminal_wins_over_the_env_file(self):
+        f = self.env_file('KE_DATABASE_URL=postgresql+psycopg://from-file@h/db\n')
+        fleet = Fleet()
+        self.run_main(fleet, env=ENV, env_file=f)
+        self.assertEqual({p.env['KE_DATABASE_URL'] for p in fleet.spawned}, {ENV['KE_DATABASE_URL']})
+
+    def test_migrate_brings_the_database_up_to_date_before_any_site_starts(self):
+        fleet, calls = Fleet(), []
+
+        def migrate(url):
+            calls.append((url, len(fleet.spawned)))
+        out = self.run_main(fleet, '--migrate', migrate=migrate)
+        self.assertEqual(calls, [(ENV['KE_DATABASE_URL'], 0)])
+        self.assertEqual(len(fleet.spawned), 4)
+        self.assertIn('Database is up to date.', out)
+
+    def test_without_migrate_the_database_is_left_alone(self):
+        self.run_main(Fleet())  # the default migrate fails the test if called
+
+    def test_a_failed_migration_starts_nothing_and_never_shows_the_password(self):
+        fleet = Fleet()
+
+        def migrate(url):
+            raise RuntimeError('connection to server failed: password authentication failed for user "postgres"')
+        with self.assertRaises(SystemExit) as caught:
+            self.run_main(fleet, '--migrate', env={**ENV, 'KE_DATABASE_URL': 'postgresql+psycopg://u:hunter2@h/db'},
+                          migrate=migrate)
+        self.assertEqual(fleet.spawned, [])
+        msg = str(caught.exception)
+        self.assertIn('could not be brought up to date', msg)
+        self.assertIn('password authentication failed', msg)
+        self.assertNotIn('hunter2', msg)
+
+    def test_start_cmd_runs_the_sites_with_migrate_and_simulated_payments(self):
+        cmd = (Path(run_sites.ROOT) / 'start.cmd').read_text(encoding='utf-8')
+        self.assertIn('run_sites.py --migrate --simulated-payments %*', cmd)
+        self.assertIn('.venv\\Scripts\\python.exe', cmd)
+        self.assertIn('cd /d "%~dp0"', cmd)
+
+    def test_the_env_file_is_never_committed_and_an_example_is(self):
+        root = Path(run_sites.ROOT)
+        self.assertIn('.env', (root / '.gitignore').read_text(encoding='utf-8').split())
+        example = (root / '.env.example').read_text(encoding='utf-8')
+        self.assertIn('KE_DATABASE_URL=', example)
+        self.assertIn('KE_AUTH_SECRET=', example)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,6 +1,14 @@
 """Run the four Kigali Eats sites together on this computer: customer, restaurant, courier and admin.
 
-    .venv\\Scripts\\python.exe run_sites.py --admin 0788123456 --load-demo --simulated-payments
+    start                  (start.cmd: the same as the line below, for every day)
+    .venv\\Scripts\\python.exe run_sites.py --migrate --simulated-payments
+
+    .venv\\Scripts\\python.exe run_sites.py --admin 0788123456 --load-demo --simulated-payments   (the first run)
+
+Settings (KE_DATABASE_URL, KE_AUTH_SECRET and the rest) come from your terminal, or from a .env file next to this
+script for any that the terminal does not set: copy .env.example to .env and fill it in. .env stays on this computer
+(it is in .gitignore) and its values are never printed. --migrate applies any new database migrations first, the same
+as `alembic upgrade head`; without it the sites refuse to start on a database that is not up to date.
 
 Each site is its own server on its own port, all on the database in KE_DATABASE_URL, and each keeps its own sign-in cookie,
 so you can be the admin, a restaurant, a courier and a customer in four browser tabs at once.
@@ -45,6 +53,8 @@ def parse_args(argv):
     p.add_argument('--load-demo', action='store_true', help='add the demo restaurants, dishes and accounts')
     p.add_argument('--simulated-payments', action='store_true',
                    help='let a signed-in customer mark their own order as paid (the customer site only; for a look around)')
+    p.add_argument('--migrate', action='store_true',
+                   help='bring the database up to date (alembic upgrade head) before starting')
     p.add_argument('--base-port', type=int, default=DEFAULT_BASE_PORT,
                    help='the customer site port; restaurant, courier and admin use the next three (default %(default)s)')
     return p.parse_args(argv)
@@ -75,6 +85,49 @@ def child_args(site, port, args):
 
 def prefixed(site, line):
     return f'[{site}]'.ljust(13) + line
+
+
+def read_env_file(path):
+    """KEY=VALUE lines from a .env file; # comments, blank lines and lines without a name are skipped. {} if no file."""
+    try:
+        text = Path(path).read_text(encoding='utf-8-sig')
+    except FileNotFoundError:
+        return {}
+    found = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, value = (part.strip() for part in line.split('=', 1))
+        if not key or not key.replace('_', '').isalnum():
+            continue
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
+            value = value[1:-1]
+        found[key] = value
+    return found
+
+
+def migrate(url):
+    """alembic upgrade head on this database."""
+    from alembic import command
+    from alembic.config import Config
+    cfg = Config(str(ROOT / 'alembic.ini'))
+    cfg.set_main_option('script_location', str(ROOT / 'migrations'))
+    cfg.set_main_option('sqlalchemy.url', url.replace('%', '%%'))  # the ini format reads % specially
+    command.upgrade(cfg, 'head')
+
+
+def migrate_or_stop(url, migrate):
+    print('Bringing the database up to date...', flush=True)
+    try:
+        migrate(url)
+    except Exception as exc:  # never shows the address: the message may hold the host but not the password
+        reason = (str(exc).strip().splitlines() or [type(exc).__name__])[0]
+        password = url.split('://', 1)[-1].split('@', 1)[0].partition(':')[2] if '@' in url else ''
+        if password:
+            reason = reason.replace(password, '***')
+        sys.exit(f'The database could not be brought up to date, so no site was started: {reason}')
+    print('Database is up to date.', flush=True)
 
 
 def spawn(site, cmd, env):
@@ -116,15 +169,21 @@ def stop_all(procs):
             proc.kill()
 
 
-def main(argv=None, env=None, spawn=spawn, wait_ready=wait_ready, sleep=time.sleep):
+def main(argv=None, env=None, spawn=spawn, wait_ready=wait_ready, sleep=time.sleep, migrate=migrate, env_file=None):
+    if env is None and env_file is None:
+        env_file = ROOT / '.env'
     env = dict(os.environ if env is None else env)
+    if env_file is not None:
+        env = {**read_env_file(env_file), **env}  # the terminal wins over the file
     args = parse_args(sys.argv[1:] if argv is None else argv)
     ports = ports_for(args.base_port)
     busy = [f'{site} (port {port})' for site, port in ports.items() if not run_demo.port_is_free(port)]
     if busy:
         sys.exit('These ports are already in use, probably by another copy of the app: ' + ', '.join(busy) +
                  '. Stop that one (Ctrl+C in its terminal), or choose another range with --base-port.')
-    run_supabase.database_url(env)  # stops with a plain message if it is not set; never shown
+    url = run_supabase.database_url(env)  # stops with a plain message if it is not set; never shown
+    if args.migrate:
+        migrate_or_stop(url, migrate)
     secret, generated = run_supabase.auth_secret(env)
     child_env = {**env, 'KE_AUTH_SECRET': secret, 'PYTHONUNBUFFERED': '1'}
     child_env.setdefault('KE_COURIER_SITE_URL', f'http://{HOST}:{ports["courier"]}')  # the customer's "Deliver" card
