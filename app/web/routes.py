@@ -32,7 +32,7 @@ from pathlib import Path
 from app import scanner as scanning
 from app import surfaces
 from app import tracking as courier_tracking
-from app import dish_photos, favourites, notifications, onboarding, payouts, promos, reorder, reviews
+from app import dish_photos, favourites, notifications, onboarding, payouts, promos, reorder, reviews, settings
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -1810,6 +1810,59 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     @router.post('/admin/promos/{promo_id}/off', dependencies=[Depends(same_origin)])
     def admin_promo_off(promo_id: str, user: dict = Depends(admin)):
         return switch_promo(promo_id, user, False)
+
+    # --- admin: settings (app/settings.py) -------------------------------------------------------------------
+    SAVED = {**settings.GROUPS, 'commission': 'Commission'}
+
+    def render_settings(request, code=200, errors=None, group=None, typed=None, commission_for=None):
+        store = app.state.settings
+        groups = settings.groups(store)
+        for g in groups:  # what the admin typed stays in the form they sent back
+            if g['key'] == group and typed:
+                for item in g['items']:
+                    item['value'] = typed.get(item['key'], item['value'])
+        with db() as conn:
+            shops = settings.restaurants(conn)
+            changes = settings.history(conn)
+        stamp(changes, '%d %b %Y, %H:%M', 'changed_at')
+        saved = request.query_params.get('saved')
+        return page(request, 'admin_settings.html', code, groups=groups, errors=errors or [], error_group=group,
+                    shops=shops, changes=changes, commission_for=commission_for, typed=typed or {},
+                    ceiling=min(app.state.onboarding.max_commission_bps, settings.COMMISSION.hi),
+                    saved_group=saved if saved in SAVED else None, atab='settings')
+
+    @router.get('/admin/settings')
+    def admin_settings(request: Request, user: dict = Depends(admin)):
+        return render_settings(request)
+
+    @router.post('/admin/settings/restaurants/{restaurant_id}/commission', dependencies=[Depends(same_origin)])
+    def admin_set_commission(request: Request, restaurant_id: str, commission: str = Form(''), reason: str = Form(''),
+                             user: dict = Depends(admin)):
+        try:
+            with db() as conn:
+                settings.set_commission(conn, restaurant_id, commission[:20], app.state.onboarding.max_commission_bps,
+                                        user['id'], reason, now())
+        except settings.RestaurantNotFound:
+            raise WebError(404, 'We could not find that restaurant.')
+        except settings.SettingsError as exc:
+            return render_settings(request, 400, exc.messages, 'commission', {'commission': commission[:20],
+                                                                              'reason': reason[:400]}, restaurant_id)
+        return go('/app/admin/settings?saved=commission#commissions')
+
+    @router.post('/admin/settings/{group}', dependencies=[Depends(same_origin)])
+    async def admin_save_settings(request: Request, group: str, user: dict = Depends(admin)):
+        if group not in settings.GROUPS:
+            raise WebError(404, 'There is no such group of settings.')
+        form = await request.form()
+        typed = {s.key: str(form[s.key])[:4000] for s in settings.SETTINGS if s.group == group and s.key in form}
+        reason = str(form.get('reason', ''))[:400]
+        try:
+            with db() as conn:
+                settings.save(conn, app.state.settings, group, typed, user['id'], reason, now())
+        except settings.SettingsError as exc:
+            return render_settings(request, 400, exc.messages, group, {**typed, 'reason': reason})
+        app.state.settings.invalidate()  # this site at once; the others within a few seconds
+        return go(f'/app/admin/settings?saved={group}#{group}')
 
     # --- admin: paying restaurants and couriers ---------------------------------------------------------------
     def render_payouts(request, user, code=200, error=None):

@@ -57,6 +57,10 @@
     <nav class="side-nav" aria-label="Security">
       {{ side_link('/app/admin/sign-ins', 'shield', 'Sign-in trail', atab == 'sign_ins') }}
     </nav>
+    <p class="side-group">Platform</p>
+    <nav class="side-nav" aria-label="Platform">
+      {{ side_link('/app/admin/settings', 'settings', 'Settings', atab == 'settings') }}
+    </nav>
     {% endif %}
     <div class="side-foot">
       <form method="post" action="/app/sign-out"><button class="side-link" type="submit" data-tip="Sign out">{{ icon('logout', 'side-icon') }}<span class="side-label">Sign out</span></button></form>
@@ -76,7 +80,7 @@
         <span class="shop-mark" aria-hidden="true">{{ mark(dark=True) }}</span>
         <div>
           <h1>Kigali Eats admin</h1>
-          <p>{% if atab == 'operations' %}Live view of orders. This page refreshes by itself.{% elif atab == 'sign_ins' %}Who tried to sign in, and what happened.{% elif atab == 'map' %}Where the active couriers are right now.{% elif atab == 'restaurants' %}Review restaurants applying to join.{% elif atab == 'payouts' %}Pay restaurants and couriers what they earned.{% elif atab == 'promos' %}Discount codes for customers.{% elif atab == 'reviews' %}Hide review comments that break the rules.{% else %}Review courier applications.{% endif %}</p>
+          <p>{% if atab == 'operations' %}Live view of orders. This page refreshes by itself.{% elif atab == 'sign_ins' %}Who tried to sign in, and what happened.{% elif atab == 'map' %}Where the active couriers are right now.{% elif atab == 'restaurants' %}Review restaurants applying to join.{% elif atab == 'payouts' %}Pay restaurants and couriers what they earned.{% elif atab == 'promos' %}Discount codes for customers.{% elif atab == 'reviews' %}Hide review comments that break the rules.{% elif atab == 'settings' %}Fees, commissions, areas and limits, changed without a restart.{% else %}Review courier applications.{% endif %}</p>
         </div>
         {% endif %}
       </div>

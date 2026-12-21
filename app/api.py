@@ -37,7 +37,7 @@ from app.payments import service as payments
 from app.payments.provider import ProviderError, SimulatedProvider
 from app.pricing import load_pricing_config
 from app import auth_trail, availability, dish_photos, favourites, heartbeat, notifications, onboarding, payouts, promos, \
-    reorder, retention, reviews, stats
+    reorder, retention, reviews, settings, stats
 from app.reconciliation import reconciliation_report
 from app.web import config as web_config
 from app.web import routes as web_routes
@@ -268,6 +268,17 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     operations_cfg = operations_cfg or stats.load_operations_config()
     wallet_cfg = wallet_cfg or wallet.load_wallet_config()
     app.state.retention = retention_cfg or retention.load_retention_config()
+    # admins change these on the Settings page (app/settings.py): the files are the starting values, and everything
+    # below reads the current ones through stand-ins, so a change needs no restart
+    app.state.settings = settings.Store(engine, {
+        'pricing': pricing_cfg, 'delivery': delivery_cfg, 'operations': operations_cfg, 'payments': payments_cfg,
+        'web': web_cfg, 'onboarding': app.state.onboarding, 'promos': app.state.promos, 'reviews': app.state.reviews,
+        'retention': app.state.retention})
+    live = app.state.settings.live
+    pricing_cfg, delivery_cfg, operations_cfg = live('pricing'), live('delivery'), live('operations')
+    payments_cfg, web_cfg = live('payments'), live('web')
+    app.state.onboarding, app.state.promos = live('onboarding'), live('promos')
+    app.state.reviews, app.state.retention = live('reviews'), live('retention')
     app.state.scanner = scanner  # a virus scanner for photos (app/scanner.py), or None for no scanning
 
     def now():
@@ -322,6 +333,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
             matched = request.scope.get('route')
             return getattr(matched, 'path', None) or 'unmatched'
 
+        held = app.state.settings.begin_request()  # one set of settings for the whole request
         try:
             response = await call_next(request)
         except Exception as exc:
@@ -329,6 +341,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
                               type(exc).__name__)
             raise
         finally:
+            settings.Store.end_request(held)
             client_ip.current.reset(seen)
         audit.log_request(request.method, route(), response.status_code,
                           int((time.perf_counter() - started) * 1000), rid)

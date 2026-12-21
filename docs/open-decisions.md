@@ -2,6 +2,10 @@
 
 Every number below is in a file under `config/`, never in code. Each one shipped as a stand-in so the product
 could be built and tested; none is a business decision yet. To change one, edit the file and restart the server.
+Most of them (money, operations, areas and contact, reviews and retention) can also be changed by an admin on
+the Settings page (`/app/admin/settings`), with no restart: the file stays the starting value, the change applies
+to new quotes and orders only, and every change is logged with who, when and why (`app/settings.py`). One
+restaurant's commission is changed there too.
 Changing anything in section 1 changes what customers pay and couriers earn, so it needs the pricing owner's
 agreement and the test vectors in `docs/build-plan.md` updated to match.
 

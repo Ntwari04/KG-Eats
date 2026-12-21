@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block body %}
+<div class="pad">
+  <div class="page-title"><div><h2>Settings</h2><p>Changes apply to new quotes and orders within a few seconds, with no restart. Orders already placed keep their prices. Every change is logged below.</p></div></div>
+  <nav class="chips settings-jump" aria-label="Settings groups">
+    {% for g in groups %}<a class="chip" href="#{{ g.key }}">{{ g.title }}</a>{% endfor %}
+    <a class="chip" href="#commissions">Restaurant commissions</a>
+    <a class="chip" href="#history">Recent changes</a>
+  </nav>
+
+  {% for g in groups %}
+  <section class="panel settings-group" id="{{ g.key }}" aria-labelledby="{{ g.key }}-title">
+    <div class="panel-head"><h3 id="{{ g.key }}-title">{{ g.title }}</h3></div>
+    {% if saved_group == g.key %}<p class="notice" role="status">Saved. New quotes and orders use these values now.</p>{% endif %}
+    {% if error_group == g.key and errors %}
+    <div class="error" role="alert"><p>Nothing was saved:</p><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    <form class="settings-form" method="post" action="/app/admin/settings/{{ g.key }}">
+      {% for s in g['items'] %}
+      <div class="field{% if s.unit == 'areas' %} field-wide{% endif %}">
+        <label for="{{ s.key }}">{{ s.label }}</label>
+        {% if s.unit == 'areas' %}
+        <textarea id="{{ s.key }}" name="{{ s.key }}" rows="{{ [s.value.count('\n') + 2, 12]|min }}" spellcheck="false" aria-describedby="{{ s.key }}-hint">{{ s.value }}</textarea>
+        {% else %}
+        <div class="input-unit">
+          <input id="{{ s.key }}" name="{{ s.key }}" value="{{ s.value }}"
+            {%- if s.unit in ('rwf', 'metres', 'minutes', 'seconds', 'days', 'hours', 'count') %} inputmode="numeric" maxlength="12"
+            {%- elif s.unit == 'percent' %} inputmode="decimal" maxlength="8"
+            {%- elif s.unit == 'tips' %} inputmode="numeric" maxlength="60"
+            {%- elif s.unit == 'phone' %} type="tel" autocomplete="off" maxlength="20"
+            {%- elif s.unit == 'email' %} type="email" autocomplete="off" maxlength="254"
+            {%- else %} maxlength="100"{% endif %} aria-describedby="{{ s.key }}-hint">
+          {% if s.suffix %}<span class="unit" aria-hidden="true">{{ s.suffix }}</span>{% endif %}
+        </div>
+        {% endif %}
+        <span class="hint" id="{{ s.key }}-hint">{% if s.help %}{{ s.help }} {% endif %}{% if s.limits %}{{ s.limits }}.{% endif %}{% if s.changed %} <span class="setting-changed">Changed from the file value ({{ s.file_value }}).</span>{% endif %}</span>
+      </div>
+      {% endfor %}
+      <div class="field field-wide">
+        <label for="{{ g.key }}-reason">Reason for the change (optional, kept in the log)</label>
+        <input id="{{ g.key }}-reason" name="reason" maxlength="300" value="{{ typed.reason if error_group == g.key else '' }}">
+      </div>
+      <div class="field-wide settings-actions"><button class="btn" type="submit">Save {{ g.title|lower }}</button></div>
+    </form>
+  </section>
+  {% endfor %}
+
+  <section class="panel settings-group" id="commissions" aria-labelledby="commissions-title">
+    <div class="panel-head"><h3 id="commissions-title">Restaurant commissions</h3></div>
+    {% if saved_group == 'commission' %}<p class="notice" role="status">Saved. The owner has been told.</p>{% endif %}
+    <p class="caption">What Kigali Eats takes from each restaurant's food sales, for orders placed from now on. The owner is told. At most {{ ceiling|percent }}.</p>
+    {% if error_group == 'commission' and errors %}
+    <div class="error" role="alert"><p>Nothing was saved:</p><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    {% if shops %}
+    <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th scope="col">Restaurant</th><th scope="col">Now</th><th scope="col">New commission and reason</th></tr></thead>
+      <tbody>
+      {% for r in shops %}
+      <tr>
+        <td>{{ r.name }}</td>
+        <td>{{ r.commission_bps|percent }}</td>
+        <td>
+          <form class="commission-row" method="post" action="/app/admin/settings/restaurants/{{ r.id }}/commission">
+            <div class="input-unit">
+              <input name="commission" inputmode="decimal" maxlength="8" aria-label="New commission for {{ r.name }}, in percent" value="{{ typed.commission if commission_for == r.id else '' }}" placeholder="{{ (r.commission_bps|percent)[:-1] }}" required>
+              <span class="unit" aria-hidden="true">%</span>
+            </div>
+            <input name="reason" maxlength="300" aria-label="Reason for {{ r.name }} (optional)" placeholder="Reason (optional)" value="{{ typed.reason if commission_for == r.id else '' }}">
+            <button class="btn btn-small" type="submit">Change</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="empty"><p class="muted">No restaurants yet.</p></div>
+    {% endif %}
+  </section>
+
+  <section class="panel settings-group" id="history" aria-labelledby="history-title">
+    <div class="panel-head"><h3 id="history-title">Recent changes</h3></div>
+    {% if changes %}
+    <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th scope="col">When</th><th scope="col">Setting</th><th scope="col">From</th><th scope="col">To</th><th scope="col">By</th><th scope="col">Reason</th></tr></thead>
+      <tbody>
+      {% for c in changes %}
+      <tr>
+        <td>{{ c.when }}</td>
+        <td>{{ c.label }}</td>
+        <td>{{ c.old }}</td>
+        <td>{{ c.new }}</td>
+        <td>{{ c.admin|phone }}</td>
+        <td>{{ c.reason or '' }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="empty"><p class="muted">No changes yet: every setting has its value from the config files.</p></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

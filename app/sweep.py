@@ -139,6 +139,9 @@ class BackgroundSweep:
 
 def attach(app, engine, every, cfg=None, clock=None, retention_cfg=None):
     """Make `app` run a BackgroundSweep for as long as the server is up. Also kept as app.state.sweep."""
+    # the app's payment timeout follows the Settings page (app/settings.py) when the app has one
+    store = getattr(app.state, 'settings', None)
+    cfg = cfg or (store.live('payments') if store is not None and 'payments' in store.bases else None)
     runner = BackgroundSweep(engine, cfg or load_payments_config(), every, clock, retention_cfg)
     inner = app.router.lifespan_context
 
