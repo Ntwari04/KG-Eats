@@ -75,6 +75,9 @@
   {% endif %}
   {% endif %}
 
+  {% if order.status in ('delivered', 'cancelled') %}
+  <form method="post" action="/app/orders/{{ order.id }}/reorder"><button class="btn btn-pill" type="submit">Order again</button></form>
+  {% endif %}
   {% if can_cancel %}
   <form method="post" action="/app/orders/{{ order.id }}/cancel"><button class="btn btn-destructive btn-pill" type="submit">Cancel order</button></form>
   {% endif %}

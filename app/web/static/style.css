@@ -258,6 +258,8 @@ span.kit-icon-btn { border-color: transparent; background: transparent; box-shad
 .fav-on-photo button { border-color: transparent; background: rgba(255, 255, 255, .92); box-shadow: var(--shadow-1); }
 .fav-list { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
 .fav-row { gap: 8px; }
+.again-note { margin-top: 12px; border-color: var(--indigo-soft); background: var(--indigo-glass); }
+.again-note p + p { margin-top: 4px; }
 .dish { gap: 12px; }
 .dish-link { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; color: inherit; text-decoration: none; }
 .dish-body { display: block; flex: 1; min-width: 0; }
@@ -377,6 +379,7 @@ span.kit-icon-btn { border-color: transparent; background: transparent; box-shad
 .order-name { margin-top: 4px; font-size: 13px; font-weight: 600; }
 .order-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .order-actions .btn { width: auto; }
+.order-actions form { margin: 0; }
 .order-past { gap: 12px; }
 
 /* --- More, personal info, wallet, addresses, reviews --------------------------------------------------------------- */

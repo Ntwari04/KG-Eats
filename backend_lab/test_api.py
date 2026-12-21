@@ -56,6 +56,7 @@ MATRIX = {
     ('POST', '/quotes'): {'customer'},
     ('POST', '/orders'): {'customer'},
     ('POST', '/orders/{order_id}/cancel'): {'customer'},
+    ('POST', '/orders/{order_id}/reorder'): {'customer'},
     ('GET', '/favourites'): {'customer'},
     ('PUT', '/favourites/{restaurant_id}'): {'customer'},
     ('DELETE', '/favourites/{restaurant_id}'): {'customer'},

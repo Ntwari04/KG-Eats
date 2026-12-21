@@ -32,7 +32,7 @@ from pathlib import Path
 from app import scanner as scanning
 from app import surfaces
 from app import tracking as courier_tracking
-from app import dish_photos, favourites, onboarding, payouts
+from app import dish_photos, favourites, onboarding, payouts, reorder
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -757,7 +757,17 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             with db() as conn:
                 prep = conn.execute(text('SELECT prep_time_minutes FROM restaurants WHERE id = :i'),
                                     {'i': cart['r']}).scalar()
-        response = page(request, 'cart.html', cart=shown, removed=removed, prep=prep, tab='cart')
+        again = None
+        reordered = request.query_params.get('again', '')
+        if shown and reordered:
+            with db() as conn:  # only the customer's own order, and only dishes it had that the cart does not
+                rows = conn.execute(text(
+                    'SELECT oi.item_id, oi.name_snapshot FROM order_items oi JOIN orders o ON o.id = oi.order_id '
+                    'WHERE o.id = :o AND o.customer_id = :u ORDER BY oi.name_snapshot'),
+                    {'o': reordered, 'u': user['id']}).all()
+            if rows:
+                again = {'left_out': [name for item_id, name in rows if item_id not in cart['i']]}
+        response = page(request, 'cart.html', cart=shown, removed=removed, prep=prep, tab='cart', again=again)
         if removed:
             write_cart(request, response, cart)
         return response
@@ -1018,6 +1028,23 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         except dish_details.AlreadyReviewed:
             return tracking(request, order, 409, 'You already rated this order.')
         return go(f'/app/orders/{order_id}')
+
+    @router.post('/orders/{order_id}/reorder', dependencies=[Depends(same_origin)])
+    def order_again(request: Request, order_id: str, user: dict = Depends(customer)):
+        try:
+            with db() as conn:
+                found = reorder.again(conn, user['id'], order_id)
+        except reorder.OrderNotFound:
+            raise WebError(404, 'We could not find that order.')
+        except reorder.NotFinished:
+            raise WebError(409, 'This order is still on its way. You can order it again once it has arrived.')
+        except reorder.NothingAvailable:
+            with db() as conn:
+                order = load_order(conn, user, order_id)
+            return tracking(request, order, 409, 'None of the dishes from this order are on sale right now.')
+        cart = {'r': found['restaurant_id'],
+                'i': {item['item_id']: min(item['quantity'], MAX_QUANTITY) for item in found['items']}}
+        return go(f'/app/cart?again={quote(order_id, safe="")}', request, cart)
 
     @router.post('/orders/{order_id}/cancel', dependencies=[Depends(same_origin)])
     def cancel(request: Request, order_id: str, user: dict = Depends(customer)):

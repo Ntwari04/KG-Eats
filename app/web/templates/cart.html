@@ -11,6 +11,12 @@
 {% for name in removed %}
 <p class="card strong" role="status">{{ name }} was removed from your cart because it sold out.</p>
 {% endfor %}
+{% if again and cart %}
+<div class="card again-note" role="status">
+  <p class="strong">Your past order is back in the cart, at today's prices.</p>
+  {% if again.left_out %}<p class="muted">{{ again.left_out|join(', ') }} {{ 'is' if again.left_out|length == 1 else 'are' }} not on sale right now, so {{ 'it was' if again.left_out|length == 1 else 'they were' }} left out.</p>{% endif %}
+</div>
+{% endif %}
 {% if not cart %}
   <div class="empty" style="margin-top:12px">
     <svg class="empty-art" viewBox="0 0 148 120" aria-hidden="true">

@@ -152,5 +152,118 @@ class FavouriteTests(PageHarness, unittest.TestCase):
                 self.assertEqual(client(app).get('/favourites').status_code, 404)
 
 
+@unittest.skipUnless(READY, SKIP)
+class ReorderTests(PageHarness, unittest.TestCase):
+    def delivered_order(self, b, items=(('m1', 2), ('m3', 1))):
+        """An order of these dishes from Imizi Kitchen, paid and marked delivered directly."""
+        for item, quantity in items:
+            for _ in range(quantity):
+                self.add(b, item)
+        r, _ = self.place(b)
+        self.assertEqual(r.status_code, 303, r.text)
+        oid = re.search(r'/app/orders/([^/]+)/pay', r.headers['location']).group(1)
+        self.pay(b, oid)
+        with self.engine.begin() as c:
+            c.execute(sa.text("UPDATE orders SET status = 'delivered' WHERE id = :o"), {'o': oid})
+        return oid
+
+    def set_available(self, item, available):
+        with self.engine.begin() as c:
+            c.execute(sa.text('UPDATE menu_items SET available = :a WHERE id = :i'), {'a': available, 'i': item})
+
+    def test_a_past_order_can_be_ordered_again_from_the_orders_list_and_its_page(self):
+        b = self.browser()
+        oid = self.delivered_order(b)
+        for path in ('/app/orders?view=past', f'/app/orders/{oid}'):
+            with self.subTest(path):
+                self.assertRegex(b.get(path).text, rf'(?s)<form[^>]*action="/app/orders/{oid}/reorder".*?Order again')
+
+    def test_ordering_again_fills_the_cart_with_the_same_dishes_replacing_what_was_there(self):
+        b = self.browser()
+        oid = self.delivered_order(b)
+        self.add(b, 'm4', 'r2')  # something else in the cart now
+        r = b.post(f'/app/orders/{oid}/reorder')
+        self.assertEqual((r.status_code, r.headers['location']), (303, f'/app/cart?again={oid}'))
+        self.assertEqual(cart_of(b), {'r': 'r1', 'i': {'m1': 2, 'm3': 1}})
+        cart = b.get(f'/app/cart?again={oid}').text
+        self.assertIn("today's prices", cart)
+        self.assertNotIn('left out', cart)
+
+    def test_dishes_no_longer_on_sale_are_left_out_and_named(self):
+        b = self.browser()
+        oid = self.delivered_order(b)
+        self.set_available('m3', False)
+        try:
+            b.post(f'/app/orders/{oid}/reorder')
+            self.assertEqual(cart_of(b), {'r': 'r1', 'i': {'m1': 2}})
+            cart = b.get(f'/app/cart?again={oid}').text
+            self.assertIn('Brochettes', cart)
+            self.assertIn('left out', cart)
+        finally:
+            self.set_available('m3', True)
+
+    def test_the_cart_uses_todays_price(self):
+        b = self.browser()
+        oid = self.delivered_order(b, items=(('m1', 1),))
+        with self.engine.begin() as c:
+            c.execute(sa.text("UPDATE menu_items SET price_rwf = 5000 WHERE id = 'm1'"))
+        try:
+            b.post(f'/app/orders/{oid}/reorder')
+            self.assertIn('5,000 RWF', b.get(f'/app/cart?again={oid}').text)
+        finally:
+            with self.engine.begin() as c:
+                c.execute(sa.text("UPDATE menu_items SET price_rwf = 4500 WHERE id = 'm1'"))
+
+    def test_when_nothing_is_on_sale_the_cart_is_left_alone_and_the_order_page_says_why(self):
+        b = self.browser()
+        oid = self.delivered_order(b, items=(('m1', 1),))
+        self.add(b, 'm3')
+        before = cart_of(b)
+        self.set_available('m1', False)
+        try:
+            r = b.post(f'/app/orders/{oid}/reorder')
+            self.assertEqual(r.status_code, 409)
+            self.assertIn('None of the dishes from this order are on sale right now', r.text)
+            self.assertEqual(cart_of(b), before)
+        finally:
+            self.set_available('m1', True)
+
+    def test_an_order_still_on_its_way_cannot_be_ordered_again_yet(self):
+        b = self.browser()
+        oid = self.placed_order_id(b)
+        self.pay(b, oid)
+        self.assertNotIn(f'/app/orders/{oid}/reorder', b.get(f'/app/orders/{oid}').text)
+        self.assertEqual(b.post(f'/app/orders/{oid}/reorder').status_code, 409)
+
+    def test_someone_elses_order_cannot_be_reordered(self):
+        b = self.browser()
+        oid = self.delivered_order(b)
+        other = self.browser()
+        self.assertEqual(other.post(f'/app/orders/{oid}/reorder').status_code, 404)
+        self.assertIsNone(cart_of(other))
+
+    def test_the_note_names_only_the_customers_own_order(self):
+        b = self.browser()
+        oid = self.delivered_order(b)
+        other = self.browser()
+        self.add(other, 'm1')
+        self.assertNotIn("today's prices", other.get(f'/app/cart?again={oid}').text)
+
+    def test_the_api_returns_the_dishes_to_put_back_in_the_cart(self):
+        b = self.browser()
+        oid = self.delivered_order(b)
+        self.set_available('m3', False)
+        try:
+            token = self.known_token(b.phone)
+            got = self.api(token, 'POST', f'/orders/{oid}/reorder').json()
+            self.assertEqual(got['restaurant_id'], 'r1')
+            self.assertEqual([(i['item_id'], i['quantity'], i['price_rwf']) for i in got['items']], [('m1', 2, 4500)])
+            self.assertEqual(got['unavailable'], ['Brochettes'])
+            stranger = self.api_token(self.phone())
+            self.assertEqual(self.api(stranger, 'POST', f'/orders/{oid}/reorder').status_code, 404)
+        finally:
+            self.set_available('m3', True)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -69,7 +69,10 @@
           <p class="order-meta">{{ o.item_count }} item{{ '' if o.item_count == 1 else 's' }} · {{ o.total_rwf|rwf }}</p>
         </div>
       </div>
-      <div class="order-actions"><a class="btn btn-secondary btn-small" href="/app/orders/{{ o.id }}">View details {{ icon('arrow', '') }}</a></div>
+      <div class="order-actions">
+        <a class="btn btn-secondary btn-small" href="/app/orders/{{ o.id }}">View details {{ icon('arrow', '') }}</a>
+        <form method="post" action="/app/orders/{{ o.id }}/reorder"><button class="btn btn-small" type="submit">Order again</button></form>
+      </div>
     </article>
     {% endfor %}
   </div>
