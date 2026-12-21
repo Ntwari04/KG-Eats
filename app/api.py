@@ -16,6 +16,7 @@ field such as a price is refused) and this module only shows server numbers. The
 server works the delivery distance out from the restaurant's location and the
 customer's pin (app/delivery.py).
 """
+import copy
 import logging
 import time
 from datetime import datetime, timezone
@@ -29,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictFloat, StrictInt, 
 from app import scanner as scanning
 from app import surfaces
 from app import audit, client_ip, delivery, documents, earnings, kyc, menu, nul_guard, order_flow, quoting, restaurants, sms, wallet
+from app import service_hours
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone
 from app.claims import ClaimUnavailable, claim_order
 from app.orders import InvalidTransition
@@ -238,7 +240,8 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
                delivery_cfg=None, pricing_cfg=None, menu_cfg=None, web_cfg=None, docs_enabled=False,
                documents_cfg=None, operations_cfg=None, retention_cfg=None, forwarded_hops=0,
                scanner=None, wallet_cfg=None, surface='all', courier_site_url=None, restaurant_site_url=None,
-               onboarding_cfg=None, road_router=None, promos_cfg=None, reviews_cfg=None, push_cfg=None):
+               onboarding_cfg=None, road_router=None, promos_cfg=None, reviews_cfg=None, push_cfg=None,
+               service_cfg=None):
     """simulated_payments=True adds the test-only route that forces a payment outcome.
     Leave it off anywhere real customers could reach.
 
@@ -279,15 +282,30 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     app.state.retention = retention_cfg or retention.load_retention_config()
     # admins change these on the Settings page (app/settings.py): the files are the starting values, and everything
     # below reads the current ones through stand-ins, so a change needs no restart
+    service_cfg = service_cfg or service_hours.load_service_config()
+    # the sign-in service is copied, so its limits can follow this app's settings without touching the caller's
+    auth_base = auth.cfg._store.bases['auth'] if isinstance(auth.cfg, settings.Live) else auth.cfg
     app.state.settings = settings.Store(engine, {
         'pricing': pricing_cfg, 'delivery': delivery_cfg, 'operations': operations_cfg, 'payments': payments_cfg,
         'web': web_cfg, 'onboarding': app.state.onboarding, 'promos': app.state.promos, 'reviews': app.state.reviews,
-        'retention': app.state.retention})
+        'retention': app.state.retention, 'service': service_cfg, 'auth': auth_base, 'menu': menu_cfg,
+        'wallet': wallet_cfg, 'documents': documents_cfg})
     live = app.state.settings.live
     pricing_cfg, delivery_cfg, operations_cfg = live('pricing'), live('delivery'), live('operations')
     payments_cfg, web_cfg = live('payments'), live('web')
+    menu_cfg, wallet_cfg, documents_cfg = live('menu'), live('wallet'), live('documents')
     app.state.onboarding, app.state.promos = live('onboarding'), live('promos')
     app.state.reviews, app.state.retention = live('reviews'), live('retention')
+    app.state.service = live('service')
+    auth = copy.copy(auth)
+    auth.cfg = live('auth')
+    app.state.auth = auth
+
+    def ordering_closed():
+        """None while new orders are taken, else the sentence customers read (app/service_hours.py)."""
+        return service_hours.closed_message(app.state.service, app.state.clock(), web_cfg.utc_offset_minutes)
+
+    app.state.ordering_closed = ordering_closed
     app.state.scanner = scanner  # a virus scanner for photos (app/scanner.py), or None for no scanning
 
     def now():
@@ -505,7 +523,8 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
                 conn, provider, user['id'], body.restaurant_id, cart(body), body.address, distance,
                 body.tip_rwf, idempotency_key, pricing_cfg, body.payer_phone, now(),
                 dropoff=(body.lat, body.lng), min_order_rwf=delivery_cfg.min_order_rwf,
-                max_tip_rwf=delivery_cfg.max_tip_rwf, distance_method=method, promo_code=body.promo_code)
+                max_tip_rwf=delivery_cfg.max_tip_rwf, distance_method=method, promo_code=body.promo_code,
+                closed=ordering_closed())
             payment = result['payment']
             view = order_flow.get_order(conn, user['id'], result['order']['id'])
         response.status_code = 201 if payment['created'] else 200
@@ -783,6 +802,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     app.add_exception_handler(sms.SmsError, problem(503))
     app.add_exception_handler(ItemUnavailable, problem(409))
     app.add_exception_handler(BelowMinimumOrder, problem(422))
+    app.add_exception_handler(service_hours.OrderingClosed, problem(409))
     app.add_exception_handler(delivery.OutOfDeliveryRange, problem(422))
     app.add_exception_handler(quoting.RestaurantNotFound, problem(404))
     app.add_exception_handler(restaurants.RestaurantNotYours, problem(404))

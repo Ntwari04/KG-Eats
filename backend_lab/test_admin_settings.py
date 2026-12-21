@@ -72,15 +72,51 @@ class ParseTests(unittest.TestCase):
             with self.subTest(key), self.assertRaises(ValueError):
                 settings.parse(self.setting(key), bad)
 
+    def test_minutes_and_days_are_typed_and_kept_in_seconds(self):
+        lock = self.setting('auth.lockout_seconds')
+        self.assertEqual(settings.parse(lock, '15'), 900)
+        self.assertEqual(settings.form_value(lock, 900), '15')
+        self.assertEqual(settings.shown(lock, 900), '15 min')
+        self.assertEqual(settings.parse(self.setting('auth.session_ttl_seconds'), '7'), 604_800)
+        self.assertEqual(settings.shown(self.setting('auth.session_ttl_seconds'), 86_400), '1 day')
+        self.assertEqual(settings.parse(self.setting('menu.photo_max_bytes'), '5'), 5_000_000)
+        for bad in ('0', '1441', '1.5', ''):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                settings.parse(lock, bad)
+
+    def test_switches_and_clock_times(self):
+        pause = self.setting('service.ordering_paused')
+        self.assertIs(settings.parse(pause, 'on'), True)
+        self.assertIs(settings.parse(pause, 'OFF'), False)
+        self.assertEqual(settings.form_value(pause, True), 'on')
+        opens = self.setting('service.opens_at')
+        self.assertEqual(settings.parse(opens, '7:05'), '07:05')
+        self.assertEqual(settings.parse(opens, '23:59'), '23:59')
+        for bad in ('24:00', '12:60', '7', 'noon', ''):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                settings.parse(opens, bad)
+        with self.assertRaises(ValueError):
+            settings.parse(pause, 'maybe')
+
+    def test_a_stored_minute_value_must_be_whole_minutes(self):
+        lock = self.setting('auth.lockout_seconds')
+        self.assertEqual(settings._check_value(lock, 900), 15)
+        for bad in (901, 0, 15.0, True):
+            with self.subTest(bad), self.assertRaises((ValueError, TypeError)):
+                settings._check_value(lock, bad)
+
     def test_every_setting_names_a_field_of_its_config(self):
-        from app import delivery, onboarding, promos, reviews, retention, stats
+        from app import auth, delivery, documents, menu, onboarding, promos, reviews, retention, service_hours, stats, \
+            wallet
         from app.payments import service
         from app.web.config import load_web_config
         files = {'pricing': load_pricing_config(), 'delivery': delivery.load_delivery_config(),
                  'onboarding': onboarding.load_onboarding_config(), 'promos': promos.load_promos_config(),
                  'operations': stats.load_operations_config(), 'payments': service.load_payments_config(),
                  'web': load_web_config(), 'reviews': reviews.load_reviews_config(),
-                 'retention': retention.load_retention_config()}
+                 'retention': retention.load_retention_config(), 'service': service_hours.load_service_config(),
+                 'auth': auth.load_auth_config(), 'menu': menu.load_menu_config(),
+                 'wallet': wallet.load_wallet_config(), 'documents': documents.load_documents_config()}
         for s in settings.SETTINGS:
             with self.subTest(s.key):
                 value = getattr(files[s.config], s.field)
@@ -375,6 +411,75 @@ class AdminSettingsTests(PageHarness, unittest.TestCase):
         self.assertEqual(other.current('pricing').delivery_base_rwf, 500)  # still the copy it read
         ticks[0] = 5.0
         self.assertEqual(other.current('pricing').delivery_base_rwf, 700)
+
+    # --- sign-in, menu, wallet and upload limits ---------------------------------------------------------------
+    def test_the_page_has_the_limit_groups(self):
+        page = self.admin_browser().get('/app/admin/settings').text
+        for title in ('Ordering', 'Sign-in and menu limits', 'Wallet and uploads'):
+            self.assertIn(f'>{title}<', page)
+        self.assertRegex(page, r'<input id="auth\.lockout_seconds" name="auth\.lockout_seconds" value="15"')
+        self.assertIn('1 min to 1,440 min', page)
+        self.assertRegex(page, r'<input id="documents\.max_bytes" name="documents\.max_bytes" value="8"')
+
+    def test_a_lower_highest_dish_price_applies_to_the_next_edit(self):
+        r = self.save('limits', 'Keep prices sane', menu__max_price_rwf='20000')
+        self.assertEqual(r.status_code, 303, r.text)
+        owner = self.owner_browser()
+        r = owner.post('/app/restaurant/menu/m3', data={'price': '25000'})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('at most 20,000 RWF', r.text)
+        self.assertEqual(self.one("SELECT price_rwf FROM menu_items WHERE id = 'm3'")[0], 6500)
+
+    def test_fewer_wrong_codes_lock_sooner(self):
+        self.assertEqual(self.save('limits', auth__max_attempts='3').status_code, 303)
+        self.assertEqual(self.app.state.auth.cfg.max_attempts, 3)
+        self.assertEqual(self.auth.cfg.max_attempts, 5)  # the service the caller built is not touched
+        api, phone = client(self.app), self.phone()
+        self.assertEqual(api.post('/auth/request-code', json={'phone': phone}).status_code, 202)
+        wrong = '000000' if self.sender.last(phone) != '000000' else '111111'
+        for _ in range(3):
+            api.post('/auth/verify', json={'phone': phone, 'code': wrong})
+        r = api.post('/auth/verify', json={'phone': phone, 'code': self.sender.last(phone)})
+        self.assertEqual(r.status_code, 429, r.text)  # locked after 3, though the file allows 5
+        self.assertIn('Too many wrong codes', r.text)
+
+    def test_a_lock_typed_in_minutes_is_kept_in_seconds(self):
+        self.assertEqual(self.save('limits', auth__lockout_seconds='30').status_code, 303)
+        with self.engine.connect() as c:
+            self.assertEqual(c.execute(sa.text("SELECT value FROM settings WHERE key = 'auth.lockout_seconds'")).scalar(),
+                             1800)
+        self.assertEqual(self.app.state.auth.cfg.lockout_seconds, 1800)
+        self.assertIn('30 min', self.admin_browser().get('/app/admin/settings').text)
+
+    def test_wallet_limits_must_fit_together(self):
+        r = self.save('wallet', wallet__min_top_up_rwf='40000', wallet__max_top_up_rwf='20000')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('The smallest top-up cannot be above the largest.', r.text)
+        r = self.save('wallet', wallet__max_top_up_rwf='2000000', wallet__max_balance_rwf='1000000')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('The largest top-up cannot be above the highest balance.', r.text)
+
+    def test_upload_sizes_can_go_down_but_not_above_the_file(self):
+        from app.api import create_app
+        from app.documents import DocumentsConfig
+        small = create_app(self.engine, self.auth, lambda: self.clock_now(), provider=self.provider,
+                           documents_cfg=DocumentsConfig(3_000_000, 12, ('image/png',)))
+        b = client(small)
+        b.cookies.set('ke_session', self.known_token('+250788300001'))
+        page = b.get('/app/admin/settings').text
+        self.assertIn('1 MB to 3 MB', page)
+        r = b.post('/app/admin/settings/wallet', data={'documents.max_bytes': '5', 'reason': ''})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('at most 3 MB, the size the server accepts', r.text)
+        r = b.post('/app/admin/settings/wallet', data={'documents.max_bytes': '2', 'reason': ''})
+        self.assertEqual(r.status_code, 303, r.text)
+        small.state.settings.invalidate()
+        with small.state.settings.engine.connect():
+            self.assertEqual(small.state.settings.snapshot()['documents'].max_bytes, 2_000_000)
+
+    def clock_now(self):
+        from test_web import NOW
+        return NOW
 
     def test_a_stored_value_that_no_longer_fits_falls_back_to_the_file(self):
         with self.engine.begin() as c:

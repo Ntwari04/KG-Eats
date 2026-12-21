@@ -34,13 +34,17 @@ REASON_MAX = 300
 HISTORY_LIMIT = 50
 COMMISSION_KEY = 'restaurant.commission_bps'
 
-GROUPS = {'money': 'Money', 'operations': 'Operations', 'contact': 'Areas and contact',
-          'reviews': 'Reviews and retention'}
+GROUPS = {'service': 'Ordering', 'money': 'Money', 'operations': 'Operations', 'contact': 'Areas and contact',
+          'reviews': 'Reviews and retention', 'limits': 'Sign-in and menu limits', 'wallet': 'Wallet and uploads'}
 
 # Rwanda, with a little room at the borders: an area point outside it is a typo
 LAT_RANGE, LNG_RANGE = (-2.9, -1.0), (28.8, 30.95)
 MAX_AREAS = 30
 MAX_TIP_PRESETS = 5
+NUMERIC = ('rwf', 'metres', 'minutes', 'seconds', 'days', 'hours', 'count', 'megabytes', 'pixels')
+# the server fixes its request-size cap when it starts (app/api.py), so these can be lowered here but not raised above
+# the config file's value: raising them needs a new file and a restart
+CAPPED_BY_FILE = ('documents.max_bytes', 'menu.photo_max_bytes')
 
 
 @dataclass(frozen=True)
@@ -48,10 +52,11 @@ class Setting:
     key: str     # '<config>.<field>', for example 'pricing.delivery_base_rwf'
     group: str   # a key of GROUPS
     label: str
-    unit: str    # rwf, percent, metres, minutes, seconds, days, hours, count, tips, areas, phone, text, email
+    unit: str    # rwf, percent, NUMERIC, tips, areas, phone, text, email, switch, clock
     lo: int = 0
     hi: int = 0
     help: str = ''
+    scale: int = 1  # the config holds the typed number times this: minutes typed, seconds kept (60)
 
     @property
     def config(self):
@@ -112,11 +117,53 @@ SETTINGS = (
     Setting('retention.rejected_photos_days', 'reviews', 'Keep photos of rejected applicants for', 'days', 1, 365),
     Setting('retention.unused_photos_days', 'reviews', 'Keep unused uploads for', 'days', 1, 90),
     Setting('retention.courier_positions_hours', 'reviews', 'Keep courier positions for', 'hours', 1, 168),
+    # ordering
+    Setting('service.ordering_paused', 'service', 'Pause all new orders', 'switch',
+            help='Customers can still look around; orders already placed carry on as usual.'),
+    Setting('service.pause_message', 'service', 'Message while paused', 'text', 0, 200,
+            'What customers read, for example: Heavy rain, we are back at 18:00. Leave empty for our own words.'),
+    Setting('service.opens_at', 'service', 'Orders open at', 'clock', help='Kigali time, for example 07:00.'),
+    Setting('service.closes_at', 'service', 'Orders close at', 'clock',
+            help='The same time as opening means all day. Before the opening time runs past midnight.'),
+    # sign-in and menu limits (a code's length and a PIN's length stay in the files: changing them would break the
+    # codes and PINs people already have)
+    Setting('auth.code_ttl_seconds', 'limits', 'A sign-in code works for', 'minutes', 1, 30, scale=60),
+    Setting('auth.max_attempts', 'limits', 'Wrong codes before a lock', 'count', 3, 10),
+    Setting('auth.lockout_seconds', 'limits', 'Lock after too many wrong codes', 'minutes', 1, 1440, scale=60),
+    Setting('auth.max_code_requests_per_hour', 'limits', 'Codes an hour: one number from one place', 'count', 1, 20),
+    Setting('auth.max_code_requests_per_number_per_hour', 'limits', 'Codes an hour: one number in all', 'count',
+            1, 50),
+    Setting('auth.max_code_requests_per_address_per_hour', 'limits', 'Codes an hour: one place for any numbers',
+            'count', 1, 200, 'A place is an internet address; a shared office or cafe counts as one.'),
+    Setting('auth.session_ttl_seconds', 'limits', 'Stay signed in for', 'days', 1, 90, scale=86_400,
+            help='Sessions started before a change keep their old length.'),
+    Setting('menu.price_step_rwf', 'limits', 'Dish prices: step', 'rwf', 1, 5_000,
+            'Prices must be a multiple of this, for example 100.'),
+    Setting('menu.min_price_rwf', 'limits', 'Dish prices: lowest', 'rwf', 0, 100_000),
+    Setting('menu.max_price_rwf', 'limits', 'Dish prices: highest', 'rwf', 1_000, 1_000_000),
+    Setting('menu.photo_max_bytes', 'limits', 'Dish photos: largest upload', 'megabytes', 1, 8, scale=1_000_000),
+    Setting('menu.photo_max_side_px', 'limits', 'Dish photos: shrunk to', 'pixels', 640, 2_400,
+            'The longer side, after upload.'),
+    Setting('menu.photo_quality', 'limits', 'Dish photos: quality', 'count', 60, 95,
+            'Higher is sharper and slower on mobile data.'),
+    # wallet and uploads (the wallet itself is switched on or off in its file: that waits on the licence decision)
+    Setting('wallet.min_top_up_rwf', 'wallet', 'Wallet: smallest top-up', 'rwf', 100, 50_000),
+    Setting('wallet.max_top_up_rwf', 'wallet', 'Wallet: largest top-up', 'rwf', 1_000, 2_000_000),
+    Setting('wallet.max_balance_rwf', 'wallet', 'Wallet: highest balance', 'rwf', 10_000, 5_000_000),
+    Setting('wallet.pin_max_attempts', 'wallet', 'Wallet: wrong PINs before a lock', 'count', 3, 10),
+    Setting('wallet.pin_lockout_seconds', 'wallet', 'Wallet: lock after too many wrong PINs', 'minutes', 1, 1440,
+            scale=60),
+    Setting('documents.max_bytes', 'wallet', 'Courier documents: largest photo', 'megabytes', 1, 8,
+            scale=1_000_000),
+    Setting('documents.max_files_per_user', 'wallet', 'Courier documents: photos per person', 'count', 4, 50),
 )
 BY_KEY = {s.key: s for s in SETTINGS}
 CONFIGS = sorted({s.config for s in SETTINGS})
 
-UNIT_WORDS = {'metres': 'm', 'minutes': 'min', 'seconds': 's', 'days': 'days', 'hours': 'hours', 'count': ''}
+UNIT_WORDS = {'metres': 'm', 'minutes': 'min', 'seconds': 's', 'days': 'days', 'hours': 'hours', 'count': '',
+              'megabytes': 'MB', 'pixels': 'px'}
+SUFFIX = {'rwf': 'RWF', 'percent': '%', 'metres': 'm', 'minutes': 'min', 'seconds': 's', 'days': 'days',
+          'hours': 'hours', 'megabytes': 'MB', 'pixels': 'px'}
 
 
 class SettingsError(ValueError):
@@ -155,8 +202,8 @@ def _no_control(raw, what):
 
 
 def bound(setting, value):
-    """One end of a setting's range, in words (a tip button's range is in RWF)."""
-    return f'{value:,} RWF' if setting.unit == 'tips' else shown(setting, value)
+    """One end of a setting's range (in the unit typed), in words (a tip button's range is in RWF)."""
+    return f'{value:,} RWF' if setting.unit == 'tips' else shown(setting, value * setting.scale)
 
 
 def _in_range(setting, value):
@@ -206,8 +253,20 @@ def parse(setting, raw):
     _no_control(raw, setting.label)
     if unit == 'percent':
         return _in_range(setting, parse_percent(raw, setting.label))
-    if unit in ('rwf', 'metres', 'minutes', 'seconds', 'days', 'hours', 'count'):
-        return _in_range(setting, _whole(raw, setting.label))
+    if unit in NUMERIC:
+        return _in_range(setting, _whole(raw, setting.label)) * setting.scale
+    if unit == 'switch':
+        value = str(raw).strip().lower()
+        if value not in ('on', 'off'):
+            raise ValueError(f'{setting.label}: choose on or off.')
+        return value == 'on'
+    if unit == 'clock':
+        value = str(raw).strip()
+        if re.fullmatch(r'[0-9]:[0-5][0-9]', value):
+            value = '0' + value
+        if not re.fullmatch(r'([01][0-9]|2[0-3]):[0-5][0-9]', value):
+            raise ValueError(f'{setting.label}: enter a time such as 07:00 or 23:30.')
+        return value
     if unit == 'tips':
         parts = str(raw).replace(' ', '').split(',')
         if any(not p for p in parts):
@@ -265,6 +324,10 @@ def form_value(setting, value):
         return ', '.join(str(t) for t in value)
     if setting.unit == 'areas':
         return '\n'.join(f"{a['name']}, {a['lat']:.4f}, {a['lng']:.4f}" for a in value)
+    if setting.unit == 'switch':
+        return 'on' if value else 'off'
+    if setting.unit in NUMERIC and value is not None:
+        return str(value // setting.scale)
     return '' if value is None else str(value)
 
 
@@ -280,7 +343,12 @@ def shown(setting, value):
         return ', '.join(f'{t:,}' for t in value) + ' RWF'
     if unit == 'areas':
         return f"{len(value)} area{'s' if len(value) != 1 else ''}: " + ', '.join(a['name'] for a in value)
+    if unit == 'switch':
+        return 'On' if value else 'Off'
     if unit in UNIT_WORDS:
+        if value is None:
+            return '(no limit)'
+        value //= setting.scale
         word = UNIT_WORDS[unit]
         if value == 1 and word in ('days', 'hours'):
             word = word[:-1]
@@ -310,10 +378,14 @@ def _check_value(setting, value):
         if type(value) is not int:
             raise ValueError('not whole basis points')
         return _in_range(setting, value)
-    if setting.unit in ('rwf', 'metres', 'minutes', 'seconds', 'days', 'hours', 'count'):
-        if type(value) is not int:
+    if setting.unit in NUMERIC:
+        if type(value) is not int or value % setting.scale:
             raise ValueError('not a whole number')
-        return _in_range(setting, value)
+        return _in_range(setting, value // setting.scale)
+    if setting.unit == 'switch':
+        if type(value) is not bool:
+            raise ValueError('not on or off')
+        return value
     if not isinstance(value, str):
         raise ValueError('not text')
     return parse(setting, value)
@@ -438,7 +510,26 @@ def _cross_checks(configs):
     web, delivery = configs.get('web'), configs.get('delivery')
     if web is not None and delivery is not None and any(t > delivery.max_tip_rwf for t in web.tip_presets_rwf):
         problems.append(f'Tip buttons cannot be above the highest tip ({delivery.max_tip_rwf:,} RWF).')
+    menu = configs.get('menu')
+    if menu is not None:
+        if menu.min_price_rwf >= menu.max_price_rwf:
+            problems.append('The lowest dish price must be below the highest.')
+        if menu.price_step_rwf > menu.max_price_rwf:
+            problems.append('The dish price step cannot be above the highest dish price.')
+    purse = configs.get('wallet')
+    if purse is not None:
+        if purse.min_top_up_rwf > purse.max_top_up_rwf:
+            problems.append('The smallest top-up cannot be above the largest.')
+        if purse.max_top_up_rwf > purse.max_balance_rwf:
+            problems.append('The largest top-up cannot be above the highest balance.')
     return problems
+
+
+def file_ceiling(store, setting):
+    """The config file's value when it is also the most the setting may be (CAPPED_BY_FILE), else None."""
+    if setting.key not in CAPPED_BY_FILE or setting.config not in store.bases:
+        return None
+    return getattr(store.bases[setting.config], setting.field)
 
 
 class SettingsConflict(SettingsError):
@@ -478,6 +569,10 @@ def save(conn, store, group, form, admin_id, reason, now, loaded=None):
                 continue
         try:
             value = parse(setting, typed)
+            ceiling = file_ceiling(store, setting)
+            if ceiling is not None and value > ceiling:
+                raise ValueError(f'{setting.label}: at most {shown(setting, ceiling)}, the size the server accepts. '
+                                 'Raising it needs a change to the config file and a restart.')
         except ValueError as exc:
             errors.append(str(exc))
             continue
@@ -595,14 +690,15 @@ def groups(store):
                 continue
             value = getattr(snap[s.config], s.field)
             base = getattr(store.bases[s.config], s.field)
-            limits = (f'{bound(s, s.lo)} to {bound(s, s.hi)}'
-                      if s.unit in ('rwf', 'percent', 'metres', 'minutes', 'seconds', 'days', 'hours', 'count')
-                      else f'Each from {bound(s, s.lo)} to {bound(s, s.hi)}' if s.unit == 'tips' else '')
+            if s.unit in ('percent',) + NUMERIC:
+                ceiling = file_ceiling(store, s)
+                top = shown(s, min(ceiling, s.hi * s.scale)) if ceiling is not None else bound(s, s.hi)
+                limits = f'{bound(s, s.lo)} to {top}'
+            else:
+                limits = f'Each from {bound(s, s.lo)} to {bound(s, s.hi)}' if s.unit == 'tips' else ''
             items.append({'key': s.key, 'label': s.label, 'unit': s.unit, 'help': s.help,
                           'value': form_value(s, value), 'changed': stored(s, value) != stored(s, base),
-                          'file_value': shown(s, base), 'limits': limits,
-                          'suffix': {'rwf': 'RWF', 'percent': '%', 'metres': 'm', 'minutes': 'min',
-                                     'seconds': 's', 'days': 'days', 'hours': 'hours'}.get(s.unit, '')})
+                          'file_value': shown(s, base), 'limits': limits, 'suffix': SUFFIX.get(s.unit, '')})
         out.append({'key': key, 'title': title, 'items': items})
     return out
 

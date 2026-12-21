@@ -96,7 +96,12 @@
         <div class="row total"><span>Total</span><span>{{ quote.total_rwf|rwf }}</span></div>
       </div>
     </div>
+    {% if ordering_closed %}
+    <button class="btn btn-pill btn-lime" type="submit" disabled aria-describedby="closed-why">Place order · {{ quote.total_rwf|rwf }}</button>
+    <p class="hint" id="closed-why">{{ ordering_closed }}</p>
+    {% else %}
     <button class="btn btn-pill btn-lime" type="submit">Place order · {{ quote.total_rwf|rwf }}</button>
+    {% endif %}
   </form>
   {% else %}
   <a class="btn btn-secondary" href="/app/cart">Back to cart</a>

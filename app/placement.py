@@ -22,6 +22,7 @@ from sqlalchemy import text
 from app import promos
 from app.audit import record_order_event
 from app.delivery import check_point
+from app.service_hours import OrderingClosed
 from app.pricing import order_split
 
 CUSTOMER_ROLE = 'customer'
@@ -95,8 +96,12 @@ def check_minimum(food_rwf, min_order_rwf):
 
 
 def place_order(conn, customer_id, restaurant_id, items, address, distance_m, tip_rwf, key, cfg,
-                dropoff=None, min_order_rwf=0, max_tip_rwf=None, distance_method='straight', promo_code=None, now=None):
+                dropoff=None, min_order_rwf=0, max_tip_rwf=None, distance_method='straight', promo_code=None, now=None,
+                closed=None):
     """items = [{'item_id': 'm1', 'quantity': 2}]. Returns the order row as a dict.
+
+    closed, when given, is why new orders are not taken now (app/service_hours.py): a new order is refused with it
+    (OrderingClosed), while a retry of an order placed before still returns that order.
 
     promo_code, when given, must be usable by this customer on this food (app/promos.py, else promos.PromoError);
     its discount comes off the total and the platform's take, and the code is part of the request hash.
@@ -129,6 +134,8 @@ def place_order(conn, customer_id, restaurant_id, items, address, distance_m, ti
         if existing['request_hash'] != request_hash:
             raise ValueError('Idempotency key reused for different order')
         return dict(existing)
+    if closed:
+        raise OrderingClosed(closed)
 
     restaurant = conn.execute(text('SELECT id, commission_bps FROM restaurants WHERE id = :id'),
                               {'id': restaurant_id}).mappings().first()

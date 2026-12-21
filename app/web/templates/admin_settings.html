@@ -18,19 +18,26 @@
     {% endif %}
     <form class="settings-form" method="post" action="/app/admin/settings/{{ g.key }}">
       {% for s in g['items'] %}
-      <div class="field{% if s.unit == 'areas' %} field-wide{% endif %}">
+      <div class="field{% if s.unit == 'areas' or s.key == 'service.pause_message' %} field-wide{% endif %}">
         <input type="hidden" name="was:{{ s.key }}" value="{{ s.loaded }}">
         <label for="{{ s.key }}">{{ s.label }}</label>
         {% if s.unit == 'areas' %}
         <textarea id="{{ s.key }}" name="{{ s.key }}" rows="{{ [s.value.count('\n') + 2, 12]|min }}" spellcheck="false" aria-describedby="{{ s.key }}-hint">{{ s.value }}</textarea>
+        {% elif s.unit == 'switch' %}
+        <select id="{{ s.key }}" name="{{ s.key }}" aria-describedby="{{ s.key }}-hint">
+          <option value="off"{% if s.value == 'off' %} selected{% endif %}>Off: taking orders</option>
+          <option value="on"{% if s.value == 'on' %} selected{% endif %}>On: new orders paused</option>
+        </select>
         {% else %}
         <div class="input-unit">
           <input id="{{ s.key }}" name="{{ s.key }}" value="{{ s.value }}"
-            {%- if s.unit in ('rwf', 'metres', 'minutes', 'seconds', 'days', 'hours', 'count') %} inputmode="numeric" maxlength="12"
+            {%- if s.unit in ('rwf', 'metres', 'minutes', 'seconds', 'days', 'hours', 'count', 'megabytes', 'pixels') %} inputmode="numeric" maxlength="12"
+            {%- elif s.unit == 'clock' %} type="time" step="60" maxlength="5"
             {%- elif s.unit == 'percent' %} inputmode="decimal" maxlength="8"
             {%- elif s.unit == 'tips' %} inputmode="numeric" maxlength="60"
             {%- elif s.unit == 'phone' %} type="tel" autocomplete="off" maxlength="20"
             {%- elif s.unit == 'email' %} type="email" autocomplete="off" maxlength="254"
+            {%- elif s.key == 'service.pause_message' %} maxlength="200"
             {%- else %} maxlength="100"{% endif %} aria-describedby="{{ s.key }}-hint">
           {% if s.suffix %}<span class="unit" aria-hidden="true">{{ s.suffix }}</span>{% endif %}
         </div>

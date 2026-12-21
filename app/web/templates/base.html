@@ -114,6 +114,7 @@
       </div>
     </header>
     <main class="desk-body" id="main">
+{% if atab and ordering_closed %}<p class="closed-bar desk" role="status" data-ordering="closed">{{ icon('clock', '') }}<span>Customers cannot place new orders now: {{ ordering_closed }} <a href="/app/admin/settings#service">Change on Settings</a></span></p>{% endif %}
 {% block body %}{% endblock %}
     </main>
   </div>
@@ -122,6 +123,7 @@
 <body>
 <div class="screen{% if not tab and not ctab %} bare{% endif %}{% if ctab %} courier{% endif %}">
 <main class="screen-main" id="main">
+{% if tab and ordering_closed %}<p class="closed-bar" role="status" data-ordering="closed">{{ icon('clock', '') }}<span>{{ ordering_closed }}</span></p>{% endif %}
 {{ self.body() }}
 </main>
 {% if tab %}

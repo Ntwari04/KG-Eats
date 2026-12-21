@@ -134,6 +134,11 @@ a.btn { text-decoration: none; }
 .error { margin-top: 12px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--error-soft); color: var(--error-ink); font-size: 14px; font-weight: 700; }
 .field-error { margin: -4px 0 0; color: var(--error-ink); font-size: 13px; font-weight: 700; }
 .input-error { border-color: var(--error); }
+.btn:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
+.closed-bar { display: flex; align-items: flex-start; gap: 8px; margin: 12px 16px; padding: 10px 12px; border-radius: var(--r-md); background: var(--warning-soft); color: var(--warning-ink); font-size: 13px; line-height: 1.5; }
+.closed-bar.desk { margin: 16px 24px 0; }
+.closed-bar a { color: var(--indigo); font-weight: 600; }
+.closed-bar svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
 .notice { padding: 12px 14px; border: 1px solid var(--glass-border); border-radius: var(--r-md); background: var(--glass); color: var(--ink); font-size: 14px; line-height: 1.55; }
 .soldout { color: var(--muted-ink); font-size: 12px; font-weight: 700; }
 .unset { color: var(--muted-ink); font-weight: 400; }

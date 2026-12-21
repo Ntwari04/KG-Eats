@@ -33,6 +33,7 @@ from app import scanner as scanning
 from app import surfaces
 from app import tracking as courier_tracking
 from app import admin_search, push, dish_photos, favourites, notifications, onboarding, payouts, promos, reorder, reviews, settings
+from app import service_hours
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
 from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, NotOffered, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
@@ -391,10 +392,13 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             context['cart_count'] = sum(read_cart(request)['i'].values())
             if 'nav_live' not in context:
                 context['nav_live'] = live_order_count(me)
+            context.setdefault('ordering_closed', app.state.ordering_closed())  # paused, or outside the hours
         if me is not None and 'unread' not in context:
             context['unread'] = unread_for(me)
         if 'atab' in context and 'badges' not in context:
             context['badges'] = admin_badges(viewer(request))
+        if 'atab' in context:
+            context.setdefault('ordering_closed', app.state.ordering_closed())
         return templates.TemplateResponse(request, template, context, status_code=status)
 
     def local_now():
@@ -980,7 +984,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                         conn, user['id'], cart['r'], cart_items(cart), address, distance, tip_value, key, pricing_cfg,
                         dropoff=(here[0], here[1]), min_order_rwf=delivery_cfg.min_order_rwf,
                         max_tip_rwf=delivery_cfg.max_tip_rwf, distance_method=measured_by,
-                        promo_code=promo.strip() or None, now=now())
+                        promo_code=promo.strip() or None, now=now(), closed=app.state.ordering_closed())
                     payments.pay_with_wallet(conn, user['id'], order['id'], now())
                     placed = {'order': order}
                 else:
@@ -988,7 +992,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                         conn, provider, user['id'], cart['r'], cart_items(cart), address, distance, tip_value, key,
                         pricing_cfg, payer_phone, now(), dropoff=(here[0], here[1]),
                         min_order_rwf=delivery_cfg.min_order_rwf, max_tip_rwf=delivery_cfg.max_tip_rwf,
-                        distance_method=measured_by, promo_code=promo.strip() or None)
+                        distance_method=measured_by, promo_code=promo.strip() or None,
+                        closed=app.state.ordering_closed())
         except wallet.InsufficientFunds:
             return refuse(409, 'Not enough money in your wallet. Add money, or pay by mobile money.')
         except payments.PaymentStateError as exc:
@@ -1001,6 +1006,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             return refuse(409, SOLD_OUT_MESSAGE)
         except (BelowMinimumOrder, delivery.OutOfDeliveryRange) as exc:
             return refuse(422, str(exc))
+        except service_hours.OrderingClosed as exc:
+            return refuse(409, str(exc))
         except ValueError as exc:
             return refuse(400, str(exc))
         after = '' if method == 'wallet' else '/pay'  # a wallet order is already paid

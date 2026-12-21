@@ -2,7 +2,8 @@
 
 Every number below is in a file under `config/`, never in code. Each one shipped as a stand-in so the product
 could be built and tested; none is a business decision yet. To change one, edit the file and restart the server.
-Most of them (money, operations, areas and contact, reviews and retention) can also be changed by an admin on
+Most of them (ordering hours and pause, money, operations, areas and contact, reviews and retention, sign-in and
+menu limits, wallet and upload limits) can also be changed by an admin on
 the Settings page (`/app/admin/settings`), with no restart: the file stays the starting value, the change applies
 to new quotes and orders only, and every change is logged with who, when and why (`app/settings.py`). One
 restaurant's commission is changed there too.
@@ -55,6 +56,10 @@ Commission is not in a config file: each restaurant's rate is stored with the re
 | `web.json` `support_whatsapp` | 0780865915 (+250 780 865 915), given by the owner on 17 Dec 2026 "for now" | The company's WhatsApp support number: the About us screen's Contact support button opens a chat with it, and the privacy notice shows it as a way to reach the company. Set it to "" and About us says support chat is not available yet | A staffed company number to replace this one. Whoever owns that account answers customers there, so it should not be a personal phone |
 | `web.json` `company_name` | KATU-LINK-LTD | Who the privacy notice says runs Kigali Eats | Confirm the registered legal name, exactly as it should appear |
 | `web.json` `contact_email` | ntwarienock1@gmail.com, given by the owner on 17 Dec 2026 "for now" | The address on the privacy notice for correcting or deleting data. Set it to "" and the notice says the address is still to be added | A monitored company mailbox, such as a shared privacy@ address, to replace this personal one |
+| `service.json` `ordering_paused` | false | An admin's switch on Settings that stops every new order at once (heavy rain, an outage). Customers can still browse; orders already placed carry on | Safe as is. Decide who may pause and when |
+| `service.json` `pause_message` | "" (our own words) | What customers read while ordering is paused | Safe as is; admins type it when they pause |
+| `service.json` `opens_at` | 00:00 | When the platform starts taking orders, Kigali time. The same time as `closes_at` means all day | The real service hours, agreed with restaurants and couriers |
+| `service.json` `closes_at` | 00:00 (all day) | When it stops; a time before `opens_at` runs past midnight | Same |
 
 ## 3. Alerts on the admin board (operations)
 
