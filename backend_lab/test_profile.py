@@ -53,6 +53,13 @@ class ValidationTests(unittest.TestCase):
         for bad in ('a@b', 'aline', '@x.com', 'a b@x.com', 'a@x.c', '<a@x.com>', 'a@@x.com', 'a' * 120 + '@x.com'):
             self.assertIn('email', self.check(email=bad)[1], bad)
 
+    def test_an_email_with_invisible_characters_or_an_empty_domain_part_is_refused(self):
+        for bad in ('a@b.c\u200bom', 'a\u200b@b.com', '\u202ea@b.com', 'a@b.com\u2028x', 'a@b.\u00a0com', 'a@b..com', 'a@.b.com',
+                    'a@b.com.', 'a@b.c\x00om', 'a@b.c\u0085om'):
+            self.assertIn('email', self.check(email=bad)[1], repr(bad))
+        for good in ('a@b.co', 'first.last+tag@sub.example.com', 'caf\u00e9@example.rw', 'a@b-c.example.org'):
+            self.assertEqual(self.check(email=good)[1], {}, good)
+
     def test_a_birth_date_must_be_a_real_past_date_for_someone_13_to_120(self):
         self.assertEqual(self.check(date_of_birth='2000-02-29')[0]['date_of_birth'], date(2000, 2, 29))
         self.assertEqual(self.check(date_of_birth='2013-12-03')[1], {})   # exactly 13 today

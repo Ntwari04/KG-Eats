@@ -28,12 +28,13 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictFloat, StrictInt, 
 
 from app import scanner as scanning
 from app import surfaces
-from app import audit, client_ip, delivery, documents, earnings, kyc, menu, order_flow, quoting, restaurants, sms, wallet
+from app import audit, client_ip, delivery, documents, earnings, kyc, menu, nul_guard, order_flow, quoting, restaurants, sms, wallet
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone
 from app.claims import ClaimUnavailable, claim_order
 from app.orders import InvalidTransition
 from app.placement import BelowMinimumOrder, ItemUnavailable
 from app.payments import service as payments
+from sqlalchemy.exc import DataError
 from app.payments.provider import ProviderError, SimulatedProvider
 from app.pricing import load_pricing_config
 from app import tracking as courier_tracking
@@ -769,6 +770,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         return handler
 
     app.add_exception_handler(ValueError, problem(400))
+    app.add_exception_handler(DataError, nul_guard.handler)  # a NUL character in typed text: bad input, not a fault
     app.add_exception_handler(promos.PromoError, problem(422))
     app.add_exception_handler(payouts.PayoutStateError, problem(409))
     app.add_exception_handler(payouts.PayeeNotFound, problem(404))

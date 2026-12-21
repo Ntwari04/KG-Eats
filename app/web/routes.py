@@ -1787,7 +1787,10 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                        user: dict = Depends(admin)):
         shown = {'phone': phone.strip(), 'event': event, 'ip': ip.strip()}
         try:
-            cursor = int(before_id) if before_id.strip() else None
+            raw = before_id.strip()
+            if raw and not (raw.isascii() and raw.isdigit() and len(raw) <= 18):
+                raise ValueError('Use a whole number for the "before" id, or leave it empty.')
+            cursor = int(raw) if raw else None
             with db() as conn:
                 result = auth_trail.list_auth_events(conn, user['id'], shown['phone'] or None, event or None, cursor, 50,
                                                   shown['ip'] or None)

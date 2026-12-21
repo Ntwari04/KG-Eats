@@ -9,6 +9,7 @@ Nothing here prices or approves delivery: whether an address is in range of a re
 Times come from the database clock, so the order of a person's addresses never depends on a test or server clock.
 """
 import math
+import unicodedata
 import uuid
 
 from app.auth import text
@@ -38,13 +39,19 @@ class AddressError(ValueError):
         self.errors = errors
 
 
+def _unwanted(char):
+    """Control characters and invisible formatting (a right-to-left override, a zero-width space), and line or paragraph
+    separators: text that can change how a label reads or hide what is in it. Accents and ordinary punctuation pass."""
+    return unicodedata.category(char) in ('Zl', 'Zp') or unicodedata.category(char).startswith('C')
+
+
 def _plain(value, limit, required):
     if value is None:
         value = ''
     if not isinstance(value, str):
         return None
     value = value.strip()
-    if len(value) > limit or (required and not value) or any(ord(c) < 32 or ord(c) == 127 for c in value):
+    if len(value) > limit or (required and not value) or any(_unwanted(c) for c in value):
         return None
     return value
 

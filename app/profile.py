@@ -60,6 +60,10 @@ def _email(raw):
         return None, True
     if len(value) > EMAIL_MAX or not _EMAIL.match(value):
         return None, False
+    if any(unicodedata.category(ch).startswith('C') for ch in value):  # control or invisible formatting characters (spaces are refused by the pattern)
+        return None, False
+    if any(not label for label in value.rsplit('@', 1)[1].split('.')):  # a@b..com, a@.b.com, a@b.com.
+        return None, False
     return value.lower(), True
 
 

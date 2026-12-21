@@ -53,6 +53,14 @@ class ValidationTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertIn('label', addresses.clean({'label': label, 'lat': -1.95, 'lng': 30.1})[1])
 
+    def test_invisible_formatting_and_separator_characters_are_refused_but_accents_are_not(self):
+        for bad in ('\u202eHome', 'Ho\u200bme', 'Ho\u200dme', '\ufeffHome', 'Ho\u2028me', 'Ho\u2029me', 'Ho\u0085me', 'Ho\x7fme', 'Ho\u00adme'):
+            with self.subTest(bad=repr(bad)):
+                self.assertIn('label', addresses.clean({'label': bad, 'lat': -1.95, 'lng': 30.1})[1])
+                self.assertIn('landmark', addresses.clean({'label': 'Home', 'landmark': bad, 'lat': -1.95, 'lng': 30.1})[1])
+        values, errors = addresses.clean({'label': 'Caf\u00e9 \u00c9toile', 'landmark': 'pr\u00e8s du march\u00e9, \u201cgate\u201d', 'lat': -1.95, 'lng': 30.1})
+        self.assertEqual(errors, {})
+
     def test_a_long_landmark_is_refused(self):
         self.assertIn('landmark', addresses.clean({'label': 'Home', 'landmark': 'x' * 201, 'lat': -1.95, 'lng': 30.1})[1])
 
