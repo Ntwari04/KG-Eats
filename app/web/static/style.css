@@ -860,6 +860,7 @@ input[type="file"]::file-selector-button { margin-right: 10px; padding: 0 14px; 
 .qty-chip { min-width: 32px; padding: 2px 8px; border-radius: var(--r-pill); background: var(--indigo-soft); color: var(--indigo); font-size: 12px; font-weight: 700; text-align: center; }
 .nav-go { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .nav-go svg { width: 18px; height: 18px; }
+.call-btn { width: 100%; }  /* a button in a form, level with the Navigate link above it */
 
 /* --- wider screens --------------------------------------------------------------------------------------------------- */
 @media (min-width: 720px) {

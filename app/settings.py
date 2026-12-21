@@ -441,27 +441,50 @@ def _cross_checks(configs):
     return problems
 
 
-def save(conn, store, group, form, admin_id, reason, now):
+class SettingsConflict(SettingsError):
+    """Another admin changed a value after this form was loaded, and this form changes it too."""
+
+
+def _same_text(a, b):
+    return str(a).replace('\r\n', '\n').strip() == str(b).replace('\r\n', '\n').strip()
+
+
+def save(conn, store, group, form, admin_id, reason, now, loaded=None):
     """Save the settings of `group` that `form` changes ({key: typed text}); a key left out is unchanged.
     All or nothing: if any value is refused, nothing is saved and SettingsError lists every reason.
-    Returns the keys that changed."""
+    `loaded` ({key: text}) is what the form showed when it was opened. A field still showing that was not touched, so it
+    is left alone even if another admin has changed it since; a field the admin did change that another admin changed
+    too is refused (SettingsConflict) instead of overwritten. A field showing what is stored now is unchanged and is
+    not parsed, so a value that came from the file (outside the range, or with more decimals than the form shows) never
+    blocks or rewrites a save of something else. Returns the keys that changed."""
     if group not in GROUPS:
         raise SettingsError(['That is not a group of settings we know.'])
     reason = _reason(reason)
     conn.execute(text('LOCK TABLE settings IN SHARE ROW EXCLUSIVE MODE'))  # two admins saving at once take turns
     current = build(store.bases, _read_rows(conn))
-    errors, changes = [], {}
+    errors, conflicts, changes = [], [], {}
     for setting in (s for s in SETTINGS if s.group == group and s.config in store.bases):
         if setting.key not in form:
             continue
+        old = stored(setting, getattr(current[setting.config], setting.field))
+        typed = form[setting.key]
+        if _same_text(typed, form_value(setting, old)):
+            continue  # shows what is stored now: nothing to change
+        if loaded and setting.key in loaded:
+            if _same_text(typed, loaded[setting.key]):
+                continue  # not touched by this admin; another admin's newer value stands
+            if not _same_text(form_value(setting, old), loaded[setting.key]):
+                conflicts.append(f'{setting.label} was changed by someone else after you opened this page.')
+                continue
         try:
-            value = parse(setting, form[setting.key])
+            value = parse(setting, typed)
         except ValueError as exc:
             errors.append(str(exc))
             continue
-        old = stored(setting, getattr(current[setting.config], setting.field))
         if value != old:
             changes[setting] = (old, value)
+    if conflicts:
+        raise SettingsConflict(conflicts + ['Nothing was saved. Reload the page to see the current values, then make your change again.'])
     if errors:
         raise SettingsError(errors)
     # the rules between settings first, in words; then each config's own checks

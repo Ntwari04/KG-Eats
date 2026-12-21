@@ -270,6 +270,8 @@ class AuthService:
             {'u': user_id}).first()
         if row is None:
             return False
+        # a browser switched on for phone notifications keeps receiving this person's notes until it is removed
+        conn.execute(text('DELETE FROM push_subscriptions WHERE user_id = :u'), {'u': user_id})
         from app import audit
         audit.record_auth_event(conn, 'signed_out_everywhere', row[0], user_id, now)
         return True

@@ -34,7 +34,7 @@ from app import surfaces
 from app import tracking as courier_tracking
 from app import admin_search, push, dish_photos, favourites, notifications, onboarding, payouts, promos, reorder, reviews, settings
 from app import addresses, auth_trail, i18n, availability, delivery, discovery, dish_details, documents, earnings, kyc, menu, order_flow, placement, quoting, restaurants, sms, stats, wallet
-from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, claim_order
+from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, NotOffered, claim_order
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
 from app.orders import InvalidTransition, RoleNotAllowed
 from app.payments import service as payments
@@ -1600,11 +1600,14 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     def courier_accept(request: Request, order_id: str, user: dict = Depends(courier)):
         try:
             with db() as conn:
-                claim_order(conn, user['id'], order_id)
+                claim_order(conn, user['id'], order_id, now(), operations_cfg.offer_radius_m,
+                            operations_cfg.no_courier_minutes)
         except CourierBusy as exc:
             return render_offers(request, user, 409, f'{exc}.')
         except CourierOffline:
             return render_offers(request, user, 409, 'You are offline. Go online to take an order.')
+        except NotOffered:
+            return render_offers(request, user, 409, 'That order is not offered to you yet. It goes to couriers near the restaurant first.')
         except ClaimUnavailable:
             return render_offers(request, user, 409, 'That order was already taken by another courier.')
         except PermissionError:
@@ -1646,9 +1649,10 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     courier_move('picked-up', 'picked_up')
     courier_move('delivered', 'delivered')
 
-    @router.get('/courier/orders/{order_id}/call')
+    @router.post('/courier/orders/{order_id}/call', dependencies=[Depends(same_origin)])
     def courier_call_customer(request: Request, order_id: str, user: dict = Depends(courier)):
-        """Logs the call and hands the phone's dialer the number; the delivery page itself never shows it."""
+        """Logs the call and hands the phone's dialer the number; the delivery page itself never shows it. A POST, so
+        a link, a prefetch or another site cannot log a call or read the number."""
         try:
             with db() as conn:
                 phone = order_flow.customer_number_for_call(conn, user['id'], order_id)
@@ -1935,10 +1939,12 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     # --- admin: settings (app/settings.py) -------------------------------------------------------------------
     SAVED = {**settings.GROUPS, 'commission': 'Commission'}
 
-    def render_settings(request, code=200, errors=None, group=None, typed=None, commission_for=None):
+    def render_settings(request, code=200, errors=None, group=None, typed=None, commission_for=None, loaded=None):
         store = app.state.settings
         groups = settings.groups(store)
         for g in groups:  # what the admin typed stays in the form they sent back
+            for item in g['items']:
+                item['loaded'] = (loaded or {}).get(item['key'], item['value']) if g['key'] == group else item['value']
             if g['key'] == group and typed:
                 for item in g['items']:
                     item['value'] = typed.get(item['key'], item['value'])
@@ -1976,12 +1982,17 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             raise WebError(404, 'There is no such group of settings.')
         form = await request.form()
         typed = {s.key: str(form[s.key])[:4000] for s in settings.SETTINGS if s.group == group and s.key in form}
+        loaded = {s.key: str(form[f'was:{s.key}'])[:4000] for s in settings.SETTINGS
+                  if s.group == group and f'was:{s.key}' in form}
         reason = str(form.get('reason', ''))[:400]
         try:
             with db() as conn:
-                settings.save(conn, app.state.settings, group, typed, user['id'], reason, now())
+                settings.save(conn, app.state.settings, group, typed, user['id'], reason, now(), loaded or None)
+        except settings.SettingsConflict as exc:
+            app.state.settings.invalidate()
+            return render_settings(request, 409, exc.messages, group, {**typed, 'reason': reason}, loaded=loaded)
         except settings.SettingsError as exc:
-            return render_settings(request, 400, exc.messages, group, {**typed, 'reason': reason})
+            return render_settings(request, 400, exc.messages, group, {**typed, 'reason': reason}, loaded=loaded)
         app.state.settings.invalidate()  # this site at once; the others within a few seconds
         return go(f'/app/admin/settings?saved={group}#{group}')
 

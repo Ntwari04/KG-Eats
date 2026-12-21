@@ -147,5 +147,6 @@ def change_phone(conn, user_id, new_phone, now):
                                       {'p': new_phone, 'i': user_id}).scalar()
     except IntegrityError as exc:
         raise PhoneTaken(new_phone) from exc
+    conn.execute(text('DELETE FROM push_subscriptions WHERE user_id = :u'), {'u': user_id})  # every other session ended
     audit.record_auth_event(conn, 'phone_changed', new_phone, user_id, now)
     return generation

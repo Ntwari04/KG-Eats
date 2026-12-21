@@ -302,7 +302,7 @@ class MenuTests(E2ETestCase):
         self.assertIsNotNone(shown, 'the photo is not on the restaurant page')
         photo = self.customer().get(f'/app/dish-photos/{shown.group(1)}')
         self.assertEqual(photo.status_code, 200)
-        self.assertEqual(photo.headers['content-type'], 'image/png')
+        self.assertEqual(photo.headers['content-type'], 'image/jpeg')  # shrunk and re-saved as a JPEG on upload
         self.assertEqual(photo.headers.get('x-content-type-options'), 'nosniff')
         self.assertRedirect(owner.post(f'/app/restaurant/menu/{item}/photo/remove'))
 
@@ -319,7 +319,7 @@ class MenuTests(E2ETestCase):
     def test_a_photo_over_the_size_limit_is_refused(self):
         owner = self.owner()
         item = self.create_dish(owner, KIMIRONKO)
-        big = PNG + b'\x00' * 1_600_000
+        big = PNG + b'\x00' * 8_100_000  # over the 8 MB upload cap (config/menu.json photo_max_bytes)
         self.assertEqual(owner.post(f'/app/restaurant/menu/{item}/photo', files={'photo': ('big.png', big, 'image/png')}).status_code, 413)
 
     def test_no_file_at_all_is_a_clean_refusal(self):
@@ -705,10 +705,12 @@ class CourierWorkTests(E2ETestCase):
         self.make_ready(oid)
         second, cid = self.approved_courier()
         second.post('/app/courier/online', data={'online': 'on'})
+        self.share_spot(second)
         first = self.courier_claims(oid)
         late = second.post(f'/app/courier/offers/{oid}/accept')
         self.assertEqual(first.status_code, 303)
         self.assertEqual(late.status_code, 409)
+        second.post('/app/courier/online', data={'online': 'off'})  # leave no position on the shared map
         self.courier().post(f'/app/courier/orders/{oid}/picked-up')
         self.courier().post(f'/app/courier/orders/{oid}/delivered')
 
@@ -719,6 +721,7 @@ class CourierWorkTests(E2ETestCase):
         rivals = [self.approved_courier()[0] for _ in range(3)]
         for r in rivals:
             r.post('/app/courier/online', data={'online': 'on'})
+            self.share_spot(r)
         results = []
         gate = threading.Barrier(len(rivals))
 
@@ -728,6 +731,10 @@ class CourierWorkTests(E2ETestCase):
         threads = [threading.Thread(target=go, args=(b,)) for b in rivals]
         [t.start() for t in threads]
         [t.join(60) for t in threads]
+        for r in rivals:  # the winner finishes the job (only they can); all go offline: no position stays on the map
+            r.post(f'/app/courier/orders/{oid}/picked-up')
+            r.post(f'/app/courier/orders/{oid}/delivered')
+            r.post('/app/courier/online', data={'online': 'off'})
         self.assertEqual(sorted(results), [303, 409, 409], results)
 
     def test_a_courier_busy_with_a_job_cannot_claim_another(self):

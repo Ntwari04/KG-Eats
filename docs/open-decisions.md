@@ -203,3 +203,25 @@ Built 18 Dec 2026 (`app/tracking.py`, migration 0023). Still to decide before re
   certificate before couriers can share.
 - **Map tiles.** The maps load tiles from OpenStreetMap's public server, which is meant for light use. A real launch
   needs a tile provider with a plan, or the team's own tile server, and the privacy notice must name it.
+
+## 10. From the review of the settings and offers commits (21 Dec 2026)
+
+Found by reading `7de8e63` and `b7082a8`; not changed because they touch pricing rules or need a choice:
+
+- **Courier pay against the delivery fee.** Nothing stops an admin saving courier pay above what the customer pays for
+  delivery (set the fee to 0 and courier pay to 10,000), so every order would lose money on delivery. A safe rule needs
+  both parts: courier base at most the fee base, and courier per km at most the fee per km. Decide the rule, or whether
+  a reason should be required for money settings.
+- **The price the customer saw.** Checkout shows a quote and the order is priced again when it is placed. If an admin
+  saves a new fee between the two (or another site has not refreshed yet, up to 5 seconds), the customer is charged a
+  total they did not see. Fix: send the quoted total with the order and show a "price changed" page on a mismatch.
+- **Going back to the file value.** Saving a value always stores a row, even if it equals the file's value, so a later
+  edit of the config file for that setting is ignored. Decide whether "use the file value" should delete the row.
+- **Sweep and push read settings one attribute at a time.** Two values of one config can come from different versions
+  of the settings during a change. Small; fix by taking one snapshot per tick.
+- **Courier positions are self-reported.** A courier can send the restaurant's own coordinates and always count as
+  near. A speed limit between updates would help; GPS cannot be proven from a browser.
+- **Clock.** The wait for an order is measured with the database's clock and compared with the app's; keep the servers'
+  clocks in step (NTP). The on-time share counts an order delivered at exactly the late limit as on time, while the
+  live board marks it late one second later.
+

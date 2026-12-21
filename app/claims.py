@@ -16,13 +16,17 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.audit import record_order_event
-from app.kyc import may_take_offers
+from app.kyc import list_offers, may_take_offers
 
 COURIER_ROLE = 'courier'
 
 
 class ClaimUnavailable(ValueError):
     """The order is unknown, not ready, or already claimed."""
+
+
+class NotOffered(ClaimUnavailable):
+    """The order is open, but it is still going to couriers near the restaurant first and this courier is not one of them."""
 
 
 class CourierOffline(ClaimUnavailable):
@@ -33,8 +37,12 @@ class CourierBusy(ClaimUnavailable):
     """The courier already has a delivery underway; finish it before taking another."""
 
 
-def claim_order(conn, courier_id, order_id):
+def claim_order(conn, courier_id, order_id, now=None, radius_m=None, widen_minutes=None):
     """Assign `order_id` to `courier_id` if it is ready, paid and unclaimed.
+
+    With `now` and `radius_m` (the offer window, as kyc.list_offers applies it) the courier may only claim an order that
+    is offered to them: near the restaurant, or open to everyone after `widen_minutes`. Without them any online courier
+    may claim, as before. The window is checked first; the claim itself is still the one atomic UPDATE below.
 
     `conn` is a SQLAlchemy Connection with a transaction open. Raises
     PermissionError if the actor is not an approved courier, CourierBusy if they already hold a job,
@@ -52,6 +60,13 @@ def claim_order(conn, courier_id, order_id):
         raise PermissionError('Courier not approved')
     if not row.online:
         raise CourierOffline('Go online before taking an order')
+    if now is not None and radius_m is not None and order_id not in {
+            o['order_id'] for o in list_offers(conn, courier_id, now, radius_m, widen_minutes)}:
+        taken = conn.execute(text("SELECT 1 FROM orders WHERE id = :o AND status = 'ready' AND courier_id IS NULL "
+                                  "AND payment_status = 'paid'"), {'o': order_id}).first()
+        if taken is not None:  # open, but not to this courier yet
+            raise NotOffered('That order is not offered to you yet')
+        raise ClaimUnavailable('Delivery unavailable or already claimed')
     try:
         with conn.begin_nested():  # a refusal must not abort the caller's transaction
             claimed = conn.execute(text(

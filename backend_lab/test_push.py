@@ -6,6 +6,7 @@ subscription, marks them pushed as it claims them (each note goes out once) and 
 are gone. Push is off unless the three VAPID settings are set. Pure checks always run; the rest need Postgres.
 """
 import json
+import re
 import sys
 import unittest
 from datetime import timedelta
@@ -184,6 +185,37 @@ class PushTests(PageHarness, unittest.TestCase):
         self.assertEqual(len(self.subs(b.uid)), 1)  # not theirs to remove
         b.post('/app/push/unsubscribe', content=json.dumps({'endpoint': subscription()['endpoint']}))
         self.assertEqual(self.subs(b.uid), [])
+
+    # --- ending sessions ends the phone's notifications too ---------------------------------------------------
+    def test_signing_out_everywhere_removes_that_persons_browsers_and_nobody_elses(self):
+        b, other = self.customer(self.on), self.customer(self.on)
+        self.subscribe(b)
+        self.subscribe(b, subscription('https://web.push.apple.com/second'))
+        self.subscribe(other, subscription('https://fcm.googleapis.com/fcm/send/other'))
+        self.assertEqual(b.post('/app/sign-out-everywhere').status_code, 303)
+        self.assertEqual(self.subs(b.uid), [])
+        self.assertEqual(len(self.subs(other.uid)), 1)
+
+    def test_changing_the_phone_number_removes_the_browsers_too(self):
+        from app import profile
+        b = self.customer(self.on)
+        self.subscribe(b)
+        with self.engine.begin() as c:
+            profile.change_phone(c, b.uid, '+250788300077', NOW)
+        self.assertEqual(self.subs(b.uid), [])
+
+    def test_a_signed_in_page_loads_the_script_that_switches_the_browser_off_when_signing_out(self):
+        b = self.customer(self.on)
+        self.assertIn('<script src="/app/static/signout.js" defer></script>', b.get('/app/more').text)
+        script = client(self.on).get('/app/static/signout.js')
+        self.assertEqual(script.status_code, 200)
+        for needed in ('/app/sign-out', '/app/push/unsubscribe', 'unsubscribe()', 'setTimeout'):
+            self.assertIn(needed, script.text)
+
+    def test_the_privacy_notice_names_the_push_services_and_what_a_notification_holds(self):
+        words = re.sub(r'<[^>]+>', ' ', client(self.on).get('/app/privacy').text)
+        for needed in ('Google', 'Apple', 'Mozilla', 'Microsoft', 'Phone notifications', 'sign out of it', 'change your phone number'):
+            self.assertIn(needed, words)
 
     def test_one_person_keeps_at_most_ten_browsers(self):
         b = self.customer(self.on)

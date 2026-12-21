@@ -19,6 +19,7 @@
     <form class="settings-form" method="post" action="/app/admin/settings/{{ g.key }}">
       {% for s in g['items'] %}
       <div class="field{% if s.unit == 'areas' %} field-wide{% endif %}">
+        <input type="hidden" name="was:{{ s.key }}" value="{{ s.loaded }}">
         <label for="{{ s.key }}">{{ s.label }}</label>
         {% if s.unit == 'areas' %}
         <textarea id="{{ s.key }}" name="{{ s.key }}" rows="{{ [s.value.count('\n') + 2, 12]|min }}" spellcheck="false" aria-describedby="{{ s.key }}-hint">{{ s.value }}</textarea>

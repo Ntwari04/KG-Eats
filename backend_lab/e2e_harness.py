@@ -435,8 +435,16 @@ class E2ETestCase(unittest.TestCase):
             self.assertEqual(r.status_code, 303, f'{action} answered {r.status_code}: {visible_text(r.text)[:200]}')
 
     def courier_claims(self, order_id):
+        """The demo courier goes online, shares a spot near the demo restaurants (a new order goes to couriers near it
+        first) and claims the order."""
         self.courier_goes('on')
+        self.courier_shares()
         return self.courier().post(f'/app/courier/offers/{order_id}/accept')
+
+    @staticmethod
+    def share_spot(browser, lat=-1.9500, lng=30.1270):
+        """A courier's browser shares a position, as the courier page does while the courier is online."""
+        return browser.post('/app/courier/position', data={'lat': str(lat), 'lng': str(lng), 'accuracy': '20'})
 
     def deliver(self, order_id, owner=None):
         """Take a paid order all the way: restaurant accepts, prepares, marks ready; the courier claims, picks up and delivers.

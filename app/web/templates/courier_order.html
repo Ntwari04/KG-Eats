@@ -53,7 +53,9 @@
     <p class="caption" style="margin-top:8px">{{ order.distance_m|km }} · Order #{{ order.short }}</p>
   </div>
   {{ navigate(order.dropoff, 'Navigate to the customer') }}
-  <a class="btn btn-secondary btn-pill nav-go call-btn" href="/app/courier/orders/{{ order.id }}/call" rel="nofollow">{{ icon('phone', '') }}Call the customer</a>
+  <form method="post" action="/app/courier/orders/{{ order.id }}/call">
+    <button class="btn btn-secondary btn-pill nav-go call-btn" type="submit">{{ icon('phone', '') }}Call the customer</button>
+  </form>
   <div class="card earn">
     <span><span class="caption">You earn</span><span class="stat">{{ order.earn_rwf|rwf }}</span><span class="caption">No cash to collect. Any tip is all yours.</span></span>
     {{ icon('cash', 'nav-icon') }}

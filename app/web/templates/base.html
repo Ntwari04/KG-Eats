@@ -16,6 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="KE Courier">
 <script src="/app/static/install.js" defer></script>
 {% endif %}
+{% if user %}<script src="/app/static/signout.js" defer></script>{% endif %}
 </head>
 {% from "_icons.html" import icon, mark %}
 {% macro side_link(href, name, label, current, badge=0) -%}

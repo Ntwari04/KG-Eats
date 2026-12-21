@@ -94,9 +94,10 @@ class NoGoogleTests(unittest.TestCase):
 
 
 class PrivacyNoticeTests(unittest.TestCase):
-    def test_the_notice_no_longer_names_google_and_says_the_fonts_are_ours(self):
+    def test_the_notice_no_longer_names_google_fonts_and_says_the_fonts_are_ours(self):
         text = (WEB / 'templates' / 'privacy.html').read_text(encoding='utf-8')
-        self.assertNotIn('Google', text)
+        self.assertNotIn('Google Fonts', text)  # Google still appears, as a phone push service (see test_push)
+        self.assertNotIn('fonts.googleapis', text)
         self.assertIn('fonts', text.lower())
         self.assertRegex(text, r'(?i)no third-party')
 

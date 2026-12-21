@@ -52,18 +52,18 @@ class CourierCallTests(PageHarness, unittest.TestCase):
         self.assertEqual(courier.post(f'/app/courier/offers/{oid}/accept').status_code, 303)
         page = courier.get(f'/app/courier/orders/{oid}').text
         self.assertNotIn(f'/app/courier/orders/{oid}/call', page)  # still at the restaurant
-        self.assertEqual(courier.get(f'/app/courier/orders/{oid}/call').status_code, 409)
+        self.assertEqual(courier.post(f'/app/courier/orders/{oid}/call').status_code, 409)
 
         self.assertEqual(courier.post(f'/app/courier/orders/{oid}/picked-up').status_code, 303)
         page = courier.get(f'/app/courier/orders/{oid}').text
-        self.assertRegex(page, rf'<a class="btn [^"]*call-btn" href="/app/courier/orders/{oid}/call"[^>]*>')
+        self.assertRegex(page, rf'(?s)<form method="post" action="/app/courier/orders/{oid}/call">\s*<button class="btn [^"]*call-btn"')
         self.assertNotIn(customer.phone, page)
         self.assertNotIn(customer.phone[4:], page)
         self.assertNotIn('tel:', page)
 
         self.assertEqual(courier.post(f'/app/courier/orders/{oid}/delivered').status_code, 303)
         self.assertNotIn('/call', courier.get(f'/app/courier/orders/{oid}').text)
-        self.assertEqual(courier.get(f'/app/courier/orders/{oid}/call').status_code, 409)
+        self.assertEqual(courier.post(f'/app/courier/orders/{oid}/call').status_code, 409)
 
     def test_calling_hands_the_dialer_the_number_and_logs_the_call(self):
         customer, oid = self.ready_order()
@@ -72,7 +72,7 @@ class CourierCallTests(PageHarness, unittest.TestCase):
         courier.post(f'/app/courier/orders/{oid}/picked-up')
         before = self.calls(oid)
         # straight through the transport: httpx cannot build its redirect bookkeeping for a tel: address
-        r = courier._transport.handle_request(courier.build_request('GET', f'/app/courier/orders/{oid}/call'))
+        r = courier._transport.handle_request(courier.build_request('POST', f'/app/courier/orders/{oid}/call', headers={'Origin': 'http://testserver'}))
         self.assertEqual(r.status_code, 303)
         self.assertEqual(r.headers['location'], f'tel:{customer.phone}')
         self.assertEqual(r.headers.get('cache-control'), 'no-store')
@@ -87,9 +87,28 @@ class CourierCallTests(PageHarness, unittest.TestCase):
         mine.post(f'/app/courier/offers/{oid}/accept')
         mine.post(f'/app/courier/orders/{oid}/picked-up')
         other = self.courier()
-        self.assertEqual(other.get(f'/app/courier/orders/{oid}/call').status_code, 404)
-        self.assertEqual(customer.get(f'/app/courier/orders/{oid}/call').status_code, 403)
-        self.assertEqual(self.owner_browser().get(f'/app/courier/orders/{oid}/call').status_code, 403)
+        self.assertEqual(other.post(f'/app/courier/orders/{oid}/call').status_code, 404)
+        self.assertEqual(customer.post(f'/app/courier/orders/{oid}/call').status_code, 403)
+        self.assertEqual(self.owner_browser().post(f'/app/courier/orders/{oid}/call').status_code, 403)
+        self.assertEqual(self.calls(oid), 0)
+
+    def test_a_call_is_never_logged_by_just_opening_the_address(self):
+        customer, oid = self.ready_order()
+        courier = self.courier()
+        courier.post(f'/app/courier/offers/{oid}/accept')
+        courier.post(f'/app/courier/orders/{oid}/picked-up')
+        for _ in range(3):  # a link, a prefetch, a reload
+            self.assertEqual(courier.get(f'/app/courier/orders/{oid}/call').status_code, 404)
+        self.assertEqual(self.calls(oid), 0)
+
+    def test_a_call_from_another_site_is_refused_and_not_logged(self):
+        customer, oid = self.ready_order()
+        courier = self.courier()
+        courier.post(f'/app/courier/offers/{oid}/accept')
+        courier.post(f'/app/courier/orders/{oid}/picked-up')
+        r = courier.post(f'/app/courier/orders/{oid}/call', headers={'Origin': 'http://evil.example'})
+        self.assertEqual(r.status_code, 403)
+        self.assertNotIn('tel:', r.headers.get('location', ''))
         self.assertEqual(self.calls(oid), 0)
 
 

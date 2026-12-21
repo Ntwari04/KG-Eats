@@ -233,6 +233,87 @@ class AdminSettingsTests(PageHarness, unittest.TestCase):
         self.assertEqual(r.status_code, 400)
         self.assertIn('line 2: that point is not in Rwanda', r.text)
 
+    # --- two admins, and values that came from the file ------------------------------------------------------
+    def settings_page_fields(self, html, group):
+        form = re.search(rf'(?s)<form class="settings-form" method="post" action="/app/admin/settings/{group}">(.*?)</form>', html).group(1)
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name:
+                fields[name.group(1)] = value.group(1) if value else ''
+        return fields
+
+    def test_the_form_carries_what_it_was_loaded_with(self):
+        fields = self.settings_page_fields(self.admin_browser().get('/app/admin/settings').text, 'money')
+        self.assertIn('pricing.delivery_base_rwf', fields)
+        self.assertEqual(fields['was:pricing.delivery_base_rwf'], fields['pricing.delivery_base_rwf'])
+
+    def test_a_stale_form_does_not_undo_another_admins_change(self):
+        a, b = self.admin_browser(), self.admin_browser()
+        loaded_b = self.settings_page_fields(b.get('/app/admin/settings').text, 'money')  # B opens the page first
+        mine = {k: v for k, v in self.settings_page_fields(a.get('/app/admin/settings').text, 'money').items()}
+        mine['pricing.delivery_base_rwf'] = '800'
+        self.assertEqual(a.post('/app/admin/settings/money', data={**mine, 'reason': ''}).status_code, 303)
+        stale = dict(loaded_b)  # B only meant to change the minimum order
+        stale['delivery.min_order_rwf'] = '1500'
+        r = b.post('/app/admin/settings/money', data={**stale, 'reason': ''})
+        self.assertEqual(r.status_code, 303, r.text)
+        with self.engine.connect() as c:
+            base = c.execute(sa.text("SELECT value FROM settings WHERE key = 'pricing.delivery_base_rwf'")).scalar()
+            mins = c.execute(sa.text("SELECT value FROM settings WHERE key = 'delivery.min_order_rwf'")).scalar()
+            logged = c.execute(sa.text("SELECT count(*) FROM setting_changes WHERE key = 'pricing.delivery_base_rwf'")).scalar()
+        self.assertEqual((base, mins, logged), (800, 1500, 1))  # A's fee stands; B's change is the only new one
+
+    def test_two_admins_changing_the_same_value_is_refused_not_overwritten(self):
+        a, b = self.admin_browser(), self.admin_browser()
+        loaded_b = self.settings_page_fields(b.get('/app/admin/settings').text, 'money')
+        mine = self.settings_page_fields(a.get('/app/admin/settings').text, 'money')
+        mine['pricing.delivery_base_rwf'] = '800'
+        a.post('/app/admin/settings/money', data={**mine, 'reason': ''})
+        theirs = {**loaded_b, 'pricing.delivery_base_rwf': '900'}
+        r = b.post('/app/admin/settings/money', data={**theirs, 'reason': ''})
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertIn('changed by someone else', r.text)
+        with self.engine.connect() as c:
+            self.assertEqual(c.execute(sa.text("SELECT value FROM settings WHERE key = 'pricing.delivery_base_rwf'")).scalar(), 800)
+
+    def test_a_form_without_loaded_values_still_works_as_before(self):
+        r = self.save('money', pricing__delivery_base_rwf='700')
+        self.assertEqual(r.status_code, 303, r.text)
+
+    def test_saving_a_group_does_not_rewrite_values_nobody_changed(self):
+        # the contact areas come from the file with more decimals than the form shows; saving the group must leave them
+        fields = self.settings_page_fields(self.admin_browser().get('/app/admin/settings').text, 'contact')
+        r = self.admin_browser().post('/app/admin/settings/contact',
+                                      data={**fields, 'reason': 'only the phone'})
+        self.assertEqual(r.status_code, 303, r.text)
+        with self.engine.connect() as c:
+            changed = [row[0] for row in c.execute(sa.text('SELECT key FROM setting_changes'))]
+        self.assertEqual(changed, [])
+
+    def test_a_value_out_of_range_in_the_file_does_not_block_saving_something_else(self):
+        from dataclasses import replace
+        store = self.app.state.settings
+        original = store.bases['delivery']
+        try:
+            store.bases['delivery'] = replace(original, min_order_rwf=250_000)  # outside the page's range, from "the file"
+            store.invalidate()
+            fields = self.settings_page_fields(self.admin_browser().get('/app/admin/settings').text, 'money')
+            fields['pricing.delivery_base_rwf'] = '650'
+            r = self.admin_browser().post('/app/admin/settings/money', data={**fields, 'reason': ''})
+            self.assertEqual(r.status_code, 303, r.text)
+            # the same without the page's loaded values (an older form): a value showing what is stored is not parsed
+            plain = {k: v for k, v in fields.items() if not k.startswith('was:')}
+            plain['pricing.delivery_base_rwf'] = '660'
+            r = self.admin_browser().post('/app/admin/settings/money', data={**plain, 'reason': ''})
+            self.assertEqual(r.status_code, 303, r.text)
+            plain['delivery.min_order_rwf'] = '260000'  # but typing a new out-of-range value is still refused
+            self.assertEqual(self.admin_browser().post('/app/admin/settings/money', data={**plain, 'reason': ''}).status_code, 400)
+        finally:
+            store.bases['delivery'] = original
+            store.invalidate()
+
     def test_reviews_and_retention_windows_have_ranges(self):
         self.assertEqual(self.save('reviews', reviews__min_ratings_shown='1').status_code, 303)
         self.assertEqual(self.app.state.reviews.min_ratings_shown, 1)

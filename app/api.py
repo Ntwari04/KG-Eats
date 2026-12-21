@@ -671,7 +671,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     @app.post('/courier/offers/{order_id}/accept')
     def accept_offer(order_id: str, user: dict = Depends(roles('courier'))):
         with db() as conn:
-            claim_order(conn, user['id'], order_id)
+            claim_order(conn, user['id'], order_id, now(), operations_cfg.offer_radius_m, operations_cfg.no_courier_minutes)
             return order_flow.get_order(conn, user['id'], order_id)
 
     def courier_move(path, target):

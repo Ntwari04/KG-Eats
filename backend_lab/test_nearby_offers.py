@@ -82,6 +82,52 @@ class NearbyOfferTests(PageHarness, unittest.TestCase):
             c.execute(sa.text("UPDATE order_events SET created_at = :t WHERE order_id = :o AND event = 'ready'"),
                       {'t': NOW - timedelta(minutes=minutes), 'o': oid})
 
+    # --- the window holds at the claim itself, not only on the offers list -----------------------------------
+    def owner_of(self, oid):
+        with self.engine.connect() as c:
+            return c.execute(sa.text('SELECT courier_id FROM orders WHERE id = :o'), {'o': oid}).scalar()
+
+    def test_a_far_courier_cannot_claim_an_order_that_is_not_offered_to_them_yet(self):
+        oid = self.ready_order()
+        far, unknown = self.courier(km_east=12), self.courier()
+        for who in (far, unknown):
+            with self.subTest(who=who.uid):
+                r = who.post(f'/app/courier/offers/{oid}/accept')
+                self.assertEqual(r.status_code, 409)
+                self.assertIsNone(self.owner_of(oid))
+                token = who.cookies.get('ke_session')
+                self.assertEqual(self.api(token, 'POST', f'/courier/offers/{oid}/accept').status_code, 409)
+                self.assertIsNone(self.owner_of(oid))
+
+    def test_a_near_courier_claims_it_and_exactly_one_wins(self):
+        oid = self.ready_order()
+        near, second = self.courier(km_east=2), self.courier(km_east=1)
+        self.assertEqual(near.post(f'/app/courier/offers/{oid}/accept').status_code, 303)
+        self.assertEqual(self.owner_of(oid), near.uid)
+        self.assertEqual(second.post(f'/app/courier/offers/{oid}/accept').status_code, 409)
+        self.assertEqual(self.owner_of(oid), near.uid)
+
+    def test_once_the_order_has_waited_any_online_courier_may_claim_it(self):
+        oid = self.ready_order()
+        far, unknown = self.courier(km_east=12), self.courier()
+        self.waited(oid, self.cfg.no_courier_minutes - 1)
+        self.assertEqual(far.post(f'/app/courier/offers/{oid}/accept').status_code, 409)  # one minute short
+        self.waited(oid, self.cfg.no_courier_minutes)
+        self.assertEqual(unknown.post(f'/app/courier/offers/{oid}/accept').status_code, 303)
+        self.assertEqual(self.owner_of(oid), unknown.uid)
+
+    def test_a_widened_order_can_be_claimed_by_a_far_courier_too(self):
+        oid = self.ready_order()
+        far = self.courier(km_east=12)
+        self.waited(oid, self.cfg.no_courier_minutes)
+        self.assertEqual(far.post(f'/app/courier/offers/{oid}/accept').status_code, 303)
+
+    def test_the_refusal_says_the_order_is_not_offered_to_them_yet_not_that_it_was_taken(self):
+        oid = self.ready_order()
+        far = self.courier(km_east=12)
+        words = re.sub(r'<[^>]+>', ' ', far.post(f'/app/courier/offers/{oid}/accept').text)
+        self.assertIn('not offered to you yet', words)
+
     def test_the_radius_is_five_km_and_a_setting(self):
         self.assertEqual(self.cfg.offer_radius_m, 5000)
         from app import settings
