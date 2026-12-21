@@ -106,6 +106,57 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs['host'], '127.0.0.1')
         self.assertEqual(run.call_args.kwargs['port'], 8123)
 
+    def test_a_visitor_cannot_choose_their_own_address_with_a_forwarded_header(self):
+        """Run straight on this computer, with no proxy, the app must see the real connection. uvicorn would
+        otherwise take the address from X-Forwarded-For (it trusts that header from 127.0.0.1), and then anyone could
+        start a fresh per-address limit on code requests by sending a different header each time."""
+        try:
+            import socket
+            import threading
+            import time
+            import uvicorn
+            from fastapi import FastAPI, Request
+            import httpx
+        except ImportError:
+            self.skipTest('uvicorn, fastapi or httpx is not installed')
+        app = FastAPI()
+
+        @app.get('/who')
+        def who(request: Request):
+            return {'host': request.client.host}
+
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
+        with mock.patch('uvicorn.run') as run:
+            run_supabase.serve(app, port, 'warning')
+        server = uvicorn.Server(uvicorn.Config(app, **run.call_args.kwargs))
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(0.05)
+            self.assertTrue(server.started, 'the test server did not start')
+            plain = httpx.get(f'http://127.0.0.1:{port}/who', timeout=10).json()['host']
+            forged = httpx.get(f'http://127.0.0.1:{port}/who', timeout=10,
+                               headers={'X-Forwarded-For': '203.0.113.9', 'Forwarded': 'for=203.0.113.9'}).json()['host']
+        finally:
+            server.should_exit = True
+            thread.join(10)
+        self.assertEqual(plain, '127.0.0.1')
+        self.assertEqual(forged, '127.0.0.1')
+
+    def test_serve_turns_the_forwarded_headers_off(self):
+        try:
+            import uvicorn  # noqa: F401
+        except ImportError:
+            self.skipTest('uvicorn is not installed')
+        with mock.patch('uvicorn.run') as run:
+            run_supabase.serve(object(), 8123, 'info')
+        self.assertIs(run.call_args.kwargs['proxy_headers'], False)
+
     def test_a_taken_port_stops_it_before_anything_else(self):
         env = {'KE_DATABASE_URL': 'postgresql+psycopg://nobody@127.0.0.1:1/none'}  # would fail if it were used
         with mock.patch.object(run_supabase.run_demo, 'port_is_free', lambda port: False):

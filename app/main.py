@@ -34,7 +34,9 @@ Serve with an ASGI server using this as the factory, for example:
     uvicorn --factory app.main:create
 uvicorn is in requirements.txt. Run it on 127.0.0.1 behind a proxy on the same machine that ends https and sets
 X-Forwarded-Proto (uvicorn trusts forwarded headers from 127.0.0.1 only, by default). Without that the sign-in
-cookie is not marked Secure, because the app sees plain http.
+cookie is not marked Secure, because the app sees plain http. Behind a proxy also set KE_FORWARDED_HOPS, so the
+per-address limits use the address the proxy saw. run_demo.py, run_supabase.py and run_sites.py have no proxy and
+turn the forwarded headers off, so a visitor cannot choose their own address with an X-Forwarded-For header.
 """
 import os
 

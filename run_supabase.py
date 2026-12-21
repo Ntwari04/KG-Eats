@@ -125,8 +125,7 @@ def load_demo(conn, now, phone):
 
 
 def serve(app, port, level):
-    import uvicorn
-    uvicorn.run(app, host=HOST, port=port, log_level=level)
+    run_demo.serve(app, HOST, port, level)  # no proxy in front: forwarded headers are ignored (see run_demo.serve)
 
 
 def main(argv=None, env=None):

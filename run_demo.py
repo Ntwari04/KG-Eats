@@ -29,6 +29,14 @@ PORT = int(os.environ.get('KE_DEMO_PORT', '8000'))
 DB_NAME = os.environ.get('KE_DEMO_DB', 'ke_demo')
 
 
+def serve(app, host, port, level):
+    """Run the app on this computer, with no proxy in front. The forwarded headers are switched off: left on, uvicorn
+    trusts X-Forwarded-For from 127.0.0.1 and takes the visitor's address from it, so a visitor could pick a fresh
+    address for every request and get round the per-address limits on sign-in codes."""
+    import uvicorn
+    uvicorn.run(app, host=host, port=port, log_level=level, proxy_headers=False)
+
+
 def port_is_free(port):
     import socket
     with socket.socket() as s:
@@ -96,7 +104,6 @@ def main():
     real_sms = sms_sender()  # before the database is touched: a typo must not cost you the demo data
     # Heavy imports come after the check, so it can be tested with the standard library alone.
     import sqlalchemy as sa
-    import uvicorn
 
     server = sa.engine.make_url(f'postgresql+psycopg://postgres:{container_password()}@127.0.0.1:54330/postgres')
     url = fresh_database(server)
@@ -119,7 +126,7 @@ def main():
               'they are not printed here. Press Ctrl+C to stop.\n', flush=True)
     else:
         print('Sign-in codes appear here. Press Ctrl+C to stop.\n', flush=True)
-    uvicorn.run(app, host='127.0.0.1', port=PORT, log_level=log_level())
+    serve(app, '127.0.0.1', PORT, log_level())
 
 
 if __name__ == '__main__':

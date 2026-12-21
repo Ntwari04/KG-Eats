@@ -68,6 +68,16 @@ class SmsChoiceTests(unittest.TestCase):
         self.assertIsInstance(sender, sms.AfricasTalkingSender)
         self.assertEqual(sender.username, 'sandbox')
 
+    def test_the_demo_ignores_forwarded_headers_so_nobody_can_pick_their_own_address(self):
+        try:
+            import uvicorn  # noqa: F401
+        except ImportError:
+            self.skipTest('uvicorn is not installed')
+        with mock.patch('uvicorn.run') as run:
+            run_demo.serve(object(), '127.0.0.1', 8124, 'info')
+        self.assertIs(run.call_args.kwargs['proxy_headers'], False)
+        self.assertEqual(run.call_args.kwargs['host'], '127.0.0.1')
+
     def test_a_wrong_setting_stops_the_demo_without_echoing_the_value(self):
         with self.assertRaises(SystemExit) as stopped:
             run_demo.sms_sender({**AT, 'KE_AT_SANDBOX': 'sometimes'})
