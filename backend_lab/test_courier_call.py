@@ -81,6 +81,24 @@ class CourierCallTests(PageHarness, unittest.TestCase):
         admin.cookies.set('ke_session', self.known_token('+250788300001'))
         self.assertIn('Courier called the customer', admin.get(f'/app/admin/orders/{oid}').text)
 
+    def test_the_browser_is_allowed_to_follow_the_call_to_the_dialer(self):
+        """The Call form is answered with a redirect to tel:, which the browser checks against form-action. Without
+        tel: there the button does nothing at all (seen in Chrome: "violates form-action 'self'")."""
+        def policy(response):
+            return dict((d.split(' ', 1) + [''])[:2] for d in response.headers['content-security-policy'].split('; '))
+        _, oid = self.ready_order()
+        courier = self.courier()
+        courier.post(f'/app/courier/offers/{oid}/accept')
+        before = policy(courier.get(f'/app/courier/orders/{oid}'))
+        courier.post(f'/app/courier/orders/{oid}/picked-up')
+        page = courier.get(f'/app/courier/orders/{oid}')
+        self.assertIn('call-btn', page.text)
+        self.assertEqual(policy(page)['form-action'], "'self' tel:")
+        self.assertEqual({k: v for k, v in policy(page).items() if k != 'form-action'},
+                         {k: v for k, v in before.items() if k != 'form-action'})  # nothing else is loosened
+        self.assertEqual(before['form-action'], "'self'")  # no Call button, no exception
+        self.assertEqual(policy(courier.get('/app/courier/offers'))['form-action'], "'self'")
+
     def test_only_the_courier_carrying_the_order_can_call(self):
         customer, oid = self.ready_order()
         mine = self.courier()

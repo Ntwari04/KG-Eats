@@ -1641,6 +1641,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             raise WebError(404, 'We could not find that delivery.')
         order['short'] = order['id'][:8]
         order['earn_rwf'] = order['courier_pay_rwf'] + order['tip_rwf']
+        request.state.dialer = order['status'] == 'picked_up'  # the page with the Call button (see api.py)
         return page(request, 'courier_order.html', status, order=order, error=error, ctab='offers',
                     online=courier_online_now(user), apple_maps=on_apple_device(request))
 

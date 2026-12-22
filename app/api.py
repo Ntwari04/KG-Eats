@@ -63,6 +63,9 @@ CONTENT_SECURITY_POLICY = '; '.join((
     "form-action 'self'",
     "frame-ancestors 'none'",
 ))
+# The courier's Call form is answered with a redirect to tel:, and the browser checks that redirect against
+# form-action. Only a page that sets request.state.dialer gets this; everywhere else forms stay on this site.
+DIALER_POLICY = CONTENT_SECURITY_POLICY.replace("form-action 'self'", "form-action 'self' tel:")
 SECURITY_HEADERS = {
     'Content-Security-Policy': CONTENT_SECURITY_POLICY,
     'X-Frame-Options': 'DENY',
@@ -391,6 +394,8 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         for name, value in SECURITY_HEADERS.items():
             if name == 'Content-Security-Policy' and path in _DOCS:
                 continue
+            if name == 'Content-Security-Policy' and getattr(request.state, 'dialer', False):
+                value = DIALER_POLICY
             response.headers.setdefault(name, value)
         if request.url.scheme == 'https':
             response.headers.setdefault('Strict-Transport-Security', HSTS)
