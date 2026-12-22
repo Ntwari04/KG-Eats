@@ -2,7 +2,7 @@
   <a class="link" href="/app/more">{{ t('more.back') }}</a>
   <h2>{{ t('more.personal') }}</h2>
 </div>
-<nav class="tabs" aria-label="{{ t('p.tabs') }}">
+<nav class="tabs tabs-wrap" aria-label="{{ t('p.tabs') }}">
   <a href="/app/more/personal"{% if ptab == 'overview' %} aria-current="page"{% endif %}>{{ t('p.overview') }}</a>
   <a href="/app/more/personal/edit"{% if ptab == 'edit' %} aria-current="page"{% endif %}>{{ t('p.edit') }}</a>
   <a href="/app/more/personal/security"{% if ptab == 'security' %} aria-current="page"{% endif %}>{{ t('p.security') }}</a>

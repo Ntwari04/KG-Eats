@@ -452,7 +452,7 @@ a.note-link:focus-visible { outline: 3px solid var(--indigo); outline-offset: 2p
 .menu-chevron { width: 18px; height: 18px; flex: none; color: var(--muted); }
 .menu-row:focus-visible { outline-offset: -3px; }
 .menu-row:active { background: var(--cloud); }
-.menu-tag { flex: none; padding: 4px 10px; border-radius: var(--r-pill); background: var(--lime); color: var(--ink); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.menu-tag { flex: 0 1 auto; padding: 4px 10px; border-radius: var(--r-pill); background: var(--lime); color: var(--ink); font-size: 12px; font-weight: 700; text-align: center; }  /* wraps before it pushes the arrow out */
 .soon-card { display: grid; justify-items: center; gap: 10px; padding: 24px 16px; border: 1px solid var(--glass-border); border-radius: var(--r-xl); background: var(--glass); text-align: center; box-shadow: var(--shadow-1); }
 .soon-card .menu-icon { width: 56px; height: 56px; border-radius: var(--r-md); }
 .soon-card .menu-icon svg { width: 30px; height: 30px; }
@@ -474,6 +474,7 @@ a.note-link:focus-visible { outline: 3px solid var(--indigo); outline-offset: 2p
 .address-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .address-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--glass); }
 .address-card.is-default { border-color: var(--indigo); background: var(--indigo-soft); }
+.address-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }  /* a label typed with no spaces */
 .address-actions { display: flex; flex-direction: column; gap: 8px; }
 .address-actions .btn { width: auto; min-width: 96px; }
 .search-row { display: flex; gap: 8px; margin-top: 6px; }
@@ -850,6 +851,7 @@ input[type="file"]::file-selector-button { margin-right: 10px; padding: 0 14px; 
 .tabs::-webkit-scrollbar { display: none; }
 .tabs a { display: inline-flex; flex: 1 0 auto; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border-radius: var(--r-pill); color: var(--muted-ink); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .tabs a[aria-current="page"] { background: var(--indigo); color: var(--white); box-shadow: var(--shadow-indigo); }
+.tabs-wrap a { flex: 1 1 auto; min-width: 0; padding: 4px 10px; white-space: normal; text-align: center; line-height: 1.25; }  /* long French labels */
 .courier-head .brand { color: var(--white); }
 
 /* A dish with no photo of its own: its first letter on brand colour, never a picture of some other dish. */

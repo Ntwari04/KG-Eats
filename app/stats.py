@@ -93,7 +93,9 @@ _ENTERED = ("COALESCE((SELECT max(e.created_at) FROM order_events e WHERE e.orde
             "(e.event = o.status OR (o.status = 'ready' AND e.event = 'courier_released'))), o.created_at)")
 _LIVE = (f"SELECT o.id AS order_id, r.name AS restaurant_name, c.full_name AS courier_name, o.status, "
          f"o.courier_id, o.created_at, {_ENTERED} AS entered FROM orders o JOIN restaurants r ON r.id = o.restaurant_id "
-         "LEFT JOIN couriers c ON c.user_id = o.courier_id WHERE o.payment_status = 'paid' AND ")
+         "LEFT JOIN couriers c ON c.user_id = o.courier_id "
+         # an order that was paid stays listed after it is cancelled and its money is owed back or returned
+         "WHERE o.payment_status IN ('paid', 'refund_pending', 'refunded') AND ")
 
 
 def _minutes(delta):

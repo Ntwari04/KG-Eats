@@ -4,7 +4,7 @@
 {% macro hours(n) %}{{ n }} hour{{ '' if n == 1 else 's' }}{% endmacro %}
 {% block body %}
 <div class="pad stack policy" style="padding-top:24px">
-  <a class="link" href="{{ '/app/welcome' if surface in ('all', 'customer') else '/app/sign-in' }}">Back</a>
+  <a class="link" href="{{ '/app/more/about' if request.query_params.get('from') == 'about' else '/app/welcome' if surface in ('all', 'customer') else '/app/sign-in' }}">Back</a>
   <h1>Privacy notice</h1>
   <p class="notice" role="note"><strong>Draft.</strong> This page describes what the app does today. The Kigali Eats team or a lawyer must check it{% if not contact_email %}, and add a contact address,{% endif %} before real customers use the app.</p>
   <p>Kigali Eats is run by <strong>{{ company }}</strong>.</p>

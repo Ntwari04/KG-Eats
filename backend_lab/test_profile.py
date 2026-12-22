@@ -156,7 +156,7 @@ class PersonalInfoTests(PageHarness, unittest.TestCase):
         b = self.browser()
         for path, current in ((self.URL, 'Overview'), (f'{self.URL}/security', 'Security')):
             page = b.get(path).text
-            nav = re.search(r'(?s)<nav class="tabs" aria-label="Personal info">(.*?)</nav>', page).group(1)
+            nav = re.search(r'(?s)<nav class="tabs tabs-wrap" aria-label="Personal info">(.*?)</nav>', page).group(1)
             links = re.findall(r'<a href="([^"]+)"([^>]*)>(.*?)</a>', nav, re.S)
             self.assertEqual([(h, visible(t)) for h, _, t in links],
                              [(self.URL, 'Overview'), (f'{self.URL}/edit', 'Edit details'), (f'{self.URL}/security', 'Security')])

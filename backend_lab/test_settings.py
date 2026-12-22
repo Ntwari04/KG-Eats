@@ -318,7 +318,7 @@ class SettingsPageTests(PageHarness, unittest.TestCase):
         self.assertRegex(html, r'<h2>About us</h2>')
         self.assertIn('Kigali Eats', text)
         self.assertIn('Independent couriers', text)
-        self.assertRegex(html, r'<a class="link" href="/app/privacy">Privacy notice</a>')
+        self.assertRegex(html, r'<a class="link" href="/app/privacy\?from=about">Privacy notice</a>')
 
     def test_the_shipped_support_number_opens_a_chat_with_it(self):
         html = self.browser().get(ABOUT).text
