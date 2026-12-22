@@ -217,9 +217,9 @@ Found by reading `7de8e63` and `b7082a8`; not changed because they touch pricing
   is above the delivery fee base, or courier pay per km is above the fee per km (equal is allowed), checked on the
   values typed together. It applies only when that save changes one of those four figures, so a value saved before the
   rule existed does not block an unrelated save. Still open: whether a reason should be required for money settings.
-- **The price the customer saw.** Checkout shows a quote and the order is priced again when it is placed. If an admin
-  saves a new fee between the two (or another site has not refreshed yet, up to 5 seconds), the customer is charged a
-  total they did not see. Fix: send the quoted total with the order and show a "price changed" page on a mismatch.
+- **The price the customer saw.** Done (22 Dec 2026): checkout sends the total it showed, and an order that now prices
+  differently (higher or lower) is refused with the new total; nothing is ordered or charged. The JSON API checks it
+  when `quoted_total_rwf` is sent; a client that sends none is not checked.
 - **Going back to the file value.** Saving a value always stores a row, even if it equals the file's value, so a later
   edit of the config file for that setting is ignored. Decide whether "use the file value" should delete the row.
 - **Sweep and push read settings one attribute at a time.** Two values of one config can come from different versions

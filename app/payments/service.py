@@ -214,9 +214,9 @@ def expire_stale_payments(conn, now, cfg):
 
 def place_and_pay(conn, provider, customer_id, restaurant_id, items, address, distance_m, tip_rwf, key,
                   cfg, payer_phone, now, dropoff=None, min_order_rwf=0, max_tip_rwf=None, distance_method='straight',
-                  promo_code=None, closed=None):
+                  promo_code=None, closed=None, quoted_total_rwf=None):
     """Place an order and start its payment as one idempotent request.
-    closed: see placement.place_order.
+    closed, quoted_total_rwf: see placement.place_order.
 
     The same request sent twice (same customer and Idempotency-Key) returns the
     same order and the same payment: one order, one payment, one charge. A
@@ -227,7 +227,8 @@ def place_and_pay(conn, provider, customer_id, restaurant_id, items, address, di
     payer = normalize_phone(payer_phone)  # refuse a bad number before anything is written
     order = place_order(conn, customer_id, restaurant_id, items, address, distance_m, tip_rwf, key, cfg,
                         dropoff=dropoff, min_order_rwf=min_order_rwf, max_tip_rwf=max_tip_rwf,
-                        distance_method=distance_method, promo_code=promo_code, now=now, closed=closed)
+                        distance_method=distance_method, promo_code=promo_code, now=now, closed=closed,
+                        quoted_total_rwf=quoted_total_rwf)
     first = conn.execute(text(f'SELECT {_COLUMNS} FROM payments WHERE order_id = :o ORDER BY seq LIMIT 1'),
                          {'o': order['id']}).mappings().first()
     if first is None:

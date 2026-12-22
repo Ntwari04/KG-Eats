@@ -36,6 +36,15 @@ class BelowMinimumOrder(ValueError):
     """The food total is under the minimum order."""
 
 
+class PriceChanged(ValueError):
+    """The order now costs something other than the total the customer was shown."""
+
+    def __init__(self, total_rwf, quoted_rwf):
+        seen = f' (you saw {quoted_rwf:,} RWF)' if quoted_rwf >= 0 else ''
+        super().__init__(f'The price changed while you were checking out: it is now {total_rwf:,} RWF{seen}. '
+                         'Nothing was ordered or charged. Check the total and place the order again.')
+
+
 def normalize_items(items):
     """Check the cart and return it sorted. Only item_id and quantity are accepted."""
     if not isinstance(items, list) or not 1 <= len(items) <= 30:
@@ -97,8 +106,12 @@ def check_minimum(food_rwf, min_order_rwf):
 
 def place_order(conn, customer_id, restaurant_id, items, address, distance_m, tip_rwf, key, cfg,
                 dropoff=None, min_order_rwf=0, max_tip_rwf=None, distance_method='straight', promo_code=None, now=None,
-                closed=None):
+                closed=None, quoted_total_rwf=None):
     """items = [{'item_id': 'm1', 'quantity': 2}]. Returns the order row as a dict.
+
+    quoted_total_rwf, when given, is the total the customer was shown: a new order that now prices differently is
+    refused (PriceChanged). It is only compared, never used as a price, and is not part of the request hash, so a retry
+    of an order placed before still returns that order.
 
     closed, when given, is why new orders are not taken now (app/service_hours.py): a new order is refused with it
     (OrderingClosed), while a retry of an order placed before still returns that order.
@@ -150,6 +163,8 @@ def place_order(conn, customer_id, restaurant_id, items, address, distance_m, ti
     split = order_split(subtotal, distance_m, tip_rwf, restaurant['commission_bps'], cfg)
     promo = promos.claim(conn, code, customer_id, subtotal, now or datetime.now(timezone.utc)) if code else None
     discount = promo['discount_rwf'] if promo else 0
+    if quoted_total_rwf is not None and quoted_total_rwf != split.total_rwf - discount:
+        raise PriceChanged(split.total_rwf - discount, quoted_total_rwf)  # rolls back with the promo claim
     order_id = str(uuid.uuid4())
     conn.execute(text(
         'INSERT INTO orders (id, customer_id, restaurant_id, address, subtotal_rwf, delivery_rwf, '

@@ -34,7 +34,7 @@ from app import service_hours
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone
 from app.claims import ClaimUnavailable, claim_order
 from app.orders import InvalidTransition
-from app.placement import BelowMinimumOrder, ItemUnavailable
+from app.placement import BelowMinimumOrder, ItemUnavailable, PriceChanged
 from app.payments import service as payments
 from sqlalchemy.exc import DataError
 from app.payments.provider import ProviderError, SimulatedProvider
@@ -199,6 +199,7 @@ class QuoteBody(Strict):
 class OrderBody(QuoteBody):
     address: str
     payer_phone: str
+    quoted_total_rwf: int | None = None  # the total the client showed; a different price is refused with 409
 
 
 class OutcomeBody(Strict):
@@ -524,7 +525,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
                 body.tip_rwf, idempotency_key, pricing_cfg, body.payer_phone, now(),
                 dropoff=(body.lat, body.lng), min_order_rwf=delivery_cfg.min_order_rwf,
                 max_tip_rwf=delivery_cfg.max_tip_rwf, distance_method=method, promo_code=body.promo_code,
-                closed=ordering_closed())
+                closed=ordering_closed(), quoted_total_rwf=body.quoted_total_rwf)
             payment = result['payment']
             view = order_flow.get_order(conn, user['id'], result['order']['id'])
         response.status_code = 201 if payment['created'] else 200
@@ -811,6 +812,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     app.add_exception_handler(documents.ScanFailed, problem(503))
     app.add_exception_handler(sms.SmsError, problem(503))
     app.add_exception_handler(ItemUnavailable, problem(409))
+    app.add_exception_handler(PriceChanged, problem(409))
     app.add_exception_handler(BelowMinimumOrder, problem(422))
     app.add_exception_handler(service_hours.OrderingClosed, problem(409))
     app.add_exception_handler(delivery.OutOfDeliveryRange, problem(422))

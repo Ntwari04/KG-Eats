@@ -39,7 +39,7 @@ from app.claims import ClaimUnavailable, CourierBusy, CourierOffline, NotOffered
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone, text
 from app.orders import InvalidTransition, RoleNotAllowed
 from app.payments import service as payments
-from app.placement import BelowMinimumOrder, ItemUnavailable
+from app.placement import BelowMinimumOrder, ItemUnavailable, PriceChanged
 from app.web import charts
 from app.web import format as fmt
 from app.web import more
@@ -945,7 +945,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     @router.post('/checkout', dependencies=[Depends(same_origin)])
     def place_order(request: Request, key: str = Form(''), tip: str = Form('0'), landmark: str = Form(''),
                     payer_phone: str = Form(''), method: str = Form('momo'), pin: str = Form(''),
-                    promo: str = Form(''), user: dict = Depends(customer)):
+                    promo: str = Form(''), quoted: str | None = Form(None), user: dict = Depends(customer)):
         cart, here, redirect = checkout_inputs(request)
         if redirect:
             with db() as conn:  # a second tap after the cart was cleared: show the order that tap made
@@ -978,6 +978,9 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             if outcome == 'locked':
                 return refuse(429, WALLET_LOCKED)
         address = here[2] + (f': {landmark.strip()}' if landmark.strip() else '')
+        shown = None  # the total the page showed; anything that is not a whole figure counts as a different price
+        if quoted is not None:
+            shown = int(quoted) if quoted.isascii() and quoted.isdigit() and len(quoted) <= 12 else -1
         try:
             with db() as conn:
                 distance, measured_by = quoting.restaurant_distance(conn, cart['r'], here[0], here[1], delivery_cfg,
@@ -987,7 +990,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                         conn, user['id'], cart['r'], cart_items(cart), address, distance, tip_value, key, pricing_cfg,
                         dropoff=(here[0], here[1]), min_order_rwf=delivery_cfg.min_order_rwf,
                         max_tip_rwf=delivery_cfg.max_tip_rwf, distance_method=measured_by,
-                        promo_code=promo.strip() or None, now=now(), closed=app.state.ordering_closed())
+                        promo_code=promo.strip() or None, now=now(), closed=app.state.ordering_closed(),
+                        quoted_total_rwf=shown)
                     payments.pay_with_wallet(conn, user['id'], order['id'], now())
                     placed = {'order': order}
                 else:
@@ -996,7 +1000,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                         pricing_cfg, payer_phone, now(), dropoff=(here[0], here[1]),
                         min_order_rwf=delivery_cfg.min_order_rwf, max_tip_rwf=delivery_cfg.max_tip_rwf,
                         distance_method=measured_by, promo_code=promo.strip() or None,
-                        closed=app.state.ordering_closed())
+                        closed=app.state.ordering_closed(), quoted_total_rwf=shown)
         except wallet.InsufficientFunds:
             return refuse(409, 'Not enough money in your wallet. Add money, or pay by mobile money.')
         except payments.PaymentStateError as exc:
@@ -1009,7 +1013,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             return refuse(409, SOLD_OUT_MESSAGE)
         except (BelowMinimumOrder, delivery.OutOfDeliveryRange) as exc:
             return refuse(422, str(exc))
-        except service_hours.OrderingClosed as exc:
+        except (service_hours.OrderingClosed, PriceChanged) as exc:
             return refuse(409, str(exc))
         except ValueError as exc:
             return refuse(400, str(exc))

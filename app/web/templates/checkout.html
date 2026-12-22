@@ -62,6 +62,7 @@
   <form class="stack" method="post" action="/app/checkout">
     <input type="hidden" name="key" value="{{ key }}">
     <input type="hidden" name="tip" value="{{ tip }}">
+    <input type="hidden" name="quoted" value="{{ quote.total_rwf }}">
     {% if quote.promo_code %}<input type="hidden" name="promo" value="{{ quote.promo_code }}">{% endif %}
     <label>Landmark or directions
       <input type="text" name="landmark" value="{{ landmark or '' }}" maxlength="200" placeholder="Near the pharmacy, blue gate">
