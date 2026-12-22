@@ -608,12 +608,16 @@ def save(conn, store, group, form, admin_id, reason, now, loaded=None):
     if errors:
         raise SettingsError(errors)
     candidate = dict(current)
+    together = {}
     for setting, (_, value) in changes.items():
+        together.setdefault(setting.config, []).append((setting, value))
+    for name, items in together.items():
+        # all of a config's new values at once: two limits that depend on each other may only fit as a pair
         try:
-            candidate[setting.config] = replace(candidate[setting.config],
-                                                **{setting.field: _config_value(setting, value)})
+            candidate[name] = replace(candidate[name],
+                                      **{s.field: _config_value(s, value) for s, value in items})
         except (ValueError, TypeError) as exc:
-            errors.append(f'{setting.label}: {exc}')
+            errors.append(f"{', '.join(s.label for s, _ in items)}: {exc}")
     if errors:
         raise SettingsError(errors)
     for setting, (old, value) in changes.items():

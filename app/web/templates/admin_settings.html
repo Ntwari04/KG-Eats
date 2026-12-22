@@ -56,7 +56,7 @@
 
   <section class="panel settings-group" id="commissions" aria-labelledby="commissions-title">
     <div class="panel-head"><h3 id="commissions-title">Restaurant commissions</h3></div>
-    {% if saved_group == 'commission' %}<p class="notice" role="status">Saved. The owner has been told.</p>{% endif %}
+    {% if saved_group == 'commission' %}<p class="notice" role="status">Saved. The owner has been told.</p>{% elif saved_group == 'commission_same' %}<p class="notice" role="status">Nothing changed: that is already the commission.</p>{% endif %}
     <p class="caption">What Kigali Eats takes from each restaurant's food sales, for orders placed from now on. The owner is told. At most {{ ceiling|percent }}.</p>
     {% if error_group == 'commission' and errors %}
     <div class="error" role="alert"><p>Nothing was saved:</p><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>

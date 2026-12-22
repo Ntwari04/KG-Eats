@@ -417,7 +417,12 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         return response
 
     def error_page(request, status, message):
-        return page(request, 'error.html', status, message=message)
+        context = {'message': message}
+        if surface == 'all':  # one address for every role: "home" depends on who is looking
+            user = viewer(request)
+            if user and user['role'] in ('admin', 'restaurant', 'courier'):
+                context['my_home'] = surfaces.home(user['role'])  # 'home' itself is set for every page
+        return page(request, 'error.html', status, **context)
 
     app.state.error_page = error_page  # the API's request-size guard uses it for pages under /app
 
@@ -527,15 +532,20 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             response.delete_cookie(i18n.COOKIE)  # an English account must not inherit the last person's language
         return response
 
+    def signed_out():
+        """Back to sign-in, leaving nothing of this person on a shared device: not the cart or the delivery spot."""
+        response = RedirectResponse('/app/sign-in', status_code=303)
+        for name in (session_cookie, CART_COOKIE, LOCATION_COOKIE):
+            response.delete_cookie(name)
+        return response
+
     @router.post('/sign-out', dependencies=[Depends(same_origin)])
     def sign_out(request: Request):
         token = request.cookies.get(session_cookie)
         if token:  # end the session itself, not just this browser's copy of the cookie
             with db() as conn:
                 app.state.auth.revoke_token(conn, token, now())
-        response = RedirectResponse('/app/sign-in', status_code=303)
-        response.delete_cookie(session_cookie)
-        return response
+        return signed_out()
 
     @router.post('/sign-out-everywhere', dependencies=[Depends(same_origin)])
     def sign_out_everywhere(request: Request):
@@ -548,9 +558,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                     user = None
                 if user:
                     app.state.auth.sign_out_everywhere(conn, user['id'], now())
-        response = RedirectResponse('/app/sign-in', status_code=303)
-        response.delete_cookie(session_cookie)
-        return response
+        return signed_out()
 
     # --- location ---------------------------------------------------------------------------------------
     @router.get('/location')
@@ -1175,7 +1183,10 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         except (InvalidTransition, RoleNotAllowed):
             with db() as conn:
                 order = load_order(conn, user, order_id)
-            return tracking(request, order, 409, 'This order is already being prepared, so it can no longer be cancelled.')
+            why = {'cancelled': 'This order is already cancelled.',
+                   'delivered': 'This order was already delivered, so it can no longer be cancelled.'}.get(
+                order['status'], 'This order is already being prepared, so it can no longer be cancelled.')
+            return tracking(request, order, 409, why)
         return go(f'/app/orders/{order_id}')
 
     # --- C12: orders -------------------------------------------------------------------------------------
@@ -1952,7 +1963,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         return switch_promo(promo_id, user, False)
 
     # --- admin: settings (app/settings.py) -------------------------------------------------------------------
-    SAVED = {**settings.GROUPS, 'commission': 'Commission'}
+    SAVED = {**settings.GROUPS, 'commission': 'Commission', 'commission_same': 'Commission'}
 
     def render_settings(request, code=200, errors=None, group=None, typed=None, commission_for=None, loaded=None):
         store = app.state.settings
@@ -1982,14 +1993,14 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                              user: dict = Depends(admin)):
         try:
             with db() as conn:
-                settings.set_commission(conn, restaurant_id, commission[:20], app.state.onboarding.max_commission_bps,
-                                        user['id'], reason, now())
+                changed = settings.set_commission(conn, restaurant_id, commission[:20],
+                                                  app.state.onboarding.max_commission_bps, user['id'], reason, now())
         except settings.RestaurantNotFound:
             raise WebError(404, 'We could not find that restaurant.')
         except settings.SettingsError as exc:
             return render_settings(request, 400, exc.messages, 'commission', {'commission': commission[:20],
                                                                               'reason': reason[:400]}, restaurant_id)
-        return go('/app/admin/settings?saved=commission#commissions')
+        return go(f"/app/admin/settings?saved={'commission' if changed else 'commission_same'}#commissions")
 
     @router.post('/admin/settings/{group}', dependencies=[Depends(same_origin)])
     async def admin_save_settings(request: Request, group: str, user: dict = Depends(admin)):
