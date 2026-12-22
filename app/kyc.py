@@ -176,7 +176,7 @@ def _decide(conn, admin_id, courier_id, source, target, event, reason, reason_re
         raise ApplicationNotFound('No such application')
     # Approve and reinstate both end 'approved', so each names its one starting status.
     if current != source or not can_move(current, target):
-        raise KycStateError(f'Cannot move a {current} application to {target}')
+        raise KycStateError(f'This application is already {current}, so it cannot be changed to {target}.')
     conn.execute(text('UPDATE couriers SET status=:s, decided_at=:t, decided_by=:a, decision_reason=:r, '
                       'online = online AND :s = \'approved\', '
                       'online_changed_at = CASE WHEN online AND :s <> \'approved\' THEN :t ELSE online_changed_at END '
@@ -188,6 +188,13 @@ def _decide(conn, admin_id, courier_id, source, target, event, reason, reason_re
 
 
 def approve_courier(conn, admin_id, courier_id, reason=None, now=None):
+    _require_admin(conn, admin_id)
+    role = _role(conn, courier_id)
+    waiting = conn.execute(text("SELECT 1 FROM couriers WHERE user_id = :i AND status = 'pending'"),
+                           {'i': courier_id}).first()
+    if waiting and role not in ('customer', 'courier'):
+        raise KycStateError(f'This person now has a {role} account, so they cannot be approved as a courier. '
+                            'Reject the application instead.')
     result = _decide(conn, admin_id, courier_id, 'pending', 'approved', 'approved', reason, False, now)
     conn.execute(text("UPDATE users SET role = 'courier' WHERE id = :i AND role = 'customer'"),
                  {'i': courier_id})

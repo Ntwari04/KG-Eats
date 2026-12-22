@@ -21,7 +21,7 @@ class CourierNativeTest(PageHarness, unittest.TestCase):
         token = self.courier_token(located=False)
         r = self.api(token, 'GET', '/courier/online')
         self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(r.json(), {'online': True, 'may_go_online': True, 'status': 'approved'})
+        self.assertEqual(r.json(), {'online': True, 'may_go_online': True, 'status': 'approved', 'on_delivery': False})
         self.assertEqual(self.api(token, 'PATCH', '/courier/online', json={'online': False}).status_code, 200)
         self.assertFalse(self.api(token, 'GET', '/courier/online').json()['online'])
 

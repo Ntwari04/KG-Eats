@@ -48,7 +48,9 @@ void main() {
   });
 
   test('the online state is read from the server', () async {
-    final state = await api(200, {'online': true, 'may_go_online': true, 'status': 'approved'}).onlineState();
+    final state = await api(200, {'online': true, 'may_go_online': true, 'status': 'approved', 'on_delivery': true})
+        .onlineState();
+    expect(state.onDelivery, isTrue);
     expect(state.online, isTrue);
     expect(state.mayGoOnline, isTrue);
     expect(state.status, 'approved');

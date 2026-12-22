@@ -1,18 +1,18 @@
 {% extends "base.html" %}
-{% block title %}Confirm your new number{% endblock %}
+{% block title %}{{ t('p.new_number') }}{% endblock %}
 {% block body %}
 {% include "_personal_nav.html" %}
 <div class="pad stack">
-  <h3>Confirm your new number</h3>
-  <p class="muted">We texted a 6-digit code to {{ new|phone }}. Enter it to move your account to that number.</p>
+  <h3>{{ t('p.new_number') }}</h3>
+  <p class="muted">{{ t('p.new_number_body').replace('{phone}', new|phone) }}</p>
   <form class="stack" method="post" action="/app/more/personal/phone">
-    <label>6-digit code
+    <label>{{ t('p.code') }}
       <input class="code" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
     </label>
     {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-    <p class="caption">Your other devices will be signed out when the number changes.</p>
-    <button class="btn btn-pill" type="submit">Confirm number</button>
+    <p class="caption">{{ t('p.others_out') }}</p>
+    <button class="btn btn-pill" type="submit">{{ t('p.confirm_number') }}</button>
   </form>
-  <a class="link" href="/app/more/personal/edit">Use a different number</a>
+  <a class="link" href="/app/more/personal/edit">{{ t('p.other_number') }}</a>
 </div>
 {% endblock %}

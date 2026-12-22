@@ -25,11 +25,12 @@ class SignInResult {
 }
 
 class OnlineState {
-  const OnlineState({required this.online, required this.mayGoOnline, required this.status});
+  const OnlineState({required this.online, required this.mayGoOnline, required this.status, this.onDelivery = false});
 
   final bool online;
   final bool mayGoOnline;
   final String status; // approved, pending, suspended...
+  final bool onDelivery; // carrying an order: its location is still shared, online or not
 }
 
 /// The Kigali Eats courier API (app/api.py). Every call but sign-in sends the bearer token.
@@ -99,6 +100,7 @@ class CourierApi {
       online: data['online'] == true,
       mayGoOnline: data['may_go_online'] == true,
       status: data['status'] is String ? data['status'] as String : '',
+      onDelivery: data['on_delivery'] == true,
     );
   }
 

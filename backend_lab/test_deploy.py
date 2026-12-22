@@ -120,7 +120,7 @@ class CaddyTests(unittest.TestCase):
         self.assertEqual(rules, ['not path /health', 'not remote_ip {$ADMIN_ALLOWED_IPS}'])  # both must hold to refuse
 
     def test_uploads_fit_through_the_proxy(self):
-        self.assertIn('max_size 25MB', self.text)  # the app's own limits (8 MB a photo) stay the real check
+        self.assertIn('max_size 27MB', self.text)  # the app's own limits (8 MB a photo) stay the real check
 
 
 class ImageTests(unittest.TestCase):

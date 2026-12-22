@@ -48,8 +48,9 @@ class ShiftState {
 /// The courier's shift: online or offline on the server, and, while online, the phone's position sent every
 /// [positionInterval], with the screen off and the app in the background too.
 ///
-/// Going offline anywhere stops the sharing: here, on the courier site (the next position gets 409), or by an
-/// admin's suspension. A signed-out token (401) signs the app out.
+/// Going offline stops the sharing: here, on the courier site (the next position gets 409), or by an admin's
+/// suspension. The exception is an order in hand: its position is shared until it is delivered, when the server
+/// refuses the next one. A signed-out token (401) signs the app out.
 class ShiftController extends Notifier<ShiftState> {
   StreamSubscription<Fix>? _watch;
   Timer? _keepAlive;
@@ -69,15 +70,23 @@ class ShiftController extends Notifier<ShiftState> {
 
   /// Ask the server where we stand; resume sharing if the courier is online (after a restart, for example).
   Future<void> refresh() async {
+    await ref.read(sessionProvider.notifier).reload();
     try {
       final now = await _api.onlineState();
       if (!now.mayGoOnline && !now.online) {
-        _stopSharing();
-        state = ShiftState(phase: ShiftPhase.notApproved, message: _notApproved(now.status));
+        final message = _notApproved(now.status);
+        if (now.onDelivery) {
+          await _startSharing(ShiftPhase.notApproved, '$message $_carrying');
+        } else {
+          _stopSharing();
+          state = ShiftState(phase: ShiftPhase.notApproved, message: message);
+        }
         return;
       }
       if (now.online) {
         await _startSharing();
+      } else if (now.onDelivery) {
+        await _startSharing(ShiftPhase.offline, _carrying);
       } else {
         _stopSharing();
         state = state.copyWith(phase: ShiftPhase.offline, connectionTrouble: false);
@@ -118,8 +127,7 @@ class ShiftController extends Notifier<ShiftState> {
       await _failed(e, fallback: ShiftPhase.online);
       return;
     }
-    _stopSharing();
-    state = const ShiftState(phase: ShiftPhase.offline);
+    await refresh(); // stops the sharing, unless an order in hand still needs it
   }
 
   /// Before signing out: go offline on the server and stop the service.
@@ -138,16 +146,19 @@ class ShiftController extends Notifier<ShiftState> {
   }
 
   // --- sharing ---------------------------------------------------------------------------------------------
-  Future<void> _startSharing() => _starting ??= _start().whenComplete(() => _starting = null);
+  static const _carrying = 'Your location is still shared until you deliver the order you are carrying.';
 
-  Future<void> _start() async {
+  Future<void> _startSharing([ShiftPhase phase = ShiftPhase.online, String? message]) =>
+      _starting ??= _start(phase, message).whenComplete(() => _starting = null);
+
+  Future<void> _start(ShiftPhase phase, String? message) async {
     final problem = await _source.prepare();
     if (problem != null) {
       // online on the server but no location: offers will not count this courier as near
-      state = ShiftState(phase: ShiftPhase.online, problem: problem, message: _problemText(problem));
+      state = ShiftState(phase: phase, problem: problem, message: _problemText(problem));
       return;
     }
-    state = state.copyWith(phase: ShiftPhase.online, clearMessage: true, clearProblem: true);
+    state = state.copyWith(phase: phase, message: message, clearMessage: message == null, clearProblem: true);
     if (_watch != null) return;
     _watch = _source.watch().listen((fix) {
       _last = fix;
@@ -177,7 +188,8 @@ class ShiftController extends Notifier<ShiftState> {
     _sending = true;
     try {
       await _api.sendPosition(fix.lat, fix.lng, accuracy: fix.accuracy);
-      state = state.copyWith(lastSentAt: ref.read(clockProvider)(), connectionTrouble: false, clearMessage: true);
+      // offline or suspended but still carrying: the sentence saying why stays on screen
+      state = state.copyWith(lastSentAt: ref.read(clockProvider)(), connectionTrouble: false, clearMessage: state.online);
     } on ApiException catch (e) {
       if (e.offline) {
         _stopSharing();

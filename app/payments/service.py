@@ -178,7 +178,8 @@ def apply_outcome(conn, payment_id, outcome, now):
         set_payment(outcome)
         if order['payment_status'] == 'pending':
             conn.execute(text("UPDATE orders SET payment_status = 'failed' WHERE id = :o"), {'o': order_id})
-            notifications.payment_failed(conn, order_id)
+            if order['status'] != 'cancelled':  # nothing to try again on an order the customer cancelled
+                notifications.payment_failed(conn, order_id)
         _event(conn, payment_id, outcome, now)
         return result(outcome, True)
 

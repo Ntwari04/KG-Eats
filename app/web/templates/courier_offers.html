@@ -8,10 +8,10 @@
     <span class="brand">{{ mark(dark=True) }}<span>Kigali<br>Eats</span></span>
     <div class="hero-actions">
     <a class="icon-btn" href="/app/courier/notifications" aria-label="Notifications: {{ unread ~ ' unread' if unread else 'none unread' }}">{{ icon('bell') }}{% if unread %}<span class="icon-count" aria-hidden="true">{{ '9+' if unread > 9 else unread }}</span>{% endif %}</a>
-    <form method="post" action="/app/courier/online">
+    {% if not suspended %}<form method="post" action="/app/courier/online">
       <input type="hidden" name="online" value="{{ 'off' if online else 'on' }}">
       <button class="status-pill{% if online %} is-on{% endif %}" type="submit" aria-pressed="{{ 'true' if online else 'false' }}" aria-label="Your status: {{ 'online. Go offline' if online else 'offline. Go online' }}" data-online="{{ 'yes' if online else 'no' }}">{{ 'Online' if online else 'Offline' }}<span class="dot {{ 'on' if online else 'off' }}" aria-hidden="true"></span></button>
-    </form>
+    </form>{% endif %}
     </div>
   </div>
   <h1>{{ greeting }}{% if first %}, {{ first }}{% endif %}!</h1>
@@ -22,6 +22,7 @@
   </div>
 </header>
 <div class="pad">
+  {% if suspended %}<p class="error" role="alert">Your courier account is suspended, so you cannot take new orders. Finish the delivery you are carrying.</p>{% else %}
   <form method="post" action="/app/courier/online">
     <input type="hidden" name="online" value="{{ 'off' if online else 'on' }}">
     <button class="switch-card{% if online %} is-on{% endif %}" type="submit" aria-pressed="{{ 'true' if online else 'false' }}">
@@ -31,6 +32,7 @@
     </button>
   </form>
   <p class="caption" style="margin-top:10px">You see your pay before you accept. You can work for other apps too.</p>
+  {% endif %}
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   {% if current %}
   <div class="section-head"><h3>Your current delivery</h3><span class="pill pill-live">In progress</span></div>
@@ -53,6 +55,7 @@
     {% endfor %}
   </div>
   {% endif %}
+  {% if not suspended %}
   <div class="section-head"><h3>Orders ready now</h3>{% if online and offers %}<span class="badge">{{ offers|length }}</span>{% endif %}</div>
   {% if online %}<p class="caption">{% if located %}Orders within {{ radius_m|km }} of you come first. One nobody near takes in {{ widen_minutes }} minutes is open to every courier.{% else %}Share your location to see orders near you. Until then you only see orders nobody near has taken in {{ widen_minutes }} minutes.{% endif %}</p>{% endif %}
   <div style="margin-top:10px">
@@ -91,6 +94,7 @@
     {% endif %}
     {% endfor %}
   </div>
+  {% endif %}
   {% if online %}
   {% if in_app %}
   <p class="caption" data-in-app style="margin-top:20px">The Kigali Eats courier app shares your location while you are online, even with the screen off. Switch it off in the app when you stop.</p>

@@ -44,6 +44,18 @@ class SessionController extends AsyncNotifier<Session?> {
     return session;
   }
 
+  /// An applicant may have been approved since the app started: ask the server again.
+  Future<void> reload() async {
+    final session = state.value;
+    if (session == null || session.isCourier) return;
+    try {
+      final role = await ref.read(apiProvider).me();
+      if (role != session.role) state = AsyncData(Session(token: session.token, role: role));
+    } on ApiException {
+      // no connection: the next refresh asks again
+    }
+  }
+
   /// Forget the token here and end it on the server. Callers stop location sharing first.
   Future<void> signOut() async {
     final api = ref.read(apiProvider);

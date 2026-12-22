@@ -797,6 +797,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             with db() as conn:
                 dish = dish_details.get_dish(conn, restaurant_id, item_id)
                 nearby = {r['id']: r for r in deliverable(conn, here)}
+                shown_rating = reviews.summaries(conn, [restaurant_id], app.state.reviews)[restaurant_id]
         except dish_details.DishNotFound:
             raise WebError(404, 'We could not find that dish.')
         photo, alt = dish_photo(dish['name'], item_id, uploaded_photos([item_id]))
@@ -805,8 +806,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         base = f'/app/restaurants/{quote(restaurant_id, safe="")}/dishes/{quote(item_id, safe="")}'
         return page(request, 'dish.html', dish=dish, photo=photo, alt=alt, quantity=quantity, max_quantity=MAX_QUANTITY,
                     total_rwf=dish['price_rwf'] * quantity, info=nearby.get(restaurant_id), ingredients=ingredients,
-                    rating=dish_details.rating_text(dish['rating_tenths']), base=base,
-                    reviews=dish['review_count'])
+                    rating=shown_rating['rating'], base=base,  # hidden until there are enough, as on the menu
+                    reviews=shown_rating['review_count'])
 
     # --- C06, C07: cart ----------------------------------------------------------------------------------
     @router.post('/cart/add', dependencies=[Depends(same_origin)])
@@ -986,6 +987,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             if outcome == 'locked':
                 return refuse(429, WALLET_LOCKED)
         address = here[2] + (f': {landmark.strip()}' if landmark.strip() else '')
+        if len(address) < 5:  # a short saved name such as "Home" with no landmark: the pin says where it is
+            address = f'{address} ({PINNED.lower()})'
         shown = None  # the total the page showed; anything that is not a whole figure counts as a different price
         if quoted is not None:
             shown = int(quoted) if quoted.isascii() and quoted.isdigit() and len(quoted) <= 12 else -1
@@ -1361,6 +1364,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                   user: dict = Depends(restaurant)):
         try:
             new_price = None
+            if price in (None, '') and available in (None, ''):
+                raise ValueError('Enter a price in RWF.')
             if price not in (None, ''):
                 if not (price.isascii() and price.isdigit()) or len(price) > 12:
                     raise ValueError('Enter the price as a whole number of RWF, for example 4500.')
@@ -1456,6 +1461,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             report = earnings.restaurant_earnings(conn, user['id'])
             statement = payouts.restaurant_statement(conn, user['id'])
         stamp_payouts(statement['payouts'])
+        for row in report['orders']:  # Kigali dates, like the payouts above
+            row['created_at'] += timedelta(minutes=web_cfg.utc_offset_minutes)
         return page(request, 'restaurant_payouts.html', report=report, statement=statement, labels=PAYOUT_LABEL,
                     rtab='payouts', **shop(request, user=user))
 
@@ -1572,10 +1579,16 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         return go('/app/courier/apply')
 
     def render_offers(request, user, status=200, error=None):
+        suspended = False
         try:
             with db() as conn:
-                offers = kyc.list_offers(conn, user['id'], now(), operations_cfg.offer_radius_m,
-                                         operations_cfg.no_courier_minutes)
+                try:
+                    offers = kyc.list_offers(conn, user['id'], now(), operations_cfg.offer_radius_m,
+                                             operations_cfg.no_courier_minutes)
+                except PermissionError:  # suspended: no new orders, but the one in hand still has to arrive
+                    offers, suspended = [], True
+                    if not order_flow.list_courier_orders(conn, user['id']):
+                        raise
                 located = conn.execute(text('SELECT 1 FROM courier_positions WHERE courier_id = :c AND '
                                             'recorded_at >= :t'), {'c': user['id'], 't': now() - timedelta(
                                                 seconds=kyc.OFFER_POSITION_SECONDS)}).first() is not None
@@ -1596,6 +1609,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         done_today = sum(1 for d in report['deliveries'] if (d['delivered_at'] + offset).date() == today)
         hour = local_now().hour
         return page(request, 'courier_offers.html', status, offers=offers, current=current, error=error,
+                    suspended=suspended,
                     located=located, radius_m=operations_cfg.offer_radius_m,
                     widen_minutes=operations_cfg.no_courier_minutes,
                     online=online, ctab='offers', first=first_name(name), done_today=done_today,

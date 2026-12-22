@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 
 from app import wallet as wallet_service  # noqa: E402
 from app.web import format as fmt  # noqa: E402
+from app.reviews import ReviewsConfig  # noqa: E402
 from app.web.config import WebConfig, load_web_config  # noqa: E402
 
 WEB = ROOT / 'app' / 'web'
@@ -1168,8 +1169,14 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertIn('No reviews yet', t)
         self.assertNotRegex(t, r'\d\.\d \(\d+ review')  # no star number at all
 
+    def show_scores_after_one_rating(self):
+        before = self.app.state.reviews
+        self.addCleanup(setattr, self.app.state, 'reviews', before)
+        self.app.state.reviews = ReviewsConfig(min_ratings_shown=1, comments_shown=before.comments_shown)
+
     def test_the_rating_pill_shows_the_real_average_and_the_review_count(self):
         self.clear_reviews()
+        self.show_scores_after_one_rating()
         b = self.browser()
         oid = self.delivered_order(b)
         b.post(f'/app/orders/{oid}/review', data={'stars': '4'})
@@ -1447,6 +1454,7 @@ class PageTests(PageHarness, unittest.TestCase):
 
     def test_a_delivered_order_can_be_rated_once_from_the_tracking_page(self):
         self.clear_reviews()
+        self.show_scores_after_one_rating()
         b = self.browser()
         oid = self.delivered_order(b)
         page = b.get(f'/app/orders/{oid}').text

@@ -82,13 +82,14 @@ class StreamLimit:
     Content-Length (the header guard catches the rest before reading anything). Past the limit the app is told the
     client went away, whatever it would answer is dropped, and refuse(request) answers instead."""
 
-    def __init__(self, app, limit, refuse):
-        self.app, self.limit, self.refuse = app, limit, refuse
+    def __init__(self, app, limit, refuse, larger=None):
+        self.app, self.limit, self.refuse, self.larger = app, limit, refuse, larger or {}
 
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http':
             return await self.app(scope, receive, send)
         seen, over, started = 0, False, False
+        limit = self.larger.get(scope['path'], self.limit)
 
         async def counted():
             nonlocal seen, over
@@ -97,7 +98,7 @@ class StreamLimit:
             message = await receive()
             if message['type'] == 'http.request':
                 seen += len(message.get('body', b''))
-                if seen > self.limit:
+                if seen > limit:
                     over = True
                     return {'type': 'http.disconnect'}
             return message
@@ -260,6 +261,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     app = FastAPI(title='Kigali Eats API', docs_url='/docs' if docs_enabled else None,
                   redoc_url='/redoc' if docs_enabled else None, openapi_url='/openapi.json' if docs_enabled else None)
     app.state.body_limit = body_limit
+    larger_limits = {'/app/courier/apply': 3 * documents_cfg.max_bytes + 64 * 1024}  # the one form with three photos
     # the customer site's "Become a courier" card opens the courier site (None: the card is left out there)
     app.state.courier_site_url = check_site_url(courier_site_url) if courier_site_url else None
     # and its "Add your restaurant" door opens the restaurant site
@@ -347,11 +349,11 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     async def limit_body(request: Request, call_next):
         """Refuse an oversized request from its Content-Length header, before any of it is read."""
         length = request.headers.get('content-length', '')
-        if length.isascii() and length.isdigit() and int(length) > body_limit:
+        if length.isascii() and length.isdigit() and int(length) > larger_limits.get(request.url.path, body_limit):
             return too_large(request)
         return await call_next(request)
 
-    app.add_middleware(StreamLimit, limit=body_limit, refuse=too_large)  # a body with no Content-Length, as it arrives
+    app.add_middleware(StreamLimit, limit=body_limit, refuse=too_large, larger=larger_limits)  # a body with no Content-Length, as it arrives
 
     @app.middleware('http')
     async def log_requests(request: Request, call_next):
@@ -668,11 +670,14 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     def courier_online_state(user: dict = Depends(roles('courier'))):
         """Whether this courier is online now and may go online: the native app shows its switch from this."""
         with db() as conn:
-            row = conn.execute(order_flow.text('SELECT status, online FROM couriers WHERE user_id = :i'),
-                               {'i': user['id']}).one_or_none()
+            row = conn.execute(order_flow.text(
+                'SELECT status, online, EXISTS(SELECT 1 FROM orders o WHERE o.courier_id = c.user_id '
+                "AND o.status IN ('ready', 'picked_up')) AS on_delivery FROM couriers c WHERE user_id = :i"),
+                {'i': user['id']}).one_or_none()
         if row is None:
             raise HTTPException(403, 'Only couriers have an online state')
-        return {'online': bool(row.online), 'may_go_online': kyc.may_take_offers(row.status), 'status': row.status}
+        return {'online': bool(row.online), 'may_go_online': kyc.may_take_offers(row.status), 'status': row.status,
+                'on_delivery': bool(row.on_delivery)}
 
     @app.patch('/courier/online')
     def courier_online(body: OnlineBody, user: dict = Depends(roles('courier'))):

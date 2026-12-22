@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Confirm it's you{% endblock %}
+{% block title %}{{ t('p.confirm_you') }}{% endblock %}
 {% block body %}
 {% include "_personal_nav.html" %}
 <div class="pad stack">
-  <h3>Confirm it's you</h3>
-  <p class="muted">To change your details we text a 6-digit code to {{ user.phone|phone }}. There is no password to remember.</p>
+  <h3>{{ t('p.confirm_you') }}</h3>
+  <p class="muted">{{ t('p.confirm_you_body').replace('{phone}', user.phone|phone) }}</p>
   {% if sent %}
   <form class="stack" method="post" action="/app/more/personal/verify">
-    <label>6-digit code
+    <label>{{ t('p.code') }}
       <input class="code" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
     </label>
     {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-    <p class="caption">We sent it to {{ user.phone|phone }}. It expires soon, and wrong codes are limited.</p>
-    <button class="btn btn-pill" type="submit">Confirm</button>
+    <p class="caption">{{ t('p.sent').replace('{phone}', user.phone|phone) }}</p>
+    <button class="btn btn-pill" type="submit">{{ t('p.confirm') }}</button>
   </form>
   {% elif error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   <form method="post" action="/app/more/personal/verify/send">
-    <button class="btn {% if sent %}btn-secondary {% endif %}btn-pill" type="submit">{% if sent %}Send a new code{% else %}Text me a code{% endif %}</button>
+    <button class="btn {% if sent %}btn-secondary {% endif %}btn-pill" type="submit">{% if sent %}{{ t('p.new_code') }}{% else %}{{ t('p.text_me') }}{% endif %}</button>
   </form>
 </div>
 {% endblock %}

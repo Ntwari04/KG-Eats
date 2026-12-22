@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Security{% endblock %}
+{% block title %}{{ t('p.security') }}{% endblock %}
 {% block body %}
 {% include "_personal_nav.html" %}
 <div class="pad stack">
   <div class="card">
-    <p class="strong">How you sign in</p>
-    <p class="caption">There is no password to remember or change. Each time you sign in we text a 6-digit code to your phone, and changes to your details need a fresh code too. Keep your phone safe.</p>
+    <p class="strong">{{ t('p.how') }}</p>
+    <p class="caption">{{ t('p.how_body') }}</p>
   </div>
   <form method="post" action="/app/sign-out-everywhere">
-    <p class="caption">Lost a phone, or signed in on a shared one? This ends every session of yours, on every device.</p>
-    <button class="btn btn-secondary btn-pill" type="submit">Sign out everywhere</button>
+    <p class="caption">{{ t('p.everywhere_note') }}</p>
+    <button class="btn btn-secondary btn-pill" type="submit">{{ t('p.everywhere') }}</button>
   </form>
 </div>
 {% endblock %}

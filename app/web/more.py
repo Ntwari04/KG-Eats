@@ -68,13 +68,16 @@ def mount(router, app, *, page, go, db, now, customer, same_origin, set_session,
                     wallet_on=wallet_cfg.enabled, courier_link=courier_link)
 
     # --- overview ------------------------------------------------------------------------------------------
+    def born_text(born, language):
+        return f'{born:%d/%m/%Y}' if i18n.normalize(language) == 'fr' else profile.date_text(born)
+
     @router.get('/more/personal')
     def personal_overview(request: Request, saved: str = '', user: dict = Depends(customer)):
         with db() as conn:
             info = profile.load(conn, user['id'])
         born = info['date_of_birth']
         return personal(request, 'personal.html', ptab='overview', info=info, saved=saved == '1',
-                        born=profile.date_text(born) if born else None,
+                        born=born_text(born, info['language']) if born else None,
                         gender=profile.GENDERS.get(info['gender']))
 
     # --- confirm it's really them --------------------------------------------------------------------------
@@ -473,13 +476,22 @@ def mount(router, app, *, page, go, db, now, customer, same_origin, set_session,
         return response
 
     @router.post('/more/address/{address_id}/delete', dependencies=[Depends(same_origin)])
-    def address_delete(address_id: str, user: dict = Depends(customer)):
+    def address_delete(request: Request, address_id: str, user: dict = Depends(customer)):
+        here = read_location(request)
         try:
             with db() as conn:
+                gone = next((a for a in addresses.list_for(conn, user['id']) if str(a['id']) == address_id), None)
                 addresses.remove(conn, user['id'], address_id)
+                default = addresses.default_for(conn, user['id'])
         except addresses.AddressNotFound:
             raise web_error(404, 'We could not find that address.')
-        return go(ADDRESS)
+        response = go(ADDRESS)
+        if gone and here and here == (float(gone['lat']), float(gone['lng']), gone['label']):
+            if default:  # orders were going to the deleted address: send them to the new default instead
+                write_location(request, response, default['lat'], default['lng'], default['label'])
+            else:
+                response.delete_cookie('ke_loc')
+        return response
 
     # === rating and review =====================================================================================
     REVIEWS = '/app/more/reviews'

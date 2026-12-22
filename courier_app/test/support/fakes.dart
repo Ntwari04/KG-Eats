@@ -12,6 +12,7 @@ class FakeApi extends CourierApi {
 
   bool online = false;
   bool mayGoOnline = true;
+  bool onDelivery = false;
   String status = 'approved';
   String role = 'courier';
   final positions = <(double, double)>[];
@@ -26,7 +27,7 @@ class FakeApi extends CourierApi {
   @override
   Future<OnlineState> onlineState() async {
     if (stateError != null) throw stateError!;
-    return OnlineState(online: online, mayGoOnline: mayGoOnline, status: status);
+    return OnlineState(online: online, mayGoOnline: mayGoOnline, status: status, onDelivery: onDelivery);
   }
 
   @override

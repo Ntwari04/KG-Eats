@@ -1,34 +1,35 @@
 {% extends "base.html" %}
-{% block title %}Edit details{% endblock %}
+{% block title %}{{ t('p.edit') }}{% endblock %}
 {% block body %}
 {% include "_personal_nav.html" %}
+{% set gender_names = {'female': t('gender.female'), 'male': t('gender.male'), 'other': t('gender.other'), 'prefer_not_to_say': t('gender.prefer_not_to_say')} %}
 {% macro problem(name) %}{% if errors.get(name) %}<p class="field-error" id="err-{{ name }}" role="alert">{{ errors[name] }}</p>{% endif %}{% endmacro %}
 <form class="pad stack" method="post" action="/app/more/personal/edit" novalidate>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  <label>Full name
+  <label>{{ t('p.full_name') }}
     <input type="text" name="full_name" value="{{ form.full_name }}" maxlength="60" autocomplete="name"{% if errors.get('full_name') %} class="input-error" aria-invalid="true" aria-describedby="err-full_name"{% endif %}>
   </label>
   {{ problem('full_name') }}
-  <label>Email
+  <label>{{ t('p.email') }}
     <input type="email" name="email" value="{{ form.email }}" maxlength="120" autocomplete="email"{% if errors.get('email') %} class="input-error" aria-invalid="true" aria-describedby="err-email"{% endif %}>
   </label>
   {{ problem('email') }}
-  <label>Date of birth
+  <label>{{ t('p.born') }}
     <input type="date" name="date_of_birth" value="{{ form.date_of_birth }}" max="{{ today }}" autocomplete="bday"{% if errors.get('date_of_birth') %} class="input-error" aria-invalid="true" aria-describedby="err-date_of_birth"{% endif %}>
   </label>
   {{ problem('date_of_birth') }}
-  <label>Gender
+  <label>{{ t('p.gender') }}
     <select name="gender"{% if errors.get('gender') %} class="input-error" aria-invalid="true" aria-describedby="err-gender"{% endif %}>
-      <option value="">Prefer not to choose</option>
-      {% for key, label in genders.items() %}<option value="{{ key }}"{% if form.gender == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      <option value="">{{ t('p.no_choice') }}</option>
+      {% for key, label in genders.items() %}<option value="{{ key }}"{% if form.gender == key %} selected{% endif %}>{{ gender_names[key] }}</option>{% endfor %}
     </select>
   </label>
   {{ problem('gender') }}
-  <label>Phone number
+  <label>{{ t('p.phone') }}
     <input type="tel" name="phone" value="{{ form.phone }}" autocomplete="tel"{% if errors.get('phone') %} class="input-error" aria-invalid="true" aria-describedby="err-phone"{% endif %}>
   </label>
   {{ problem('phone') }}
-  <p class="caption">If you change your phone number we text a code to the new number before it takes effect.</p>
-  <button class="btn btn-pill" type="submit">Save changes</button>
+  <p class="caption">{{ t('p.phone_note') }}</p>
+  <button class="btn btn-pill" type="submit">{{ t('p.save') }}</button>
 </form>
 {% endblock %}

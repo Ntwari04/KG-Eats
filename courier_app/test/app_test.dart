@@ -61,4 +61,20 @@ void main() {
     expect(find.text('Go online'), findsNothing);
     expect(find.text('Your application'), findsWidgets);
   });
+
+  testWidgets('an applicant approved while the app is open gets the switch on return', (tester) async {
+    api.role = 'customer';
+    api.mayGoOnline = false;
+    api.status = 'pending';
+    await start(tester);
+    expect(find.text('Go online'), findsNothing);
+    api.role = 'courier';
+    api.mayGoOnline = true;
+    api.status = 'approved';
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Go online'), findsOneWidget);
+    expect(find.text('Your application'), findsNothing);
+  });
 }

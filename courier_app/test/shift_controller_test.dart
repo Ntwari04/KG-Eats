@@ -58,6 +58,40 @@ void main() {
     expect(api.positions, isEmpty);
   });
 
+  test('going offline while carrying an order keeps sharing until it is delivered', () async {
+    await shift().goOnline();
+    api.onDelivery = true;
+    await shift().goOffline();
+    expect(state().phase, ShiftPhase.offline);
+    expect(state().message, contains('until you deliver'));
+    location.move(-1.94, 30.06);
+    await settle();
+    expect(api.positions, [(-1.94, 30.06)]);
+    expect(state().message, contains('until you deliver'));
+    // delivered: the server refuses the next position and the sharing ends
+    api.nextPositionError = ApiException(409, 'You are offline, so your location is not shared.');
+    location.move(-1.95, 30.07);
+    await settle();
+    location.move(-1.96, 30.08);
+    await settle();
+    expect(api.positions, [(-1.94, 30.06)]);
+    expect(state().phase, ShiftPhase.offline);
+  });
+
+  test('a suspended courier carrying an order keeps sharing', () async {
+    await shift().goOnline();
+    api
+      ..online = false
+      ..mayGoOnline = false
+      ..status = 'suspended'
+      ..onDelivery = true;
+    await shift().refresh();
+    expect(state().phase, ShiftPhase.notApproved);
+    location.move(-1.94, 30.06);
+    await settle();
+    expect(api.positions, [(-1.94, 30.06)]);
+  });
+
   test('an online courier who reopens the app shares again without a tap', () async {
     container.dispose();
     api.online = true;

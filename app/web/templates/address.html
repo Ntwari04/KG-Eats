@@ -1,36 +1,36 @@
 {% extends "base.html" %}
-{% block title %}Delivery address{% endblock %}
+{% block title %}{{ t('a.title') }}{% endblock %}
 {% block body %}
 <div class="pad stack personal-head">
   <a class="link" href="/app/more">{{ t('more.back') }}</a>
   <h2>{{ t('more.address') }}</h2>
 </div>
 <div class="pad stack">
-  {% if saved %}<p class="notice" role="status">Address saved.</p>{% endif %}
+  {% if saved %}<p class="notice" role="status">{{ t('a.saved') }}</p>{% endif %}
   {% if rows %}
   <ul class="address-list">
     {% for a in rows %}
     <li class="address-card{% if a.is_default %} is-default{% endif %}">
       <div class="address-main">
-        <p class="strong">{{ a.label }}{% if a.is_default %} <span class="badge">Default</span>{% endif %}</p>
+        <p class="strong">{{ a.label }}{% if a.is_default %} <span class="badge">{{ t('a.default') }}</span>{% endif %}</p>
         {% if a.landmark %}<p class="caption">{{ a.landmark }}</p>{% endif %}
       </div>
       <div class="address-actions">
         {% if not a.is_default %}
-        <form method="post" action="/app/more/address/{{ a.id }}/default"><button class="btn btn-secondary" type="submit">Make default</button></form>
+        <form method="post" action="/app/more/address/{{ a.id }}/default"><button class="btn btn-secondary" type="submit">{{ t('a.make_default') }}</button></form>
         {% endif %}
-        <form method="post" action="/app/more/address/{{ a.id }}/delete"><button class="btn btn-destructive" type="submit" aria-label="Delete {{ a.label }}">Delete</button></form>
+        <form method="post" action="/app/more/address/{{ a.id }}/delete"><button class="btn btn-destructive" type="submit" aria-label="{{ t('a.delete') }} {{ a.label }}">{{ t('a.delete') }}</button></form>
       </div>
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="muted">No saved addresses yet. Add one and your orders go there automatically.</p>
+  <p class="muted">{{ t('a.none') }}</p>
   {% endif %}
   {% if rows|length < limit %}
-  <a class="btn btn-pill" href="/app/more/address/new">Add new address</a>
+  <a class="btn btn-pill" href="/app/more/address/new">{{ t('a.add') }}</a>
   {% else %}
-  <p class="caption">You have saved {{ limit }} addresses, the most you can keep. Delete one to add another.</p>
+  <p class="caption">{{ t('a.full').replace('{n}', limit|string) }}</p>
   {% endif %}
 </div>
 {% endblock %}

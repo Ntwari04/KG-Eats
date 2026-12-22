@@ -225,7 +225,7 @@ class HardeningTests(PageHarness, unittest.TestCase):
         b = self.browser()
 
         def body():
-            for _ in range(self.app.state.body_limit // 65536 + 4):
+            for _ in range(3 * self.app.state.body_limit // 65536 + 4):  # this form carries three photos
                 yield b'x' * 65536
 
         r = b.post('/app/courier/apply', content=body(), headers={'Content-Type': 'multipart/form-data; boundary=zz'})
