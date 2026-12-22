@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Refunds{% endblock %}
+{% block body %}
+<div class="pad">
+  <div class="page-title"><div><h2>Refunds</h2><p>Send the money from your mobile money account, then record it here. Recording sends nothing by itself and cannot be undone.</p></div></div>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% for r in owed %}
+  <section class="panel" aria-labelledby="refund-{{ r.payment_id }}">
+    <div class="panel-head"><h3 id="refund-{{ r.payment_id }}">{{ r.amount_rwf|rwf }} to {{ r.payer_phone|phone }}</h3></div>
+    <p class="caption">{{ 'Second payment' if r.payment_status == 'refund_due' else 'Cancelled order' }} · <a class="link" href="/app/admin/orders/{{ r.order_id }}">Order #{{ r.order_id[:8] }}</a> · {{ r.restaurant_name }} · {{ r.when }}</p>
+    <form class="settings-form" method="post" action="/app/admin/refunds/{{ r.payment_id }}">
+      <label>Reason
+        <input name="reason" required minlength="5" maxlength="300" value="{{ typed.reason if typed_for == r.payment_id else '' }}">
+      </label>
+      <label>Transaction reference
+        <input name="reference" required minlength="3" maxlength="100" autocomplete="off" value="{{ typed.reference if typed_for == r.payment_id else '' }}">
+      </label>
+      <div class="field-wide settings-actions"><button class="btn" type="submit" aria-label="Record refund of {{ r.amount_rwf|rwf }} for order {{ r.order_id[:8] }}">Record refund</button></div>
+    </form>
+  </section>
+  {% else %}
+  <section class="panel"><div class="empty"><p class="muted">No money is owed back right now.</p></div></section>
+  {% endfor %}
+  <section class="panel" aria-labelledby="latest-refunds">
+    <div class="panel-head"><h3 id="latest-refunds">Refunds made</h3></div>
+    {% if latest %}
+    <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>When</th><th>Order</th><th>Amount</th><th>Reference</th><th>Reason</th></tr></thead>
+      <tbody>
+        {% for f in latest %}
+        <tr><td class="nowrap">{{ f.when }}</td><td><a class="link" href="/app/admin/orders/{{ f.order_id }}">#{{ f.order_id[:8] }}</a></td><td class="strong nowrap">{{ f.amount_rwf|rwf }}</td><td>{{ f.reference }}</td><td>{{ f.reason }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="empty"><p class="muted">No refunds yet.</p></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

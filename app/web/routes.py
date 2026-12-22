@@ -29,7 +29,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pathlib import Path
 
-from app import scanner as scanning
+from app import scanner as scanning, refunds
 from app import surfaces
 from app import tracking as courier_tracking
 from app import admin_search, push, dish_photos, favourites, notifications, onboarding, payouts, promos, reorder, reviews, settings
@@ -2020,6 +2020,36 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             row['when'] = (row['created_at'] + offset).strftime('%d %b, %H:%M')
         return page(request, 'admin_payouts.html', code, owed=owed, latest=latest, error=error,
                     labels=PAYOUT_LABEL, demo=simulated_payments, atab='payouts')
+
+    # --- admin: refunds (app/refunds.py) ------------------------------------------------------------------
+    def render_refunds(request, user, code=200, error=None, typed=None, typed_for=None):
+        with db() as conn:
+            owed = refunds.due(conn, user['id'])
+            latest = refunds.recent(conn, user['id'])
+        offset = timedelta(minutes=web_cfg.utc_offset_minutes)
+        for row, moment in [(r, 'since') for r in owed] + [(r, 'created_at') for r in latest]:
+            row['when'] = (row[moment] + offset).strftime('%d %b, %H:%M')
+        return page(request, 'admin_refunds.html', code, owed=owed, latest=latest, error=error, typed=typed or {},
+                    typed_for=typed_for, atab='refunds')
+
+    @router.get('/admin/refunds')
+    def admin_refunds(request: Request, user: dict = Depends(admin)):
+        return render_refunds(request, user)
+
+    @router.post('/admin/refunds/{payment_id}', dependencies=[Depends(same_origin)])
+    def admin_record_refund(request: Request, payment_id: str, reason: str = Form(''), reference: str = Form(''),
+                            user: dict = Depends(admin)):
+        typed = {'reason': reason[:300], 'reference': reference[:100]}
+        try:
+            with db() as conn:
+                refunds.record(conn, user['id'], payment_id, reason, reference, now())
+        except refunds.PaymentNotFound:
+            raise WebError(404, 'We could not find that payment.')
+        except refunds.RefundStateError as exc:
+            return render_refunds(request, user, 409, str(exc))
+        except ValueError as exc:
+            return render_refunds(request, user, 400, str(exc), typed, payment_id)
+        return go('/app/admin/refunds')
 
     # --- admin: review comments ---------------------------------------------------------------------------
     @router.get('/admin/reviews')

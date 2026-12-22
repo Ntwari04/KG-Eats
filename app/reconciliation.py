@@ -42,6 +42,7 @@ def reconciliation_report(conn, now, cfg, since=None):
     report['refund_due_payments'] = _rows(conn, (
         "SELECT pay.id AS payment_id, pay.order_id, pay.amount_rwf, pay.updated_at FROM payments pay "
         f"JOIN orders o ON o.id = pay.order_id WHERE pay.status = 'refund_due' AND {_SINCE} "
+        'AND NOT EXISTS (SELECT 1 FROM refunds f WHERE f.payment_id = pay.id) '
         'ORDER BY pay.seq'), **p)
     report['stuck_pending_payments'] = _rows(conn, (
         "SELECT pay.id AS payment_id, pay.order_id, pay.amount_rwf, pay.created_at FROM payments pay "

@@ -69,6 +69,12 @@ def order_moved(conn, row, target, actor_id):
                f"Order #{row['id'][:8]} was cancelled. Do not cook it.", '/app/restaurant/orders')
 
 
+def refund_sent(conn, customer_id, order_id, amount_rwf):
+    notify(conn, customer_id, 'refund_sent', 'Refund sent',
+           f'We sent {amount_rwf:,} RWF back to the number you paid from, for order #{order_id[:8]}.',
+           f'/app/orders/{order_id}')
+
+
 def order_paid(conn, order_id):
     row = conn.execute(text(
         'SELECT r.owner_id, (SELECT COALESCE(sum(quantity), 0) FROM order_items WHERE order_id = o.id) AS items '

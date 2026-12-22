@@ -23,8 +23,8 @@ what the code does today, requirement by requirement, and lists what was built t
 | Customer (C1-C18) | 6 | 9 | 3 | 18 |
 | Restaurant (R1-R12) | 4 | 4 | 4 | 12 |
 | Courier (K1-K11) | 3 | 3 | 5 | 11 |
-| Admin (A1-A11) | 3 | 4 | 4 | 11 |
-| **Functional total** | **16** | **20** | **16** | **52** |
+| Admin (A1-A11) | 3 | 5 | 3 | 11 |
+| **Functional total** | **16** | **21** | **15** | **52** |
 | Pricing and payments (P1-P13) | 4 | 5 | 4 | 13 |
 | Non-functional (N1-N11) | 1 | 8 | 2 | 11 |
 
@@ -81,7 +81,7 @@ The rates are placeholders. Every setting that needs a team decision is listed i
 | C12 | Optional tip, 100% to the courier | S | Built | Preset chips and a custom amount, capped at 50,000 RWF. |
 | C13 | Rate the restaurant and the courier | S | Partly | Restaurant rating (1-5 stars and a comment) after delivery. No courier rating. |
 | C14 | Report a problem; reach support in-app or on WhatsApp | M | Partly | A WhatsApp link only (More, About us). No in-app problem report. |
-| C15 | Cancel under defined rules | M | Partly | The customer can cancel only while the order is "placed". A paid cancellation moves to "refund pending"; no refund is paid out (only wallet refunds exist, and the wallet is off). |
+| C15 | Cancel under defined rules | M | Partly | The customer can cancel only while the order is "placed". A paid cancellation moves to "refund pending"; an admin sends the money by hand and records it (22 Dec 2026). |
 | C16 | Kinyarwanda, English and French | S | Partly | English and French, French a draft, and only the bottom bar and More screens are translated. |
 | C17 | Group order sharing the delivery cost | C | Not built | |
 | C18 | Scheduled orders and promo codes | C | Partly | Promo codes built (see below). Scheduled orders not built. |
@@ -127,7 +127,7 @@ The rates are placeholders. Every setting that needs a team decision is listed i
 | A2 | Courier KYC queue; approve, reject, suspend | M | Built | With a required reason, a document viewer, and reinstatement. |
 | A3 | Restaurant onboarding review | M | Built | |
 | A4 | Manual dispatch and reassignment | M | Not built | Suspending a courier releases unclaimed jobs; there is no assign or reassign action. |
-| A5 | Refunds and disputes with reason and audit trail | M | Not built | Orders reach "refund pending" and appear in the reconciliation report; nothing pays or records a refund decision. |
+| A5 | Refunds and disputes with reason and audit trail | M | Partly | Full refunds are sent by hand and recorded with a reason and transaction reference, kept unchangeable (22 Dec 2026). No disputes, partial refunds or automatic payout. |
 | A6 | Configure fees, pay rates, commission, zones | M | Partly | Rates live in `config/*.json`, edited by hand and applied on restart. Commission is set per restaurant at approval. Promo codes have an admin form. No zones. |
 | A7 | Finance view: collections, payouts, commissions, reconciliation | M | Partly | A reconciliation report, an admin payouts screen, and delivered totals. No comparison against provider reports. |
 | A8 | Role-based admin access; full audit log | M | Partly | A single admin role. Append-only event tables for orders, payments, couriers, catalogue and sign-ins, with a sign-in trail screen. Promo creation, payouts and review hiding are not recorded in them. |
@@ -241,7 +241,7 @@ These exist in the code and have tests, but the draft does not describe them.
 1. **Real mobile-money payment** (C8, P6): a real provider, its webhook, and verification. Blocks any pilot.
 2. **Cash on delivery and tiers** (P7, courier tiers): the draft itself flags the conflict that cash is a must-have
    while couriers start without the right to carry cash.
-3. **Refunds and disputes** (A5, P8, C14): today a paid cancellation only reaches "refund pending".
+3. **Refunds and disputes** (A5, P8, C14): full refunds can be recorded; disputes, partial refunds and sending the money through the provider are missing.
 4. **Pickup and delivery codes** (K5, R6): the order flow currently trusts the buttons.
 5. **Quote expiry and ETA** (C7, P4, C10).
 6. **Courier checks** (KYC table): liveness, licence expiry, insurance, emergency contact, appeals.
