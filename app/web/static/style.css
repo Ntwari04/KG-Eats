@@ -1010,3 +1010,6 @@ button[aria-busy="true"]::after { content: '…'; margin-left: .15em; }
 .push-card .row-title { font-size: 15px; }
 .push-card .btn { width: auto; flex: none; }
 @media (max-width: 420px) { .push-card { flex-wrap: wrap; } .push-card .btn { width: 100%; } }
+.handover { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 2px; font-weight: 600; }
+.handover strong { font-size: 24px; letter-spacing: 4px; font-variant-numeric: tabular-nums; }
+.code-input { font-size: 22px; letter-spacing: 6px; text-align: center; }

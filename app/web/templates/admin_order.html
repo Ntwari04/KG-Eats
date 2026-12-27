@@ -31,6 +31,24 @@
       <p class="caption" style="margin-top:12px">{{ order.distance_m|km }}{% if order.distance_method %} · {{ 'road distance' if order.distance_method == 'road' else 'straight line plus margin' }}{% endif %}{% if order.courier_id %} · <a href="/app/admin/couriers/{{ order.courier_id }}">Courier details</a>{% endif %}</p>
     </section>
   </div>
+  {% if order.courier_id and order.status in ('ready', 'picked_up') %}
+  {% set step = 'picked up' if order.status == 'ready' else 'delivered' %}
+  <section class="panel stack" aria-labelledby="order-handover">
+    <h3 id="order-handover">Stuck without a code?</h3>
+    <p class="caption">The courier needs the {{ 'restaurant' if order.status == 'ready' else 'customer' }}'s code. If it cannot be had, check by phone first, then complete the step here. The reason is kept.</p>
+    <form class="stack" method="post" action="/app/admin/orders/{{ order.id }}/handover">
+      <label class="field">Reason<input type="text" name="reason" required minlength="5" maxlength="300"></label>
+      <button class="btn btn-secondary" type="submit">Mark {{ step }} without a code</button>
+    </form>
+  </section>
+  {% endif %}
+  {% if skipped and (skipped.pickup_override_reason or skipped.delivery_override_reason) %}
+  <section class="panel" aria-labelledby="order-skipped">
+    <h3 id="order-skipped">Completed without a code</h3>
+    {% if skipped.pickup_override_reason %}<p>Pickup: {{ skipped.pickup_override_reason }}</p>{% endif %}
+    {% if skipped.delivery_override_reason %}<p>Delivery: {{ skipped.delivery_override_reason }}</p>{% endif %}
+  </section>
+  {% endif %}
   <section class="panel" aria-labelledby="order-timeline">
     <div class="panel-head"><h3 id="order-timeline">Timeline</h3><span class="caption">Local time</span></div>
     {% if timeline %}

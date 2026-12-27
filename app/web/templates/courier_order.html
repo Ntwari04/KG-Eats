@@ -24,7 +24,7 @@
   <div class="status-hero">
     <span class="caption">Step 1 of 2</span>
     <h2>Collect at {{ order.restaurant_name }}</h2>
-    <p>Show the order number at the counter.</p>
+    <p>Show the order number at the counter and ask for the pickup code.</p>
   </div>
   <section class="card">{{ progress(1) }}</section>
   <div class="card">
@@ -39,7 +39,7 @@
     <span><span class="caption">You earn</span><span class="stat">{{ order.earn_rwf|rwf }}</span></span>
     {{ icon('cash', 'nav-icon') }}
   </div>
-  <form method="post" action="/app/courier/orders/{{ order.id }}/picked-up"><button class="btn btn-pill btn-lime" type="submit">{{ icon('check', '') }}Picked up</button></form>
+  <form class="stack" method="post" action="/app/courier/orders/{{ order.id }}/picked-up"><label class="field">Pickup code from the restaurant<input class="code-input" type="text" name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="6" autocomplete="off" required></label><button class="btn btn-pill btn-lime" type="submit">{{ icon('check', '') }}Picked up</button></form>
   {% elif order.status == 'picked_up' %}
   <div class="status-hero">
     <span class="caption">Step 2 of 2</span>
@@ -60,7 +60,7 @@
     <span><span class="caption">You earn</span><span class="stat">{{ order.earn_rwf|rwf }}</span><span class="caption">No cash to collect. Any tip is all yours.</span></span>
     {{ icon('cash', 'nav-icon') }}
   </div>
-  <form method="post" action="/app/courier/orders/{{ order.id }}/delivered"><button class="btn btn-pill btn-lime" type="submit">{{ icon('check', '') }}Mark delivered</button></form>
+  <form class="stack" method="post" action="/app/courier/orders/{{ order.id }}/delivered"><label class="field">Delivery code from the customer<input class="code-input" type="text" name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="6" autocomplete="off" required></label><button class="btn btn-pill btn-lime" type="submit">{{ icon('check', '') }}Mark delivered</button></form>
   {% elif order.status == 'delivered' %}
   <div class="empty">
     <svg class="empty-art" viewBox="0 0 148 120" aria-hidden="true"><circle cx="74" cy="62" r="50" fill="#E7F6EF"/><circle cx="74" cy="62" r="28" fill="#16A36A"/><path d="M62 62l8 8 16-16" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="114" cy="28" r="8" fill="#C6F36B"/></svg>

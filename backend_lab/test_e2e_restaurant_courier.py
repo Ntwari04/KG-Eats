@@ -163,8 +163,8 @@ class OrderBoardTests(E2ETestCase):
             words = self.owner().get(path).text
             self.assertNotIn(b.phone[1:], words)
             self.assertNotIn('Green gate by the school', words)
-        self.courier().post(f'/app/courier/orders/{oid}/picked-up')
-        self.courier().post(f'/app/courier/orders/{oid}/delivered')
+        self.courier_move(oid, 'picked-up')
+        self.courier_move(oid, 'delivered')
 
 
 class MenuTests(E2ETestCase):
@@ -495,8 +495,8 @@ class CourierAccessTests(E2ETestCase):
             with self.subTest(path=path):
                 self.assertIn(b.post(path, data=data).status_code, (302, 303, 307, 403, 404))
         self.courier_claims(oid)
-        self.courier().post(f'/app/courier/orders/{oid}/picked-up')
-        self.courier().post(f'/app/courier/orders/{oid}/delivered')
+        self.courier_move(oid, 'picked-up')
+        self.courier_move(oid, 'delivered')
 
     def test_the_customer_site_has_no_courier_pages_and_the_courier_site_no_customer_pages(self):
         self.assertEqual(self.customer().get('/app/courier/offers').status_code, 404)
@@ -671,8 +671,8 @@ class CourierWorkTests(E2ETestCase):
         self.assertIn(oid[:8], offers)
         self.assertIn('Kimironko Grill', offers)
         self.courier_claims(oid)
-        self.courier().post(f'/app/courier/orders/{oid}/picked-up')
-        self.courier().post(f'/app/courier/orders/{oid}/delivered')
+        self.courier_move(oid, 'picked-up')
+        self.courier_move(oid, 'delivered')
 
     def test_the_offer_shows_the_pay_and_hides_the_customers_address_and_phone(self):
         c = self.customer()
@@ -684,8 +684,8 @@ class CourierWorkTests(E2ETestCase):
         self.assertNotIn('Yellow door behind the church', offers)
         self.assertNotIn(c.phone[1:], offers)
         self.courier_claims(oid)
-        self.courier().post(f'/app/courier/orders/{oid}/picked-up')
-        self.courier().post(f'/app/courier/orders/{oid}/delivered')
+        self.courier_move(oid, 'picked-up')
+        self.courier_move(oid, 'delivered')
 
     def test_claiming_shows_the_delivery_address_and_the_whole_trip_works(self):
         c = self.customer()
@@ -697,7 +697,7 @@ class CourierWorkTests(E2ETestCase):
         page = self.courier().text(f'/app/courier/orders/{oid}')
         self.assertIn('Kimironko Grill', page)
         for action in ('picked-up', 'delivered'):
-            self.assertRedirect(self.courier().post(f'/app/courier/orders/{oid}/{action}'))
+            self.assertRedirect(self.courier_move(oid, action))
         self.assertIn('Delivered', c.text(f'/app/orders/{oid}'))
 
     def test_only_one_courier_wins_an_order(self):
@@ -711,8 +711,8 @@ class CourierWorkTests(E2ETestCase):
         self.assertEqual(first.status_code, 303)
         self.assertEqual(late.status_code, 409)
         second.post('/app/courier/online', data={'online': 'off'})  # leave no position on the shared map
-        self.courier().post(f'/app/courier/orders/{oid}/picked-up')
-        self.courier().post(f'/app/courier/orders/{oid}/delivered')
+        self.courier_move(oid, 'picked-up')
+        self.courier_move(oid, 'delivered')
 
     def test_two_couriers_claiming_at_the_same_moment_give_exactly_one_winner(self):
         import threading
@@ -732,8 +732,8 @@ class CourierWorkTests(E2ETestCase):
         [t.start() for t in threads]
         [t.join(60) for t in threads]
         for r in rivals:  # the winner finishes the job (only they can); all go offline: no position stays on the map
-            r.post(f'/app/courier/orders/{oid}/picked-up')
-            r.post(f'/app/courier/orders/{oid}/delivered')
+            self.courier_move(oid, 'picked-up', r)
+            self.courier_move(oid, 'delivered', r)
             r.post('/app/courier/online', data={'online': 'off'})
         self.assertEqual(sorted(results), [303, 409, 409], results)
 
@@ -744,11 +744,11 @@ class CourierWorkTests(E2ETestCase):
         self.make_ready(second)
         self.assertEqual(self.courier_claims(first).status_code, 303)
         self.assertEqual(self.courier().post(f'/app/courier/offers/{second}/accept').status_code, 409)
-        self.courier().post(f'/app/courier/orders/{first}/picked-up')
-        self.courier().post(f'/app/courier/orders/{first}/delivered')
+        self.courier_move(first, 'picked-up')
+        self.courier_move(first, 'delivered')
         self.assertEqual(self.courier().post(f'/app/courier/offers/{second}/accept').status_code, 303)
-        self.courier().post(f'/app/courier/orders/{second}/picked-up')
-        self.courier().post(f'/app/courier/orders/{second}/delivered')
+        self.courier_move(second, 'picked-up')
+        self.courier_move(second, 'delivered')
 
     def test_an_order_that_is_not_ready_cannot_be_claimed(self):
         oid = self.paid_order(self.customer())
@@ -766,13 +766,13 @@ class CourierWorkTests(E2ETestCase):
     def test_a_courier_cannot_skip_steps(self):
         oid = self.paid_order(self.customer())
         self.make_ready(oid)
-        self.assertEqual(self.courier().post(f'/app/courier/orders/{oid}/picked-up').status_code, 404)  # not theirs yet
+        self.assertEqual(self.courier_move(oid, 'picked-up').status_code, 404)  # not theirs yet
         self.courier_claims(oid)
-        self.assertEqual(self.courier().post(f'/app/courier/orders/{oid}/delivered').status_code, 409)
-        self.assertRedirect(self.courier().post(f'/app/courier/orders/{oid}/picked-up'))
-        self.assertEqual(self.courier().post(f'/app/courier/orders/{oid}/picked-up').status_code, 409)
-        self.assertRedirect(self.courier().post(f'/app/courier/orders/{oid}/delivered'))
-        self.assertEqual(self.courier().post(f'/app/courier/orders/{oid}/delivered').status_code, 409)
+        self.assertEqual(self.courier_move(oid, 'delivered').status_code, 409)
+        self.assertRedirect(self.courier_move(oid, 'picked-up'))
+        self.assertEqual(self.courier_move(oid, 'picked-up').status_code, 409)
+        self.assertRedirect(self.courier_move(oid, 'delivered'))
+        self.assertEqual(self.courier_move(oid, 'delivered').status_code, 409)
 
     def test_another_courier_cannot_touch_my_job(self):
         oid = self.paid_order(self.customer())
@@ -784,8 +784,8 @@ class CourierWorkTests(E2ETestCase):
             with self.subTest(action=action):
                 self.assertEqual(other.post(f'/app/courier/orders/{oid}/{action}').status_code, 404)
         self.assertEqual(other.get(f'/app/courier/orders/{oid}').status_code, 404)
-        self.courier().post(f'/app/courier/orders/{oid}/picked-up')
-        self.courier().post(f'/app/courier/orders/{oid}/delivered')
+        self.courier_move(oid, 'picked-up')
+        self.courier_move(oid, 'delivered')
 
     def test_unknown_courier_actions_are_refused(self):
         oid = self.paid_order(self.customer())
@@ -793,9 +793,9 @@ class CourierWorkTests(E2ETestCase):
         self.courier_claims(oid)
         for action in ('accept', 'cancel', 'zzz', 'ready', '%00'):
             with self.subTest(action=action):
-                self.assertIn(self.courier().post(f'/app/courier/orders/{oid}/{action}').status_code, (404, 405))
-        self.courier().post(f'/app/courier/orders/{oid}/picked-up')
-        self.courier().post(f'/app/courier/orders/{oid}/delivered')
+                self.assertIn(self.courier_move(oid, action).status_code, (404, 405))
+        self.courier_move(oid, 'picked-up')
+        self.courier_move(oid, 'delivered')
 
     def test_a_customer_cancelling_before_the_claim_removes_it_from_the_offers(self):
         c = self.customer()
@@ -855,10 +855,10 @@ class PositionAndTrackingTests(E2ETestCase):
         self.courier_shares(-1.9500, 30.1270)
         feed = f'/app/orders/{oid}/courier-position'
         self.assertNotIn('Your courier', c.get(feed).text)
-        self.courier().post(f'/app/courier/orders/{oid}/picked-up')
+        self.courier_move(oid, 'picked-up')
         self.courier_shares(-1.9500, 30.1270)
         self.assertIn('Your courier', c.get(feed).text)
-        self.courier().post(f'/app/courier/orders/{oid}/delivered')
+        self.courier_move(oid, 'delivered')
         self.assertNotIn('Your courier', c.get(feed).text)
 
     def test_the_restaurant_follows_its_courier_but_never_sees_the_customers_door(self):
@@ -872,8 +872,8 @@ class PositionAndTrackingTests(E2ETestCase):
         self.assertNotIn('Hidden gate', feed.text)
         self.assertNotIn('-1.949512', feed.text)  # the customer's pin
         self.assertIn('no-store', feed.headers.get('cache-control', ''))
-        self.courier().post(f'/app/courier/orders/{oid}/picked-up')
-        self.courier().post(f'/app/courier/orders/{oid}/delivered')
+        self.courier_move(oid, 'picked-up')
+        self.courier_move(oid, 'delivered')
 
     def test_once_delivered_the_restaurant_can_no_longer_see_the_courier(self):
         oid = self.delivered_order(self.customer())
@@ -902,8 +902,8 @@ class NotificationTests(E2ETestCase):
         self.owner_does(oid, 'preparing')
         self.owner_does(oid, 'ready')
         self.courier_claims(oid)
-        self.courier().post(f'/app/courier/orders/{oid}/picked-up')
-        self.courier().post(f'/app/courier/orders/{oid}/delivered')
+        self.courier_move(oid, 'picked-up')
+        self.courier_move(oid, 'delivered')
         self.assertTrue(re.search(r'deliver', c.text('/app/notifications'), re.I))
 
     def test_one_customers_inbox_never_holds_another_customers_news(self):

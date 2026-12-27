@@ -15,6 +15,10 @@
     <div class="row"><span class="caption">Commission {{ o.commission_rwf|rwf }}</span></div>
     <div class="row"><span class="strong">You receive {{ o.restaurant_receives_rwf|rwf }}</span></div>
   </div>
+  {% if o.pickup_code %}
+  <p class="handover">Pickup code <strong>{{ o.pickup_code }}</strong></p>
+  <p class="caption">Give it to the courier when you hand over the food.</p>
+  {% endif %}
   {% if o.status == 'placed' %}
   <div class="actions">
     <form method="post" action="/app/restaurant/orders/{{ o.id }}/reject"><button class="btn btn-destructive" type="submit">Reject</button></form>

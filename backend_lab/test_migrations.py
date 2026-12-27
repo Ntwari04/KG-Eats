@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SERVER_URL = os.environ.get('KE_TEST_DATABASE_URL')
 
 EXPECTED_TABLES = {'uploaded_files', 'users', 'restaurants', 'menu_items', 'orders', 'order_items', 'order_events',
-                   'catalog_events'}
+                   'catalog_events', 'order_handovers'}
 
 
 @unittest.skipUnless(sa is not None, 'sqlalchemy/alembic not installed')

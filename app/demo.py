@@ -79,7 +79,7 @@ def run_demo(conn, now, data=None, provider=None, key=None):
     claim_order(conn, courier_id, order_id)
     step('courier', 'claimed', 'Courier claims the delivery (exactly one courier can)')
     for status in ('picked_up', 'delivered'):
-        move_order(conn, courier_id, order_id, status)
+        move_order(conn, courier_id, order_id, status, require_code=False)
         step('courier', status, f'Courier marks it {status}')
     row = dict(conn.execute(text('SELECT * FROM orders WHERE id = :o'), {'o': order_id}).mappings().one())
     money = {

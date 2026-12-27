@@ -571,6 +571,7 @@ class PageHarness:
         cls.wallet_on = dataclasses.replace(wallet_service.load_wallet_config(), enabled=True)  # the shipped file has it off
         cls.app = create_app(cls.engine, cls.auth, lambda: NOW, provider=cls.provider, simulated_payments=True,
                              wallet_cfg=cls.wallet_on)
+        cls.app.state.handover_codes = False  # test_handover.py covers the codes
         cls.pricing = load_pricing_config()
         cls.delivery = DeliveryConfig(3000, 8000, 0, 50_000)
         cls.n = 0

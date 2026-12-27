@@ -18,7 +18,7 @@ this module adds the database and the "is this your order?" checks:
 
 Every function runs in the caller's transaction and raises before writing.
 """
-from app import notifications, orders, tracking, wallet
+from app import handover, notifications, orders, tracking, wallet
 from app.audit import record_order_event
 from app.auth import text
 
@@ -69,6 +69,17 @@ def _point(lat, lng):
     return None if lat is None or lng is None else {'lat': round(lat, 5), 'lng': round(lng, 5)}
 
 
+# who is shown which code, and only while it is still to be used
+_CODE_STATES = {'pickup': ('accepted', 'preparing', 'ready'),
+                'delivery': ('placed', 'accepted', 'preparing', 'ready', 'picked_up')}
+
+
+def _code(conn, row, step):
+    if row['status'] not in _CODE_STATES[step] or row.get('payment_status', 'paid') != 'paid':
+        return {}
+    return {f'{step}_code': handover.codes(conn, row['id'])[f'{step}_code']}
+
+
 def _view(conn, role, row):
     base = {'id': row['id'], 'status': row['status'], 'created_at': row['created_at']}
     if role == 'customer':
@@ -76,9 +87,10 @@ def _view(conn, role, row):
                 'restaurant_name': row['restaurant_name'], 'address': row['address'],
                 'subtotal_rwf': row['subtotal_rwf'], 'delivery_rwf': row['delivery_rwf'],
                 'tip_rwf': row['tip_rwf'], 'discount_rwf': row['discount_rwf'], 'promo_code': row['promo_code'],
-                'total_rwf': row['total_rwf'], 'items': _items(conn, row['id'])}
+                'total_rwf': row['total_rwf'], 'items': _items(conn, row['id']),
+                **_code(conn, row, 'delivery')}
     if role == 'restaurant':
-        return {**base, 'subtotal_rwf': row['subtotal_rwf'], 'commission_rwf': row['commission_rwf'],
+        return {**base, **_code(conn, row, 'pickup'), 'subtotal_rwf': row['subtotal_rwf'], 'commission_rwf': row['commission_rwf'],
                 'courier_assigned': row['courier_id'] is not None,
                 'restaurant_receives_rwf': row['subtotal_rwf'] - row['commission_rwf'],
                 'items': _items(conn, row['id'])}
@@ -119,14 +131,46 @@ def customer_number_for_call(conn, courier_id, order_id):
     return phone
 
 
-def move_order(conn, actor_id, order_id, target):
+def move_order(conn, actor_id, order_id, target, code=None, require_code=True):
     """Move an order to `target` if this actor may. Returns the actor's view of it.
 
+    A courier needs the restaurant's code to mark an order picked up and the customer's to mark it delivered
+    (handover.py), unless require_code is False.
+
     Raises OrderNotFound (not your order), InvalidTransition (no such move from
-    here) or RoleNotAllowed (the move exists, but not for your role).
+    here), RoleNotAllowed (the move exists, but not for your role) or handover.CodeRefused (catch that one inside
+    the transaction, so the wrong try stays counted).
     """
     role, row = _load(conn, actor_id, order_id, lock=True)
     orders.require_transition(row['status'], target, role)
+    if require_code and role == 'courier' and target in handover.STEPS:
+        handover.verify(conn, order_id, target, code)
+    _apply(conn, row, actor_id, order_id, target)
+    return _view(conn, role, {**row, 'status': target})
+
+
+def complete_without_code(conn, admin_id, order_id, reason):
+    """An admin marks a claimed order picked up, or a picked up one delivered, when the code cannot be had. The
+    reason is kept and both steps show on the timeline. Returns the new status."""
+    role, row = _load(conn, admin_id, order_id, lock=True)
+    if role != 'admin':
+        raise OrderNotFound('Order not found')
+    target = {'ready': 'picked_up', 'picked_up': 'delivered'}.get(row['status'])
+    if target is None or row['courier_id'] is None:
+        raise orders.InvalidTransition('There is no pickup or delivery to complete on this order.')
+    reason = ' '.join(str(reason or '').split())
+    if not 5 <= len(reason) <= 300 or not reason.isprintable():
+        raise ValueError('Give a reason of 5 to 300 characters.')
+    handover.codes(conn, order_id)
+    column = f'{handover.STEPS[target]}_override_reason'
+    conn.execute(text(f'UPDATE order_handovers SET {column} = :r WHERE order_id = :o'), {'r': reason, 'o': order_id})
+    record_order_event(conn, order_id, admin_id, 'handover_by_admin')
+    _apply(conn, row, admin_id, order_id, target)
+    return target
+
+
+def _apply(conn, row, actor_id, order_id, target):
+    """Write a move that has already been allowed."""
     conn.execute(text('UPDATE orders SET status = :t WHERE id = :id'), {'t': target, 'id': order_id})
     if target in ('delivered', 'cancelled'):
         tracking.release(conn, row['courier_id'])  # an offline courier's location goes with their last delivery
@@ -135,7 +179,6 @@ def move_order(conn, actor_id, order_id, target):
         wallet.refund_wallet_order(conn, order_id)  # paid from the wallet: the money goes straight back
     record_order_event(conn, order_id, actor_id, target)
     notifications.order_moved(conn, row, target, actor_id)
-    return _view(conn, role, {**row, 'status': target})
 
 
 def list_restaurant_orders(conn, owner_id, status=None):

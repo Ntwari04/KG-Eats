@@ -32,6 +32,8 @@ first.
 **Sign-in limits:** at most 10 codes per number and 10 per network address in an hour. Plan sign-ins, stay signed in,
 and run the rate-limit and lockout cases last.
 
+**Pickup and delivery codes (from 27 December 2026).** Wherever a case marks an order picked up or delivered, first type the code: the pickup code is on the restaurant's Orders page and the delivery code on the customer's order page. See "Pickup and delivery codes" under Restaurant and courier, and Admin and security.
+
 ## Recording results
 
 - **Result:** Pass, Fail or Blocked. Leave it empty if not run.
@@ -56,9 +58,9 @@ COU-080 (the Call button), COU-127 and COU-133 (the Android app) still need a re
 |---|---|---|---|---|---|---|
 | Customer ordering | 86 | 85 | 54 | 4 | 229 | 95 |
 | Account and More | 79 | 76 | 86 | 20 | 261 | 69 |
-| Restaurant and courier | 95 | 124 | 80 | 13 | 312 | 142 |
-| Admin and security | 165 | 193 | 120 | 6 | 484 | 171 |
-| **All** | 425 | 478 | 340 | 43 | 1286 | 477 |
+| Restaurant and courier | 96 | 126 | 83 | 13 | 318 | 147 |
+| Admin and security | 167 | 195 | 120 | 6 | 488 | 173 |
+| **All** | 428 | 482 | 343 | 43 | 1296 | 484 |
 
 ## Customer ordering
 
@@ -1243,6 +1245,17 @@ COU-080 (the Call button), COU-127 and COU-133 (the Android app) still need a re
 | COU-144 | Web view load failure | Negative | P3 | Android phone or emulator with the app built for the local server (debug, KE_COURIER_URL=http://127.0.0.1:8000 for run_demo, adb reverse tcp:8000 tcp:8000). Server stopped. | 1. Tap Earnings<br>2. Start server and tap 'Try again' | 'We could not open this page. Check your connection and try again.' then the page loads. |
 | COU-145 | Release build refuses plain http | Security | P2 | A release APK built with an http:// courier URL. | 1. Try to sign in | No connection is made (release builds require https). |
 
+### Pickup and delivery codes
+
+| ID | Case | Type | Pri | Preconditions | Steps | Expected result |
+|---|---|---|---|---|---|---|
+| COU-146 | The right codes complete the trip | Positive | P1 | A paid order marked ready and claimed by the courier | 1. Read the pickup code on the restaurant's Orders page<br>2. On the courier screen type it and tap Picked up<br>3. Read the delivery code on the customer's order page<br>4. Type it on the courier screen and tap Delivered | The order is picked up, then delivered. Each code disappears from its screen once used. |
+| COU-147 | A wrong code is refused | Negative | P1 | A paid order marked ready and claimed by the courier | 1. Type a wrong 4-digit code<br>2. Tap Picked up | "That code is not right. 4 tries left." The order stays ready. |
+| COU-148 | No code is refused without using a try | Negative | P2 | A paid order marked ready and claimed by the courier | 1. Submit with the code box empty (remove "required" in the browser tools) | Asks for the 4-digit code. The number of tries left is unchanged. |
+| COU-149 | Five wrong codes lock the step | Security | P1 | A paid order marked ready and claimed by the courier | 1. Enter a wrong code five times<br>2. Enter the right code | "Too many wrong codes. Ask Kigali Eats to complete this step." even for the right code. |
+| COU-150 | The courier never sees a code | Security | P1 | A paid order marked ready and claimed by the courier | 1. Look through the courier delivery page and its page source before and after pickup | Neither code appears anywhere. |
+| COU-151 | The customer and restaurant see only their own code | Security | P1 | A paid order marked ready and claimed by the courier | 1. Open the customer order page and the restaurant Orders page | The customer sees only the delivery code; the restaurant only the pickup code. |
+
 ## Admin and security
 
 ### Admin overview
@@ -1858,3 +1871,12 @@ COU-080 (the Call button), COU-127 and COU-133 (the Android app) still need a re
 | SEC-123 | Customer sees courier position only after pickup | Security | P1 | Courier claimed a ready order and shares location. | 1. GET /app/orders/&lt;id>/courier-position before and after pickup, and after delivery | couriers list empty before pickup and after delivery; one entry labelled "Your courier" in between. |
 | SEC-124 | Privacy notice states the retention periods | UI | P3 | - | 1. Open /app/privacy signed out; change "Keep sign-in records for" in Settings and reload | Public page shows the current retention numbers from settings. |
 | SEC-125 | Old sign-in records are purged | Positive | P3 | Developer set-up with trail rows older than the retention period (cannot be aged by hand). | 1. Restart the server and open the sign-in trail | Rows older than "Keep sign-in records for" days are gone; newer remain. |
+
+### Pickup and delivery codes
+
+| ID | Case | Type | Pri | Preconditions | Steps | Expected result |
+|---|---|---|---|---|---|---|
+| ADM-360 | Admin completes a pickup without the code | Positive | P1 | A paid order marked ready and claimed by the courier | 1. Open the order in admin<br>2. Under "Stuck without a code?" give a reason<br>3. Tap Mark picked up without a code | The order is picked up. The reason is shown, and the timeline says "Completed by an admin without the code". |
+| ADM-361 | Admin completes a delivery without the code | Positive | P1 | A picked up order | 1. Open the order in admin<br>2. Give a reason<br>3. Tap Mark delivered without a code | The order is delivered and the reason is kept. |
+| ADM-362 | A short reason is refused | Negative | P2 | A paid order marked ready and claimed by the courier | 1. Enter a reason of fewer than 5 characters (edit the minlength in the browser tools) | Refused; the order does not move. |
+| ADM-363 | No override without a courier | Negative | P2 | A ready order nobody has claimed | 1. Open the order in admin | The "Stuck without a code?" box is not shown. |

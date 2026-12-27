@@ -157,6 +157,7 @@ class ApiTests(unittest.TestCase):
         auth = AuthService(cls.cfg, SECRET, cls.sender)
         cls.provider = SimulatedProvider()
         cls.app = create_app(cls.engine, auth, cls.clock, provider=cls.provider, simulated_payments=True)
+        cls.app.state.handover_codes = False  # test_handover.py covers the codes
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             cls.http = TestClient(cls.app)

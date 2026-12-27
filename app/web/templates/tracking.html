@@ -28,6 +28,13 @@
 
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
+  {% if order.delivery_code %}
+  <section class="card" aria-label="Delivery code">
+    <p class="handover">Delivery code <strong>{{ order.delivery_code }}</strong></p>
+    <p class="caption">Tell it to your courier only once you have your food.</p>
+  </section>
+  {% endif %}
+
   {% if map %}
   <link rel="stylesheet" href="/app/static/vendor/leaflet/leaflet.css">
   <section class="card stack" aria-labelledby="track-title">

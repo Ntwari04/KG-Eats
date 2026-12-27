@@ -418,6 +418,24 @@ class E2ETestCase(unittest.TestCase):
         return oid
 
     # --- the restaurant and the courier ---------------------------------------------------------------
+    def handover_code(self, order_id, action):
+        """The code the courier would be told in person, read from the throwaway database."""
+        import sqlalchemy as sa
+        column = 'pickup_code' if action == 'picked-up' else 'delivery_code'
+        engine = sa.create_engine(self.sites.url_db)
+        try:
+            with engine.begin() as c:
+                c.execute(sa.text('INSERT INTO order_handovers (order_id, pickup_code, delivery_code) '
+                                  "VALUES (:o, '1234', '5678') ON CONFLICT (order_id) DO NOTHING"), {'o': order_id})
+                return c.execute(sa.text(f'SELECT {column} FROM order_handovers WHERE order_id = :o'),
+                                 {'o': order_id}).scalar()
+        finally:
+            engine.dispose()
+
+    def courier_move(self, order_id, action, browser=None):
+        return (browser or self.courier()).post(f'/app/courier/orders/{order_id}/{action}',
+                                                data={'code': self.handover_code(order_id, action)})
+
     def owner_does(self, order_id, action, restaurant=KIMIRONKO):
         return self.owner(restaurant).post(f'/app/restaurant/orders/{order_id}/{action}')
 
@@ -453,7 +471,7 @@ class E2ETestCase(unittest.TestCase):
         r = self.courier_claims(order_id)
         self.assertEqual(r.status_code, 303, f'claim answered {r.status_code}: {visible_text(r.text)[:200]}')
         for action in ('picked-up', 'delivered'):
-            r = self.courier().post(f'/app/courier/orders/{order_id}/{action}')
+            r = self.courier_move(order_id, action)
             self.assertEqual(r.status_code, 303, f'{action} answered {r.status_code}: {visible_text(r.text)[:200]}')
 
     def delivered_order(self, b, owner=None, **kw):

@@ -25,11 +25,12 @@ from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictFloat, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 
 from app import scanner as scanning
 from app import surfaces
 from app import audit, client_ip, delivery, documents, earnings, kyc, menu, nul_guard, order_flow, quoting, restaurants, sms, wallet
+from app import handover
 from app import service_hours
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone
 from app.claims import ClaimUnavailable, claim_order
@@ -149,6 +150,10 @@ class KycBody(Strict):
     documents: dict[str, str]
 
 
+class HandoverBody(Strict):
+    code: str = Field('', max_length=12)
+
+
 class ReasonBody(Strict):
     reason: str | None = None
 
@@ -261,6 +266,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
     app = FastAPI(title='Kigali Eats API', docs_url='/docs' if docs_enabled else None,
                   redoc_url='/redoc' if docs_enabled else None, openapi_url='/openapi.json' if docs_enabled else None)
     app.state.body_limit = body_limit
+    app.state.handover_codes = True  # pickup and delivery need a code (handover.py)
     larger_limits = {'/app/courier/apply': 3 * documents_cfg.max_bytes + 64 * 1024}  # the one form with three photos
     # the customer site's "Become a courier" card opens the courier site (None: the card is left out there)
     app.state.courier_site_url = check_site_url(courier_site_url) if courier_site_url else None
@@ -716,9 +722,15 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
 
     def courier_move(path, target):
         @app.post(f'/courier/orders/{{order_id}}/{path}', name=f'courier_{target}')
-        def move(order_id: str, user: dict = Depends(roles('courier'))):
-            with db() as conn:
-                return order_flow.move_order(conn, user['id'], order_id, target)
+        def move(order_id: str, body: HandoverBody | None = None, user: dict = Depends(roles('courier'))):
+            refused = None
+            with db() as conn:  # a refused code leaves the block normally, so the wrong try is kept
+                try:
+                    return order_flow.move_order(conn, user['id'], order_id, target, code=body.code if body else None,
+                                                 require_code=app.state.handover_codes)
+                except handover.CodeRefused as exc:
+                    refused = exc
+            raise HTTPException(429 if refused.locked else 400, str(refused))
 
     courier_move('picked-up', 'picked_up')
     courier_move('delivered', 'delivered')

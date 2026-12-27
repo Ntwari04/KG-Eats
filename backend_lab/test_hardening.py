@@ -66,6 +66,7 @@ class HardeningTests(PageHarness, unittest.TestCase):
                                    wallet_cfg=cls.wallet_on, surface=s, courier_site_url='https://couriers.example')
                      for s in ('customer', 'restaurant', 'admin')}
         cls.bare_customer = create_app(cls.engine, cls.auth, lambda: NOW, surface='customer')
+        cls.app.state.handover_codes = False  # test_handover.py covers the codes
 
     def owner(self):
         b = client(self.app)

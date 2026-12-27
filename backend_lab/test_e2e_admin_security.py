@@ -574,8 +574,8 @@ class AdminOperationsTests(E2ETestCase):
         self.assertNotIn(c.phone[1:], raw)
         self.assertNotIn('Hidden door', raw)
         self.assertNotIn('788000003', raw)
-        self.courier().post(f'/app/courier/orders/{oid}/picked-up')
-        self.courier().post(f'/app/courier/orders/{oid}/delivered')
+        self.courier_move(oid, 'picked-up')
+        self.courier_move(oid, 'delivered')
 
 
 # --------------------------------------------------------------------------------------------------

@@ -30,6 +30,7 @@ from fastapi.templating import Jinja2Templates
 from pathlib import Path
 
 from app import scanner as scanning, refunds
+from app import handover
 from app import surfaces
 from app import tracking as courier_tracking
 from app import admin_search, push, dish_photos, favourites, notifications, onboarding, payouts, promos, reorder, reviews, settings
@@ -1676,14 +1677,21 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
 
     def courier_move(action, target):
         @router.post(f'/courier/orders/{{order_id}}/{action}', dependencies=[Depends(same_origin)])
-        def move(request: Request, order_id: str, user: dict = Depends(courier)):
+        def move(request: Request, order_id: str, code: str = Form(''), user: dict = Depends(courier)):
+            refused = None
             try:
-                with db() as conn:
-                    order_flow.move_order(conn, user['id'], order_id, target)
+                with db() as conn:  # a refused code is caught inside, so the wrong try is kept
+                    try:
+                        order_flow.move_order(conn, user['id'], order_id, target, code=code,
+                                              require_code=app.state.handover_codes)
+                    except handover.CodeRefused as exc:
+                        refused = exc
             except order_flow.OrderNotFound:
                 raise WebError(404, 'We could not find that delivery.')
             except (InvalidTransition, RoleNotAllowed):
                 return render_delivery(request, user, order_id, 409, 'That step is not available right now.')
+            if refused:
+                return render_delivery(request, user, order_id, 429 if refused.locked else 400, str(refused))
             return go(f'/app/courier/orders/{order_id}')
 
     courier_move('picked-up', 'picked_up')
@@ -1773,7 +1781,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
 
     # --- admin: search and one order ----------------------------------------------------------------------
     ORDER_EVENT_LABEL = {**BOARD_STATUS_LABEL, 'courier_assigned': 'Courier assigned',
-                         'courier_released': 'Courier let it go', 'customer_called': 'Courier called the customer'}
+                         'courier_released': 'Courier let it go', 'customer_called': 'Courier called the customer',
+                         'handover_by_admin': 'Completed by an admin without the code'}
     PAYMENT_STATUS_LABEL = {'unpaid': 'Not paid', 'pending': 'Payment pending', 'paid': 'Paid', 'failed': 'Payment failed',
                             'refund_pending': 'Refund due', 'refunded': 'Refunded'}
 
@@ -1805,14 +1814,30 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             timeline = admin_search.order_timeline(conn, order_id)
             courier = conn.execute(text('SELECT full_name FROM couriers WHERE user_id = :i'),
                                    {'i': order['courier_id']}).scalar() if order['courier_id'] else None
+            skipped = conn.execute(text('SELECT pickup_override_reason, delivery_override_reason FROM order_handovers '
+                                        'WHERE order_id = :o'), {'o': order_id}).mappings().first()
         for step in timeline:
             step['label'] = ORDER_EVENT_LABEL.get(step['event'], step['event'].replace('_', ' ').capitalize())
             step['stamp'] = (step['created_at'] + offset).strftime('%d %b, %H:%M')
         split = {'restaurant_rwf': order['subtotal_rwf'] - order['commission_rwf'],
                  'courier_rwf': order['courier_pay_rwf'] + order['tip_rwf']}
         return page(request, 'admin_order.html', order=order, short=order['id'][:8], timeline=timeline,
-                    courier=courier, split=split, labels=BOARD_STATUS_LABEL, pay_labels=PAYMENT_STATUS_LABEL,
+                    courier=courier, split=split, skipped=skipped, labels=BOARD_STATUS_LABEL, pay_labels=PAYMENT_STATUS_LABEL,
                     stamp=(order['created_at'] + offset).strftime('%d %b %Y, %H:%M'), atab='search')
+
+    @router.post('/admin/orders/{order_id}/handover', dependencies=[Depends(same_origin)])
+    def admin_handover(request: Request, order_id: str, reason: str = Form(''), user: dict = Depends(admin)):
+        """Complete a pickup or delivery whose code cannot be had."""
+        try:
+            with db() as conn:
+                order_flow.complete_without_code(conn, user['id'], order_id, reason)
+        except order_flow.OrderNotFound:
+            raise WebError(404, 'We could not find that order.')
+        except InvalidTransition as exc:
+            raise WebError(409, str(exc))
+        except ValueError as exc:
+            raise WebError(400, str(exc))
+        return go(f'/app/admin/orders/{quote(order_id, safe="")}')
 
     # --- admin: where the couriers are -------------------------------------------------------------------
     @router.get('/admin/map')
