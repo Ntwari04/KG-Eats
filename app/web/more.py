@@ -112,9 +112,13 @@ def mount(router, app, *, page, go, db, now, customer, same_origin, set_session,
         return response
 
     # --- edit details --------------------------------------------------------------------------------------
+    def local_today():
+        """Today's date where the customers are: ages and date limits do not wait for midnight in UTC."""
+        return (now() + timedelta(minutes=web_cfg.utc_offset_minutes)).date()
+
     def edit_page(request, user, form, errors=None, status=200, error=None):
         return personal(request, 'personal_edit.html', status, ptab='edit', form=form, errors=errors or {},
-                        genders=profile.GENDERS, today=now().date().isoformat(), error=error)
+                        genders=profile.GENDERS, today=local_today().isoformat(), error=error)
 
     @router.get('/more/personal/edit')
     def edit_form(request: Request, user: dict = Depends(customer)):
@@ -134,7 +138,7 @@ def mount(router, app, *, page, go, db, now, customer, same_origin, set_session,
             return go(f'{PERSONAL}/verify')
         form = {'full_name': full_name, 'email': email, 'date_of_birth': date_of_birth, 'gender': gender,
                 'phone': phone}
-        values, errors = profile.clean_details(form, now().date())
+        values, errors = profile.clean_details(form, local_today())
         if errors:
             return edit_page(request, user, form, errors, 400)
         new_phone = values['phone'] if values['phone'] != user['phone'] else None

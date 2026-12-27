@@ -8,7 +8,7 @@ import secrets
 import sys
 import time
 import unittest
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -224,7 +224,7 @@ class PersonalInfoTests(AccountCase):
     def test_dates_of_birth_are_real_and_the_age_limits_are_exact(self):
         b = self.person('customer')
         self.verify_it_is_me(b)
-        today = date.today()
+        today = (datetime.now(timezone.utc) + timedelta(hours=2)).date()  # the app's date: Kigali
 
         def years_ago(n, days=0):
             try:
