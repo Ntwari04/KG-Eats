@@ -16,6 +16,13 @@
 <meta name="apple-mobile-web-app-title" content="KE Courier">
 <script src="/app/static/install.js" defer></script>
 {% endif %}
+{% if rtab %}
+<link rel="manifest" href="/app/restaurant/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/app/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="KE Restaurant">
+<script src="/app/static/install.js" defer></script>
+{% endif %}
 {% if user %}<script src="/app/static/signout.js" defer></script>{% endif %}
 </head>
 {% from "_icons.html" import icon, mark %}

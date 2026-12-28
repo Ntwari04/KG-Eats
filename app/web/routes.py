@@ -721,6 +721,20 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                   {'src': '/app/static/icon-maskable-512.png', 'sizes': '512x512', 'type': 'image/png',
                    'purpose': 'maskable'}]}, indent=2)
 
+    # scope /app/, not /app/restaurant/: the sign-in page is at /app/sign-in and must stay inside the installed app
+    RESTAURANT_MANIFEST = json.dumps({
+        'name': 'Kigali Eats Restaurant', 'short_name': 'KE Restaurant', 'id': '/app/restaurant/',
+        'description': 'Incoming orders, your menu, reviews and payouts.',
+        'start_url': '/app/restaurant/orders', 'scope': '/app/', 'display': 'standalone',
+        'theme_color': '#191927', 'background_color': '#F8F8FC',
+        'icons': json.loads(COURIER_MANIFEST)['icons']}, indent=2)
+
+    @router.get('/restaurant/manifest.webmanifest')
+    def restaurant_manifest():
+        """What makes the restaurant site installable. Public, like the courier one."""
+        return Response(RESTAURANT_MANIFEST, media_type='application/manifest+json',
+                        headers={'Cache-Control': 'public, max-age=3600'})
+
     @router.get('/courier/manifest.webmanifest')
     def courier_manifest():
         """What makes the courier site installable. Public: a browser fetches it without the sign-in cookie."""
