@@ -26,6 +26,24 @@ class ScriptTests(unittest.TestCase):
         self.assertIn('visibilitychange', js)
         self.assertIn('getCurrentPosition', js)  # back in view: send a fresh position at once
 
+    def test_an_http_address_is_named_as_the_reason_a_location_cannot_be_shared(self):
+        js = (STATIC / 'courier-share.js').read_text(encoding='utf-8')
+        self.assertIn('window.isSecureContext === false', js)
+        self.assertIn('https address', js)
+        # it must say so before anything asks the browser for a position
+        self.assertLess(js.index('isSecureContext'), js.index('watchPosition'))
+
+    def test_sharing_starts_by_itself_while_the_courier_is_online(self):
+        js = (STATIC / 'courier-share.js').read_text(encoding='utf-8')
+        self.assertNotIn('permissions.query', js)  # no waiting for a tap: the box is only there while online
+        self.assertRegex(js, r"button\.addEventListener\('click', start\);\s*start\(\);")
+
+    def test_an_http_address_is_named_on_the_location_screens_too(self):
+        for name in ('locate.js', 'address-map.js'):
+            with self.subTest(script=name):
+                js = (STATIC / name).read_text(encoding='utf-8')
+                self.assertIn('window.isSecureContext === false', js)
+
     def test_courier_pages_register_the_service_worker(self):
         js = (STATIC / 'install.js').read_text(encoding='utf-8')
         self.assertIn("navigator.serviceWorker.register('/app/sw.js'", js)

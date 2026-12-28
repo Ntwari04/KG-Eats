@@ -52,6 +52,7 @@
     }
     if (!couriers.length) return (data.status === 'picked_up' && el.dataset.emptyOnWay) || el.dataset.empty || '';
     var c = couriers[0];
+    if (el.dataset.self === '1' && c.stale) return c.label + ': location paused. Keep this page open and your screen on.';
     return c.stale ? c.label + ': location paused. Last heard ' + ago(c.age_s) + '. Their app may be closed or without signal.'
                    : c.label + ' updated ' + ago(c.age_s) + '.';
   }

@@ -1,7 +1,6 @@
 /* Sends the courier's position to the server while the offers page (online) or a delivery page is open, so the
-   admins can see who is free and the restaurant and customer can follow a delivery. It starts by itself only if
-   the browser has already been allowed to share the location; otherwise the courier taps "Share my location"
-   and the browser asks.
+   admins can see who is free and the restaurant and customer can follow a delivery. It starts by itself, so the
+   browser asks the first time; "Share my location" is there to try again after a refusal.
    A phone sends its location only while this page is open and the screen is on: a browser cannot do more. So while
    it shares, it asks the phone to keep the screen on, and when the courier comes back to the app it sends a fresh
    position at once; in between, the maps call the courier "location paused". */
@@ -11,6 +10,10 @@
   var button = box.querySelector('button');
   var status = box.querySelector('[data-share-status]');
   function say(text) { if (status) status.textContent = text; }
+  if (window.isSecureContext === false) {
+    say('Your location cannot be shared: this page was opened over http, and phones only share it on an https address.');
+    return;
+  }
   if (!navigator.geolocation) { say('This browser cannot share a location. Use Chrome or another current browser.'); return; }
 
   var MIN_GAP = 8000, KEEP_ALIVE = 15000;
@@ -62,9 +65,5 @@
   }
 
   button.addEventListener('click', start);
-  if (navigator.permissions && navigator.permissions.query) {
-    navigator.permissions.query({name: 'geolocation'}).then(function (s) {
-      if (s.state === 'granted') start(); else button.hidden = false;
-    }, function () { button.hidden = false; });
-  } else { button.hidden = false; }
+  start();  // the box is only there while the courier is online, so the browser asks straight away
 })();

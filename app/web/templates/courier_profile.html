@@ -22,5 +22,6 @@
     <p class="caption">Lost a phone, or signed in on a shared one? This ends every session of yours, on every device.</p>
     <button class="btn btn-destructive btn-pill" type="submit" style="margin-top:10px">Sign out everywhere</button>
   </form>
+  {% if ctab %}{% include "_share_location.html" %}{% endif %}
 </div>
 {% endblock %}

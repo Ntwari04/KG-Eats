@@ -3,8 +3,8 @@
 {% block title %}Delivery{% endblock %}
 {% macro navigate(point, label) -%}
 {# geo: hands the point to the phone's own map app, whichever the courier uses. Safari on iPhone ignores geo:,
-   so Apple devices get Apple Maps directions instead. #}
-{% if point %}<a class="btn btn-secondary btn-pill nav-go" href="{% if apple_maps %}https://maps.apple.com/?daddr={{ point.lat }},{{ point.lng }}&amp;dirflg=d{% else %}geo:{{ point.lat }},{{ point.lng }}?q={{ point.lat }},{{ point.lng }}{% endif %}">{{ icon('location', '') }}{{ label }}</a>{% endif %}
+   so Apple devices get Apple Maps directions instead. A computer has no map app for geo:, so it gets a web map. #}
+{% if point %}<a class="btn btn-secondary btn-pill nav-go" href="{% if apple_maps %}https://maps.apple.com/?daddr={{ point.lat }},{{ point.lng }}&amp;dirflg=d{% elif desktop %}https://www.openstreetmap.org/directions?to={{ point.lat }}%2C{{ point.lng }}" target="_blank" rel="noopener noreferrer{% else %}geo:{{ point.lat }},{{ point.lng }}?q={{ point.lat }},{{ point.lng }}{% endif %}">{{ icon('location', '') }}{{ label }}</a>{% endif %}
 {%- endmacro %}
 {% macro progress(n) -%}
 <ol class="steps" aria-label="Delivery progress">
@@ -52,6 +52,18 @@
     <p class="strong">{{ order.address }}</p>
     <p class="caption" style="margin-top:8px">{{ order.distance_m|km }} · Order #{{ order.short }}</p>
   </div>
+  {% if order.dropoff %}
+  <link rel="stylesheet" href="/app/static/vendor/leaflet/leaflet.css">
+  <section class="card stack" aria-labelledby="drop-title">
+    <h3 id="drop-title">Where you are going</h3>
+    <div id="track-map" class="live-map" role="img" aria-label="Map showing the restaurant, the customer and you"
+         data-feed="/app/courier/orders/{{ order.id }}/map" data-status="{{ order.status }}" data-poll="10" data-self="1"
+         data-empty-on-way="The customer is at the pin. Your own position appears once your phone shares it."></div>
+    <p id="track-note" class="caption" role="status" aria-live="polite">The customer is at the pin.</p>
+  </section>
+  <script src="/app/static/vendor/leaflet/leaflet.js"></script>
+  <script src="/app/static/tracking-map.js"></script>
+  {% endif %}
   {{ navigate(order.dropoff, 'Navigate to the customer') }}
   <form method="post" action="/app/courier/orders/{{ order.id }}/call">
     <button class="btn btn-secondary btn-pill nav-go call-btn" type="submit">{{ icon('phone', '') }}Call the customer</button>

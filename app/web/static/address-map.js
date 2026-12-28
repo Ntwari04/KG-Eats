@@ -46,6 +46,7 @@
   });
 
   document.getElementById('use-my-location').addEventListener('click', function () {
+    if (window.isSecureContext === false) { status.textContent = status.dataset.insecure; return; }
     if (!navigator.geolocation) { status.textContent = status.dataset.nogeo; return; }
     status.textContent = status.dataset.finding;
     navigator.geolocation.getCurrentPosition(function (p) { place(p.coords.latitude, p.coords.longitude, true); },

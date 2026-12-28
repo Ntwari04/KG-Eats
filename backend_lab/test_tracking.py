@@ -501,6 +501,19 @@ class TrackingTests(Fixtures, PageHarness, unittest.TestCase):
         self.assertNotIn('courier-share.js', offline)
         self.assertNotIn('share-location', offline)
 
+    def test_every_courier_tab_shares_while_the_courier_is_online(self):
+        courier = self.courier_browser()
+        pages = ('/app/courier/earnings', '/app/courier/profile', '/app/courier/notifications')
+        for path in pages:
+            with self.subTest(path=path, online=True):
+                page = courier.get(path).text
+                self.assertEqual(page.count('id="share-location"'), 1)
+                self.assertEqual(page.count('courier-share.js'), 1)
+        self.go_offline(courier)
+        for path in pages:
+            with self.subTest(path=path, online=False):
+                self.assertNotIn('share-location', courier.get(path).text)
+
     def test_the_offers_page_does_not_share_twice_when_a_delivery_is_in_progress(self):
         oid, courier = self.claimed()
         page = courier.get('/app/courier/offers').text
@@ -511,6 +524,41 @@ class TrackingTests(Fixtures, PageHarness, unittest.TestCase):
         script = (Path(__file__).resolve().parent.parent / 'app' / 'web' / 'static' / 'courier-share.js').read_text('utf-8')
         self.assertIn('r.status === 409', script)
         self.assertIn('stopped = true', script)
+
+    # --- the courier's own map of where the order goes --------------------------------------------
+    def test_after_pickup_the_delivery_page_maps_the_customer(self):
+        oid, courier = self.claimed(picked_up=True)
+        page = courier.get(f'/app/courier/orders/{oid}').text
+        self.assertIn(f'data-feed="/app/courier/orders/{oid}/map"', page)
+        self.assertIn('/app/static/vendor/leaflet/leaflet.js', page)
+        self.assertIn('/app/static/tracking-map.js', page)
+        with self.engine.begin() as c:
+            c.execute(sa.text('DELETE FROM courier_positions'))
+        data = courier.get(f'/app/courier/orders/{oid}/map').json()
+        self.assertEqual(data['status'], 'picked_up')
+        self.assertIn('home', [p['kind'] for p in data['pins']])  # there before any GPS fix
+        self.assertEqual(data['couriers'], [])
+
+    def test_the_courier_sees_their_own_position_on_that_map(self):
+        oid, courier = self.claimed(picked_up=True)
+        with self.engine.begin() as c:
+            tracking.record_position(c, courier.uid, *KIGALI, None, NOW)
+        (me,) = courier.get(f'/app/courier/orders/{oid}/map').json()['couriers']
+        self.assertEqual(me['label'], 'Your position')
+
+    def test_before_pickup_and_after_delivery_the_customer_is_not_on_the_courier_map(self):
+        oid, courier = self.claimed()
+        self.assertNotIn('tracking-map.js', courier.get(f'/app/courier/orders/{oid}').text)
+        self.assertEqual(courier.get(f'/app/courier/orders/{oid}/map').json()['pins'], [])
+        oid, courier = self.claimed(picked_up=True)
+        courier.post(f'/app/courier/orders/{oid}/delivered')
+        self.assertNotIn('tracking-map.js', courier.get(f'/app/courier/orders/{oid}').text)
+        self.assertEqual(courier.get(f'/app/courier/orders/{oid}/map').json()['pins'], [])
+
+    def test_only_the_courier_carrying_the_order_gets_its_map(self):
+        oid, courier = self.claimed(picked_up=True)
+        other = self.courier_browser()
+        self.assertEqual(other.get(f'/app/courier/orders/{oid}/map').status_code, 404)
 
     # --- the privacy notice ----------------------------------------------------------------------
     def test_the_privacy_notice_covers_courier_locations(self):

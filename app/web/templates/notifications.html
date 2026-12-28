@@ -27,6 +27,7 @@
   </section>
   {% endif %}
   {{ notes_list(rows) }}
+  {% if ctab %}{% include "_share_location.html" %}{% endif %}
 </div>
 {% if push_key %}<script src="/app/static/push.js"></script>{% endif %}
 {% endblock %}

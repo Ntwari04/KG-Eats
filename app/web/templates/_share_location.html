@@ -1,0 +1,10 @@
+{# On the courier tabs that are not about deliveries, so the position keeps being sent while the courier is online. #}
+{% if online and not in_app %}
+<section class="card stack" id="share-location" data-post="/app/courier/position" aria-labelledby="share-title" style="margin-top:20px">
+  <h3 id="share-title">Share your location</h3>
+  <p class="caption">Shared while you are online. Keep this page open and your screen on.</p>
+  <button class="btn btn-secondary btn-pill" type="button" hidden>Share my location</button>
+  <p class="caption" data-share-status role="status" aria-live="polite">Finding your position...</p>
+</section>
+<script src="/app/static/courier-share.js"></script>
+{% endif %}

@@ -1673,6 +1673,10 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         agent = request.headers.get('user-agent', '')
         return any(word in agent for word in ('iPhone', 'iPad', 'iPod', 'Macintosh'))
 
+    def on_computer(request):
+        agent = request.headers.get('user-agent', '')
+        return 'Windows NT' in agent or 'X11;' in agent  # Android says "Linux; Android", so it is not caught
+
     def render_delivery(request, user, order_id, status=200, error=None):
         try:
             with db() as conn:
@@ -1683,7 +1687,22 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         order['earn_rwf'] = order['courier_pay_rwf'] + order['tip_rwf']
         request.state.dialer = order['status'] == 'picked_up'  # the page with the Call button (see api.py)
         return page(request, 'courier_order.html', status, order=order, error=error, ctab='offers',
-                    online=courier_online_now(user), apple_maps=on_apple_device(request))
+                    online=courier_online_now(user), apple_maps=on_apple_device(request), desktop=on_computer(request))
+
+    @router.get('/courier/orders/{order_id}/map')
+    def courier_order_map(order_id: str, user: dict = Depends(courier)):
+        """Where the order goes, for the courier carrying it: the customer's spot only between pickup and delivery."""
+        try:
+            with db() as conn:
+                order = order_flow.get_order(conn, user['id'], order_id)
+                carrying = order['status'] == 'picked_up'
+                data = courier_tracking.order_map(conn, order_id, now(), show_courier=carrying,
+                                                  label='Your position', show_dropoff=carrying)
+        except order_flow.OrderNotFound:
+            raise WebError(404, 'We could not find that delivery.')
+        if not carrying:
+            data['pins'] = []
+        return location_feed(data)
 
     @router.get('/courier/orders/{order_id}')
     def courier_order_page(request: Request, order_id: str, user: dict = Depends(courier)):
@@ -1747,7 +1766,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
 
     @router.get('/courier/notifications')
     def courier_inbox(request: Request, user: dict = Depends(courier)):
-        return inbox(request, user, ctab='offers', back='/app/courier/offers')
+        return inbox(request, user, ctab='offers', back='/app/courier/offers', online=courier_online_now(user))
 
     @router.get('/courier/earnings')
     def courier_earnings_page(request: Request, user: dict = Depends(courier)):

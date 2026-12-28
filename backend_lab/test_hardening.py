@@ -382,6 +382,18 @@ class HardeningTests(PageHarness, unittest.TestCase):
         html = self.courier_browser(courier).get(f'/app/courier/orders/{oid}').text
         self.assertNotIn('geo:', html)
 
+    def test_on_a_computer_the_navigate_button_opens_a_web_map(self):
+        # Windows and Linux computers have nothing to open a geo: link with, so the button did nothing there
+        oid, courier = self.ready_order_with_courier()
+        lat, lng = round(CITY[0], 5), round(CITY[1], 5)
+        for agent in ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36',
+                      'Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0',
+                      'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 Chrome/131.0 Safari/537.36'):
+            with self.subTest(agent=agent[:30]):
+                html = self.courier_browser(courier).get(f'/app/courier/orders/{oid}', headers={'User-Agent': agent}).text
+                self.assertIn(f'href="https://www.openstreetmap.org/directions?to={lat}%2C{lng}"', html)
+                self.assertNotIn('geo:', html)
+
     def test_on_an_iphone_the_navigate_button_opens_apple_maps(self):
         # Safari on iOS does nothing with a geo: link, so Apple devices get an Apple Maps directions link instead
         oid, courier = self.ready_order_with_courier()
