@@ -38,6 +38,33 @@ class PortCheckTests(unittest.TestCase):
         self.assertIn('already in use', str(stopped.exception))
 
 
+class HostTests(unittest.TestCase):
+    def test_the_demo_stays_on_this_computer_unless_told_otherwise(self):
+        self.assertEqual(run_demo.demo_host({}), '127.0.0.1')
+        self.assertEqual(run_demo.demo_host({'KE_DEMO_HOST': ' '}), '127.0.0.1')
+
+    def test_a_home_network_address_can_be_chosen(self):
+        for host in ('192.168.0.132', '10.0.0.5', '172.20.10.3', '127.0.0.1'):
+            self.assertEqual(run_demo.demo_host({'KE_DEMO_HOST': host}), host)
+
+    def test_every_interface_and_public_addresses_are_refused(self):
+        for host in ('0.0.0.0', '8.8.8.8', '172.32.0.1', '169.254.1.1', '::', 'my-pc', '192.168.0.132:8020'):
+            with self.subTest(host=host), self.assertRaises(SystemExit):
+                run_demo.demo_host({'KE_DEMO_HOST': host})
+
+    def test_a_copy_already_on_that_network_address_is_noticed_before_the_reset(self):
+        calls = []
+        original = (run_demo.port_is_free, run_demo.fresh_database)
+        run_demo.port_is_free = lambda port, host='127.0.0.1': host == '127.0.0.1'
+        run_demo.fresh_database = lambda server: calls.append('reset') or 'url'
+        try:
+            with mock.patch.dict('os.environ', {'KE_DEMO_HOST': '192.168.0.132'}), self.assertRaises(SystemExit):
+                run_demo.main()
+        finally:
+            run_demo.port_is_free, run_demo.fresh_database = original
+        self.assertEqual(calls, [])
+
+
 class RequestLogTests(unittest.TestCase):
     def test_requests_are_logged_by_default_so_a_bounce_back_to_sign_in_can_be_seen(self):
         self.assertEqual(run_demo.log_level({}), 'info')

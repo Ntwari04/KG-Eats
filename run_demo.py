@@ -11,9 +11,13 @@ What it does, in order:
 It deletes and recreates the ke_demo database each time. Never use it for real customers.
 Every request is printed in the terminal (set KE_DEMO_LOG=off to silence that). Stop it with Ctrl+C.
 
+To open it from a phone on your home Wi-Fi, set KE_DEMO_HOST to this computer's Wi-Fi address (see ipconfig).
+Anyone on that network can then open it. It is plain http, so the courier app and the browser's location do not work.
+
 To try Africa's Talking's sandbox instead of printing the codes, set KE_SMS_PROVIDER and the KE_AT_* settings first
 (see app/sms.py and docs/supabase.md); the codes are then sent as SMS and never printed.
 """
+import ipaddress
 import os
 import secrets
 import subprocess
@@ -27,6 +31,7 @@ sys.path.insert(0, str(ROOT / 'backend_lab'))
 
 PORT = int(os.environ.get('KE_DEMO_PORT', '8000'))
 DB_NAME = os.environ.get('KE_DEMO_DB', 'ke_demo')
+HOME_NETWORKS = [ipaddress.IPv4Network(n) for n in ('127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')]
 
 
 def serve(app, host, port, level):
@@ -37,11 +42,24 @@ def serve(app, host, port, level):
     uvicorn.run(app, host=host, port=port, log_level=level, proxy_headers=False)
 
 
-def port_is_free(port):
+def demo_host(env=None):
+    """The address to listen on: this computer only, or with KE_DEMO_HOST your own address on a home network, so a
+    phone on the same Wi-Fi can open the demo. Every interface (0.0.0.0) and public addresses are refused."""
+    value = (os.environ if env is None else env).get('KE_DEMO_HOST', '').strip() or '127.0.0.1'
+    try:
+        address = ipaddress.IPv4Address(value)
+    except ValueError:
+        address = None
+    if address is None or not any(address in net for net in HOME_NETWORKS):
+        sys.exit('KE_DEMO_HOST must be an address on your own network, such as 192.168.0.10.')
+    return value
+
+
+def port_is_free(port, host='127.0.0.1'):
     import socket
     with socket.socket() as s:
         try:
-            s.bind(('127.0.0.1', port))
+            s.bind((host, port))
         except OSError:
             return False
     return True
@@ -98,7 +116,8 @@ def fresh_database(server):
 def main():
     # Check first: a second copy would otherwise reset ke_demo under the first one, which then rejects every
     # sign-in and sends people back to the phone-number page.
-    if not port_is_free(PORT):
+    host = demo_host()
+    if not port_is_free(PORT) or (host != '127.0.0.1' and not port_is_free(PORT, host)):
         sys.exit(f'Port {PORT} is already in use, probably by another copy of this demo. Stop that one first '
                  f'(Ctrl+C in its terminal), or pick another port: $env:KE_DEMO_PORT = "{PORT + 1}"')
     real_sms = sms_sender()  # before the database is touched: a typo must not cost you the demo data
@@ -122,14 +141,16 @@ def main():
     app.state.sweep = sweep.attach(app, engine, 60, retention_cfg=app.state.retention)
     if push_cfg is not None:
         push.attach(app, engine, push_cfg)
-    print(f'\nKigali Eats demo is running: http://127.0.0.1:{PORT}/app/sign-in')
+    print(f'\nKigali Eats demo is running: http://{host}:{PORT}/app/sign-in')
+    if host != '127.0.0.1':
+        print('Anyone on this network can open it while it runs. Demo data only.')
     print('Demo phones: admin 0788000001, customer 0788000002, courier 0788000003, owners 0788000004 and 0788000005.')
     if real_sms:
         print(f"Sign-in codes are sent by SMS through Africa's Talking ({'SANDBOX' if real_sms.sandbox else 'LIVE'}); "
               'they are not printed here. Press Ctrl+C to stop.\n', flush=True)
     else:
         print('Sign-in codes appear here. Press Ctrl+C to stop.\n', flush=True)
-    serve(app, '127.0.0.1', PORT, log_level())
+    serve(app, host, PORT, log_level())
 
 
 if __name__ == '__main__':
