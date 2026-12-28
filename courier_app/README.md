@@ -70,7 +70,8 @@ Connect API key added in the Codemagic dashboard; that workflow is not written y
   the foreground service keeps sharing after the app leaves the screen. The app also asks to show notifications
   (Android 13 and later).
 - **iPhone:** the project carries the location and camera usage texts and the `location` background mode, and is
-  portrait, iPhone only. It has not been built or tested yet. Installing it needs an Apple developer account.
+  portrait, iPhone only. The unsigned Codemagic build passed on 28 December 2026. It has not been installed or tried on an iPhone, which
+  needs an Apple developer account. iOS 15 or later.
 
 ## Limits
 

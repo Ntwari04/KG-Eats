@@ -104,7 +104,7 @@ a migration, and the web pages already work on iPhone.
 - I4: swipe back leaves the site screen from its first page; inside the site it goes back a page.
 - A2, step 4: release builds use `android/key.properties` when it exists. Tried with a temporary key, then deleted.
 - I5: iPhone icon and launch screen use the Android app's lime mark on Soft Cloud.
-- I7, step 3: `codemagic.yaml` builds an unsigned iPhone app. It has not been run.
+- I7, step 3: `codemagic.yaml` builds an unsigned iPhone app (first successful run below).
 - `webview_flutter_android` and `webview_flutter_wkwebview` are now named in `pubspec.yaml`; both were already
   installed as parts of `webview_flutter`.
 
@@ -114,3 +114,6 @@ Still open: I3, TestFlight signing, account deletion, a reviewer sign-in, push a
 
 The first Codemagic build (28 December 2026) passed analyze and test, then stopped: current Xcode builds for iOS 15
 and later only, and the project targeted 13.0. The target is now 15.0, so iPhones on iOS 13 or 14 are not supported.
+
+With iOS 15 (commit `7992779`) the Codemagic workflow passed on 28 December 2026: analyze, test, unsigned iPhone build
+and zip. This shows the app compiles for iOS. It has not been installed or run on an iPhone.
