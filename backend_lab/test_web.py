@@ -692,7 +692,8 @@ class PageTests(PageHarness, unittest.TestCase):
                   ('GET', '/app/privacy'), ('GET', '/app/dish-photos/{photo_id}'),  # a photo on a public menu
                   ('POST', '/app/sign-out'), ('POST', '/app/sign-out-everywhere'),
                   ('GET', '/app/sw.js'),  # the service worker file: code only, no data
-                  ('GET', '/app/courier/manifest.webmanifest')}  # browsers fetch it without cookies
+                  ('GET', '/app/courier/manifest.webmanifest'),  # browsers fetch these two without cookies
+                  ('GET', '/app/restaurant/manifest.webmanifest')}
 
     @staticmethod
     def expected_roles(method, path):
