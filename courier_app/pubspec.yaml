@@ -17,6 +17,9 @@ dependencies:
   permission_handler: ^12.0.1
   url_launcher: ^6.3.3
   webview_flutter: ^4.14.1
+  # the two halves of webview_flutter, named to set the Android photo picker and the iPhone swipe
+  webview_flutter_android: ^4.14.1
+  webview_flutter_wkwebview: ^3.26.2
 
 dev_dependencies:
   flutter_test:

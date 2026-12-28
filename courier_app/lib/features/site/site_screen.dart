@@ -1,12 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../../app/theme.dart';
 import '../../core/config.dart';
 import '../auth/session.dart';
 import '../shift/shift_controller.dart';
+import 'back_swipe.dart';
+import 'file_chooser.dart';
 
 /// The courier site (offers, the delivery in hand, earnings, profile) inside the app, signed in with the app's
 /// token. It sees the app in the user agent, so it leaves location sharing to the app (app/web/routes.py).
@@ -25,6 +30,7 @@ class _SiteScreenState extends ConsumerState<SiteScreen> {
   int _progress = 0;
   String? _failed;
   String _title = 'Kigali Eats';
+  bool _canGoBack = false;
 
   @override
   void initState() {
@@ -46,9 +52,17 @@ class _SiteScreenState extends ConsumerState<SiteScreen> {
     final agent = await web.getUserAgent();
     await web.setUserAgent('${agent ?? 'Mozilla/5.0'} $appAgentMark');
     await web.setBackgroundColor(KeColors.cloud);
+    final platform = web.platform;
+    if (platform is AndroidWebViewController) {
+      await platform.setOnShowFileSelector((params) => chooseImages(params.acceptTypes));
+    } else if (platform is WebKitWebViewController) {
+      await platform.setAllowsBackForwardNavigationGestures(true);
+    }
     await web.setNavigationDelegate(NavigationDelegate(
       onProgress: (p) => mounted ? setState(() => _progress = p) : null,
+      onUrlChange: (_) => _checkHistory(web),
       onPageFinished: (_) async {
+        await _checkHistory(web);
         final title = await web.getTitle();
         if (mounted) setState(() => _title = (title == null || title.isEmpty) ? 'Kigali Eats' : title);
         // a change of online state on the site (its own switch) shows on the home screen too
@@ -73,6 +87,11 @@ class _SiteScreenState extends ConsumerState<SiteScreen> {
     if (mounted) setState(() => _web = web);
   }
 
+  Future<void> _checkHistory(WebViewController web) async {
+    final canGoBack = await web.canGoBack();
+    if (mounted && canGoBack != _canGoBack) setState(() => _canGoBack = canGoBack);
+  }
+
   Future<void> _reload() async {
     setState(() => _failed = null);
     await _web?.reload();
@@ -82,7 +101,7 @@ class _SiteScreenState extends ConsumerState<SiteScreen> {
   Widget build(BuildContext context) {
     final web = _web;
     return PopScope(
-      canPop: false,
+      canPop: canSwipeBack(defaultTargetPlatform, canGoBack: _canGoBack),
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         if (web != null && await web.canGoBack()) {

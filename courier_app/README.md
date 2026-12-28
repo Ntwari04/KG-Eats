@@ -31,6 +31,32 @@ flutter build apk --release --dart-define=KE_COURIER_URL=https://courier.your-do
 `KE_COURIER_URL` is the courier site's address. Release builds must use `https`. Debug builds also allow plain
 `http`, for a local server.
 
+### Signing the Android release
+
+Without a key, release builds are signed with debug keys and Google Play refuses them. Create a keystore once, keep
+it and its password somewhere safe (losing it means you cannot update the app without Google's help), and never commit
+it. In `courier_app/android`:
+
+```powershell
+keytool -genkeypair -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```
+
+Then create `courier_app/android/key.properties` (git ignores it, and `*.jks`):
+
+```properties
+storeFile=upload-keystore.jks
+storePassword=your password
+keyAlias=upload
+keyPassword=your password
+```
+
+### iPhone builds on Codemagic
+
+`codemagic.yaml` in the repository root has one workflow. It analyzes, tests and builds for iPhone **without
+signing**, so it needs no Apple account but its output cannot be installed. Connect the GitHub repository at
+codemagic.io and start "Courier app, iPhone check". TestFlight needs an Apple Developer membership and an App Store
+Connect API key added in the Codemagic dashboard; that workflow is not written yet.
+
 ## Try it against your local sites
 
 1. Start the sites: `.\start` (the courier site is on port 8012).
@@ -43,8 +69,8 @@ flutter build apk --release --dart-define=KE_COURIER_URL=https://courier.your-do
 - **Android:** precise location and "while using the app" permission only. Background location is not requested:
   the foreground service keeps sharing after the app leaves the screen. The app also asks to show notifications
   (Android 13 and later).
-- **iPhone:** the project carries the location usage texts and the `location` background mode. Building for iPhone
-  needs a Mac with Xcode and an Apple developer account. It has not been built or tested yet.
+- **iPhone:** the project carries the location and camera usage texts and the `location` background mode, and is
+  portrait, iPhone only. It has not been built or tested yet. Installing it needs an Apple developer account.
 
 ## Limits
 

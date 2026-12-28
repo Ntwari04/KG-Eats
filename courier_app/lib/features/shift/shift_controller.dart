@@ -55,6 +55,7 @@ class ShiftController extends Notifier<ShiftState> {
   StreamSubscription<Fix>? _watch;
   Timer? _keepAlive;
   Fix? _last;
+  DateTime? _attemptedAt; // the last position we tried to send, delivered or not
   bool _sending = false;
   Future<void>? _starting; // one start at a time: the build and a resume can both ask, and prepare() shows dialogs
 
@@ -162,16 +163,15 @@ class ShiftController extends Notifier<ShiftState> {
     if (_watch != null) return;
     _watch = _source.watch().listen((fix) {
       _last = fix;
-      _send(fix);
+      if (_due) _send(fix); // an iPhone reports every second or so
     }, onError: (Object _) {
       state = state.copyWith(message: 'We cannot find your position. Check that location is on.');
     });
     // a courier standing still may get no new fix: repeat the last one so the map does not call them lost
     // checked often, sent when [positionInterval] has passed, so a still courier is never more than a few seconds late
     _keepAlive = Timer.periodic(keepAliveTick, (_) {
-      final last = _last, sentAt = state.lastSentAt;
-      final clock = ref.read(clockProvider);
-      if (last != null && (sentAt == null || clock().difference(sentAt) >= positionInterval)) _send(last);
+      final last = _last;
+      if (last != null && _due) _send(last);
     });
   }
 
@@ -181,11 +181,19 @@ class ShiftController extends Notifier<ShiftState> {
     _keepAlive?.cancel();
     _keepAlive = null;
     _last = null;
+    _attemptedAt = null;
+  }
+
+  /// A second early counts, so a phone reporting just before the interval is not left waiting for the next one.
+  bool get _due {
+    final at = _attemptedAt;
+    return at == null || ref.read(clockProvider)().difference(at) >= positionInterval - const Duration(seconds: 1);
   }
 
   Future<void> _send(Fix fix) async {
     if (_sending || _watch == null) return;
     _sending = true;
+    _attemptedAt = ref.read(clockProvider)();
     try {
       await _api.sendPosition(fix.lat, fix.lng, accuracy: fix.accuracy);
       // offline or suspended but still carrying: the sentence saying why stays on screen

@@ -1,0 +1,28 @@
+# Cloud builds for the courier app (courier_app/). Secrets and signing files are added in the Codemagic dashboard,
+# never here. See courier_app/README.md.
+workflows:
+  courier-ios-check:
+    name: Courier app, iPhone check (unsigned)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    working_directory: courier_app
+    environment:
+      flutter: 3.44.4
+      xcode: latest
+      cocoapods: default
+      vars:
+        # replace with the real courier site before any build a courier will install
+        KE_COURIER_URL: https://courier.example.rw
+    scripts:
+      - name: Get packages
+        script: flutter pub get
+      - name: Analyze
+        script: flutter analyze
+      - name: Test
+        script: flutter test
+      - name: Build for iPhone without signing
+        script: flutter build ios --release --no-codesign --dart-define=KE_COURIER_URL="$KE_COURIER_URL"
+      - name: Zip the unsigned app
+        script: cd build/ios/iphoneos && zip -r Runner.app.zip Runner.app
+    artifacts:
+      - courier_app/build/ios/iphoneos/Runner.app.zip

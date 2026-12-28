@@ -84,6 +84,7 @@ class FakeLocation implements LocationSource {
 class Clock {
   DateTime now = DateTime(2026, 12, 21, 10);
   DateTime call() => now;
+  void pass(int seconds) => now = now.add(Duration(seconds: seconds));
 }
 
 List<Override> fakes(FakeApi api, FakeLocation location, Clock clock, {String? token = 'tok'}) => [

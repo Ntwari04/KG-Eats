@@ -36,16 +36,48 @@ void main() {
     expect(location.watching, 0);
   });
 
-  test('going online switches the server on and sends every position', () async {
+  test('going online switches the server on and sends the position', () async {
     await shift().goOnline();
     expect(api.onlineCalls, [true]);
     expect(state().phase, ShiftPhase.online);
     location.move(-1.94, 30.06);
     await settle();
+    clock.pass(15);
     location.move(-1.95, 30.07);
     await settle();
     expect(api.positions, [(-1.94, 30.06), (-1.95, 30.07)]);
     expect(state().lastSentAt, clock.now);
+  });
+
+  test('a phone reporting every second still sends only one position per interval', () async {
+    await shift().goOnline();
+    for (var second = 0; second < 31; second++) {
+      location.move(-1.94 - second / 10000, 30.06);
+      await settle();
+      clock.pass(1);
+    }
+    expect(api.positions.length, 3); // at 0, 14 and 28 seconds
+  });
+
+  test('a fix arriving a moment early is not held back a whole interval', () async {
+    await shift().goOnline();
+    location.move(-1.94, 30.06);
+    await settle();
+    clock.pass(14);
+    location.move(-1.95, 30.07);
+    await settle();
+    expect(api.positions.length, 2);
+  });
+
+  test('going offline and online again sends at once', () async {
+    await shift().goOnline();
+    location.move(-1.94, 30.06);
+    await settle();
+    await shift().goOffline();
+    await shift().goOnline();
+    location.move(-1.95, 30.07);
+    await settle();
+    expect(api.positions.length, 2);
   });
 
   test('going offline stops the sharing', () async {
@@ -69,6 +101,7 @@ void main() {
     expect(api.positions, [(-1.94, 30.06)]);
     expect(state().message, contains('until you deliver'));
     // delivered: the server refuses the next position and the sharing ends
+    clock.pass(15);
     api.nextPositionError = ApiException(409, 'You are offline, so your location is not shared.');
     location.move(-1.95, 30.07);
     await settle();
@@ -133,6 +166,7 @@ void main() {
     await settle();
     expect(state().phase, ShiftPhase.online);
     expect(state().connectionTrouble, isTrue);
+    clock.pass(15);
     location.move(-1.95, 30.07);
     await settle();
     expect(api.positions, [(-1.95, 30.07)]);

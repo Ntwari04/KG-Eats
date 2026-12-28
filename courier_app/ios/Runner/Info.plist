@@ -56,16 +56,9 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Kigali Eats uses the camera when you take a photo for your courier application.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Kigali Eats shares your location while you are online, so you get orders nearby and customers can follow their delivery.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
