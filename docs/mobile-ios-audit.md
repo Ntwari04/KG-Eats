@@ -111,3 +111,6 @@ a migration, and the web pages already work on iPhone.
 Checks: `flutter analyze` clean, 41 tests passed, debug APK and release bundle built. Nothing was tried on a phone.
 
 Still open: I3, TestFlight signing, account deletion, a reviewer sign-in, push alerts.
+
+The first Codemagic build (28 December 2026) passed analyze and test, then stopped: current Xcode builds for iOS 15
+and later only, and the project targeted 13.0. The target is now 15.0, so iPhones on iOS 13 or 14 are not supported.

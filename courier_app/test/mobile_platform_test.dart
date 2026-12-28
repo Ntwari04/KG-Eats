@@ -63,6 +63,13 @@ void main() {
   group('iPhone project', () {
     final plist = read('ios/Runner/Info.plist');
 
+    test('targets iOS 15 or later, the oldest current Xcode builds for', () {
+      final project = read('ios/Runner.xcodeproj/project.pbxproj');
+      final targets = RegExp(r'IPHONEOS_DEPLOYMENT_TARGET = (\d+)').allMatches(project).map((m) => int.parse(m[1]!));
+      expect(targets, isNotEmpty);
+      expect(targets, everyElement(greaterThanOrEqualTo(15)));
+    });
+
     test('says why the camera is used', () => expect(plist, contains('NSCameraUsageDescription')));
 
     test('is an upright iPhone app', () {
