@@ -50,9 +50,24 @@ keyAlias=upload
 keyPassword=your password
 ```
 
+### Trying it on your own iPhone, without the Apple Developer Program
+
+The workflow "Courier app, iPhone test file (.ipa)" makes an unsigned `.ipa`. A sideloading tool on your PC, such as
+Sideloadly, signs it with a free Apple ID and installs it over USB. The install stops working after 7 days. The tool
+receives your Apple ID password, so use a spare Apple ID. This route has not been tried yet.
+
+1. Give the phone an `https` address for the courier site. For a test from your PC, with the courier site on port 8012:
+   `cloudflared tunnel --url http://localhost:8012`. It prints a `trycloudflare.com` address. While it runs, anyone
+   with the address can reach that site, so use demo data only, and stop it with Ctrl+C afterwards.
+2. In Codemagic, open the app's **Environment variables**, add `KE_COURIER_URL` with that address to a group named
+   `courier`, and start the `.ipa` workflow. A new tunnel has a new address, so it needs a new value and a new build.
+3. Download the `.ipa`, install it with the sideloading tool, then on the iPhone turn on
+   **Settings > Privacy & Security > Developer Mode** and trust your Apple ID under
+   **Settings > General > VPN & Device Management**.
+
 ### iPhone builds on Codemagic
 
-`codemagic.yaml` in the repository root has one workflow. It analyzes, tests and builds for iPhone **without
+`codemagic.yaml` in the repository root has two workflows. The check workflow analyzes, tests and builds for iPhone **without
 signing**, so it needs no Apple account but its output cannot be installed. Connect the GitHub repository at
 codemagic.io and start "Courier app, iPhone check". TestFlight needs an Apple Developer membership and an App Store
 Connect API key added in the Codemagic dashboard; that workflow is not written yet.

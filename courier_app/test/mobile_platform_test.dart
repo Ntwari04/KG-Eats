@@ -101,6 +101,15 @@ void main() {
     expect(yaml, isNot(matches(RegExp('PRIVATE KEY|password:', caseSensitive: false))));
   });
 
+  test('the sideload build makes an .ipa for a site named in Codemagic, never a placeholder', () {
+    final yaml = read('../codemagic.yaml').replaceAll('\r', '');
+    final sideload = yaml.substring(yaml.indexOf('courier-ios-sideload:'));
+    for (final part in ['- courier', 'https://*', 'Payload', '.ipa', '--no-codesign']) {
+      expect(sideload, contains(part));
+    }
+    expect(sideload, isNot(contains('example.rw')));
+  });
+
   test('Android release is signed with the keystore named in key.properties, which git never sees', () {
     final gradle = read('android/app/build.gradle.kts');
     expect(gradle, contains('key.properties'));

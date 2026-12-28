@@ -26,3 +26,39 @@ workflows:
         script: cd build/ios/iphoneos && zip -r Runner.app.zip Runner.app
     artifacts:
       - courier_app/build/ios/iphoneos/Runner.app.zip
+
+  courier-ios-sideload:
+    name: Courier app, iPhone test file (.ipa)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    working_directory: courier_app
+    environment:
+      flutter: 3.44.4
+      xcode: latest
+      cocoapods: default
+      groups:
+        # holds KE_COURIER_URL, the https address of the courier site the app opens
+        - courier
+    scripts:
+      - name: Check the site address
+        script: |
+          case "$KE_COURIER_URL" in
+            https://*) echo "Building for $KE_COURIER_URL" ;;
+            *) echo "Add KE_COURIER_URL (https://...) to the 'courier' variable group in Codemagic."; exit 1 ;;
+          esac
+      - name: Get packages
+        script: flutter pub get
+      - name: Analyze
+        script: flutter analyze
+      - name: Test
+        script: flutter test
+      - name: Build for iPhone without signing
+        script: flutter build ios --release --no-codesign --dart-define=KE_COURIER_URL="$KE_COURIER_URL"
+      - name: Package as .ipa
+        script: |
+          cd build/ios
+          rm -rf Payload && mkdir Payload
+          cp -R iphoneos/Runner.app Payload/
+          zip -qry kigali-eats-courier.ipa Payload
+    artifacts:
+      - courier_app/build/ios/kigali-eats-courier.ipa
