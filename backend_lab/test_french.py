@@ -14,7 +14,7 @@ from app.web import routes  # noqa: E402
 from test_web import PageHarness, READY, SKIP, client  # noqa: E402
 
 TEMPLATES = Path(__file__).resolve().parent.parent / 'app' / 'web' / 'templates'
-SCREENS = ('welcome', 'sign_in', 'code', 'home', 'location', 'restaurant', 'dish', 'discover', 'favourites', 'cart',
+SCREENS = ('delete_account', 'welcome', 'sign_in', 'code', 'home', 'location', 'restaurant', 'dish', 'discover', 'favourites', 'cart',
            'checkout', 'paying', 'tracking', 'orders', 'notifications', 'error', '_favourite', '_rating', '_notes')
 SAME_IN_BOTH = {'Kigali Eats', 'Kigali', 'Eats', 'MTN and Airtel', 'min', 'x', 'km'}
 CALL = re.compile(r'''\btr\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')''')

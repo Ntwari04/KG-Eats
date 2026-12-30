@@ -12,7 +12,7 @@ from datetime import timedelta
 
 from fastapi import Depends, Form, Request
 
-from app import addresses, dish_details, i18n, profile, sms, wallet
+from app import account_deletion, addresses, dish_details, i18n, profile, sms, wallet
 from app.auth import normalize_phone
 from app.auth import PhoneLocked, RateLimited, normalize_phone, text
 from app.payments.provider import ProviderError
@@ -28,7 +28,7 @@ CLAIM_SECONDS = 600
 
 
 def mount(router, app, *, page, go, db, now, customer, same_origin, set_session, provider, wallet_cfg, payments_cfg,
-          simulated_payments, web_cfg, web_error, web_redirect, read_location, write_location):
+          simulated_payments, web_cfg, web_error, web_redirect, read_location, write_location, forget):
     auth = app.state.auth
     pin_secret = auth.pin_secret()
 
@@ -195,6 +195,46 @@ def mount(router, app, *, page, go, db, now, customer, same_origin, set_session,
     @router.get('/more/personal/security')
     def security_page(request: Request, user: dict = Depends(customer)):
         return personal(request, 'personal_security.html', ptab='security')
+
+    # --- deleting the account (app/account_deletion.py) ----------------------------------------------------
+    def delete_page(request, user, status=200, sent=False, error=None):
+        with db() as conn:
+            reasons = account_deletion.blockers(conn, user['id'])
+        return personal(request, 'delete_account.html', status, user=user, reasons=reasons, sent=sent, error=error)
+
+    @router.get('/more/delete')
+    def delete_form(request: Request, user: dict = Depends(customer)):
+        return delete_page(request, user)
+
+    @router.post('/more/delete/send', dependencies=[Depends(same_origin)])
+    def delete_send(request: Request, user: dict = Depends(customer)):
+        try:
+            with db() as conn:
+                auth.request_code(conn, user['phone'], now())
+        except (PhoneLocked, RateLimited) as exc:
+            return delete_page(request, user, 429, error=str(exc))
+        except sms.SmsError as exc:
+            return delete_page(request, user, 503, error=str(exc))
+        return delete_page(request, user, sent=True)
+
+    @router.post('/more/delete', dependencies=[Depends(same_origin)])
+    def delete_account(request: Request, code: str = Form(''), user: dict = Depends(customer)):
+        with db() as conn:  # a wrong code is returned, not raised, so the attempt counter commits
+            result = auth.confirm_code(conn, user['phone'], code, now(), user_id=user['id'])
+        if not result.ok:
+            locked = result.reason == 'locked'
+            message = 'Too many wrong codes. Try again later.' if locked else 'Invalid or expired code'
+            return delete_page(request, user, 429 if locked else 401, sent=True, error=message)
+        try:
+            with db() as conn:
+                account_deletion.delete(conn, user['id'], now())
+        except account_deletion.Blocked:
+            return delete_page(request, user, 409)
+        response = forget()
+        response.headers['location'] = '/app/welcome?deleted=1'
+        for name in (STEP_UP_COOKIE, WALLET_STEP_UP_COOKIE, NEW_PHONE_COOKIE, i18n.COOKIE):
+            response.delete_cookie(name)
+        return response
 
     # === wallet ==============================================================================================
     def wallet_user(user: dict = Depends(customer)):

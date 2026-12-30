@@ -132,6 +132,10 @@ Rwandan data-protection law; replace the "for now" contact email and phone on it
 `support_whatsapp`) with company ones; decide how long orders, payments and approved couriers' photos are kept (the page says there is no
 automatic deletion yet); and write terms of use if they want them, since the sign-in page no longer mentions terms.
 
+- **Account deletion.** Decided 30 Dec 2026: customers delete their own account; orders and payments are kept with the
+  name, phone number, address, map pin, notes and review text removed. Couriers, restaurant owners and admins ask
+  staff. To confirm with legal: that the records may be kept this way, and the privacy notice sentence about it.
+
 ## 6. Demo data
 
 | Setting | Now | What it controls | Needs |

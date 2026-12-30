@@ -5,6 +5,7 @@
 <div class="welcome on-dark">
   <div class="brand">{{ mark(dark=True) }}<span>Kigali Eats</span></div>
 
+  {% if deleted %}<p class="card strong" role="status">{{ tr("Your account has been deleted.") }}</p>{% endif %}
   <h1 class="welcome-title">{{ tr("Hot food from Kigali's kitchens,")|safe }} <em>{{ tr("to your door.") }}</em></h1>
   <p class="muted" style="margin-top:12px">{{ tr("Order from nearby restaurants. Delivered by independent couriers.") }}</p>
 

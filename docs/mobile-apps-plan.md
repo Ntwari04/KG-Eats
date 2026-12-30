@@ -36,7 +36,7 @@ A new Flutter project that shows the existing customer site, with the current de
 
 ## Step 4: before the app stores
 
-- **Account deletion**, needed by both stores. Not built.
+- **Account deletion**, needed by both stores. Built for customers on 30 Dec 2026 (More, Personal info, Security); couriers ask staff.
 - **A sign-in for store reviewers**, who cannot receive our SMS. Not built.
 - **Native features beyond the website** (order notifications first). Apple may reject an app that is only a website.
   Push needs a Firebase project and an Apple push key.

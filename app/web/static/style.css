@@ -503,6 +503,7 @@ a.note-link:focus-visible { outline: 3px solid var(--indigo); outline-offset: 2p
 .screen:has(> .welcome), .screen:has(> .auth) { padding-bottom: 0; }
 .welcome { display: flex; flex-direction: column; min-height: 100vh; padding: 22px 22px calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--hero); color: var(--white); }
 .welcome .muted { color: rgba(255, 255, 255, .86); }
+.welcome .card { color: var(--ink); margin: 12px 0 0; }
 .welcome-title { margin-top: 22px; font-size: 32px; line-height: 1.08; letter-spacing: -.03em; }
 .on-dark .welcome-title em { color: var(--lime); font-style: normal; }
 .welcome-art { position: relative; margin: 16px auto 0; width: 200px; height: 200px; }

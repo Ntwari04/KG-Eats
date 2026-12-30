@@ -29,7 +29,8 @@ ALLOWED_FIELDS = frozenset({'kind', 'event', 'order_id', 'payment_id', 'courier_
                             'subject_id', 'old', 'new'})
 AUTH_EVENTS = ('code_requested', 'code_request_blocked', 'code_request_limited', 'wrong_code',
                'locked_out', 'sign_in_blocked', 'code_rejected', 'signed_in', 'signed_out', 'signed_out_everywhere',
-               'code_confirmed', 'profile_updated', 'phone_changed')
+               'code_confirmed', 'profile_updated', 'phone_changed',
+               'account_deleted')
 _REQUEST_ID = re.compile(r'^[A-Za-z0-9-]{8,64}$')
 _PENDING = 'audit_pending'
 

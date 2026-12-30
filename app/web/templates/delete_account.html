@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ tr("Delete my account") }}{% endblock %}
+{% block body %}
+<div class="pad stack">
+  <div class="kit-top">
+    <a class="kit-icon-btn" href="/app/more/personal/security" aria-label="{{ tr('Back') }}">{{ icon('back', '') }}</a>
+    <h1 class="kit-title">{{ tr("Delete my account") }}</h1>
+    <span class="kit-icon-btn" aria-hidden="true"></span>
+  </div>
+  <div class="card">
+    <p class="strong">{{ tr("This cannot be undone.") }}</p>
+    <p class="caption">{{ tr("Your name, phone number, email, addresses, favourites, notifications and review comments are removed, and you are signed out everywhere.") }}</p>
+    <p class="caption">{{ tr("Order and payment records are kept without your name, phone number or address, and your star ratings stay. The sign-in history is deleted later with everyone else's.")|safe }}</p>
+  </div>
+  {% if error %}<p class="error" role="alert">{{ tr(error) }}</p>{% endif %}
+  {% if reasons %}
+  <div class="card" role="alert">
+    <p class="strong">{{ tr("You cannot delete your account yet, because:") }}</p>
+    <ul>{% for reason in reasons %}<li>{{ tr(reason) }}</li>{% endfor %}</ul>
+  </div>
+  {% elif sent %}
+  <form class="stack" method="post" action="/app/more/delete">
+    <p class="caption">{{ tr("Sent by SMS to {phone}.", phone=user.phone|phone) }}</p>
+    <label>{{ tr("6-digit code") }}
+      <input class="code" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+    </label>
+    <button class="btn btn-destructive btn-pill" type="submit">{{ tr("Delete my account for good") }}</button>
+  </form>
+  {% else %}
+  <form method="post" action="/app/more/delete/send">
+    <button class="btn btn-secondary btn-pill" type="submit">{{ tr("Text me a code") }}</button>
+  </form>
+  {% endif %}
+  <a class="btn btn-secondary btn-pill" href="/app/more/personal">{{ tr("Keep my account") }}</a>
+</div>
+{% endblock %}

@@ -513,6 +513,34 @@ FRENCH_TEXT = {
         'Les nouvelles commandes sont suspendues un moment. Réessayez un peu plus tard.',
     'Enter the tip as a whole number of RWF, for example 500.':
         'Saisissez le pourboire en nombre entier de RWF, par exemple 500.',
+    'Delete my account':
+        'Supprimer mon compte',
+    'This cannot be undone.':
+        'Cette action est irréversible.',
+    'Your name, phone number, email, addresses, favourites, notifications and review comments are removed, and you are signed out everywhere.':
+        'Votre nom, numéro de téléphone, e-mail, adresses, favoris, notifications et commentaires d’avis sont supprimés, et vous êtes déconnecté partout.',
+    "Order and payment records are kept without your name, phone number or address, and your star ratings stay. The sign-in history is deleted later with everyone else's.":
+        'Les commandes et paiements sont conservés sans votre nom, numéro ni adresse, et vos notes en étoiles restent. L’historique de connexion est supprimé plus tard, comme pour tout le monde.',
+    'You cannot delete your account yet, because:':
+        'Vous ne pouvez pas encore supprimer votre compte, parce que :',
+    'an order is still on its way':
+        'une commande est encore en route',
+    'a refund is still owed to you':
+        'un remboursement vous est encore dû',
+    'a payment is still being processed':
+        'un paiement est encore en cours',
+    'your wallet still holds money':
+        'votre portefeuille contient encore de l’argent',
+    'This account cannot be deleted here. Please contact Kigali Eats.':
+        'Ce compte ne peut pas être supprimé ici. Veuillez contacter Kigali Eats.',
+    'Delete my account for good':
+        'Supprimer définitivement mon compte',
+    'Text me a code':
+        'Envoyez-moi un code',
+    'Keep my account':
+        'Garder mon compte',
+    'Your account has been deleted.':
+        'Votre compte a été supprimé.',
     'Give 1 to 5 stars.': 'Donnez de 1 à 5 étoiles.',
 }
 

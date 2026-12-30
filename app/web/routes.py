@@ -70,7 +70,8 @@ AUTH_EVENT_LABEL = {
     'locked_out': 'Number locked after wrong codes', 'sign_in_blocked': 'Sign-in refused: number locked',
     'code_rejected': 'Code expired or already used', 'signed_in': 'Signed in', 'signed_out': 'Signed out',
     'signed_out_everywhere': 'Signed out everywhere', 'code_confirmed': 'Code confirmed (not a sign-in)',
-    'profile_updated': 'Profile updated', 'phone_changed': 'Phone number changed'}
+    'profile_updated': 'Profile updated', 'phone_changed': 'Phone number changed',
+    'account_deleted': 'Account deleted'}
 ALERT_LABEL = {'no_courier': 'Searching for a courier', 'restaurant_slow': 'Restaurant slow to accept',
                'late': 'Running late'}
 STEP_OF = {'placed': 1, 'accepted': 2, 'preparing': 3, 'ready': 3, 'picked_up': 4, 'delivered': 5}
@@ -463,7 +464,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                     user = None
             if user:
                 return RedirectResponse(surfaces.landing(surface, user['role']), status_code=303)
-        return page(request, 'welcome.html')
+        return page(request, 'welcome.html', deleted=request.query_params.get('deleted') == '1')
 
     # --- the privacy notice: public, and every number on it comes from config ---------------------------------
     @router.get('/privacy')
@@ -1237,7 +1238,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                set_session=set_session, provider=provider, wallet_cfg=wallet_cfg, payments_cfg=payments_cfg,
                simulated_payments=simulated_payments, web_cfg=web_cfg,
                web_error=lambda status, message: WebError(status, message), web_redirect=lambda to: WebRedirect(to),
-               read_location=read_location,
+               read_location=read_location, forget=signed_out,
                write_location=write_location)  # the hub and Personal info (app/web/more.py)
 
     # --- restaurant board: R01 orders, R02 menu, R03 payouts, plus location ------------------------
