@@ -280,7 +280,7 @@ class AuthService:
     def _hash(self, phone, code):
         return hmac.new(self._secret, f'{phone}:{code}'.encode(), hashlib.sha256).hexdigest()
 
-    def request_code(self, conn, phone, now=None):
+    def request_code(self, conn, phone, now=None, deliver=None):
         """Send a new code. Raises ValueError (bad number), PhoneLocked or RateLimited."""
         now = _aware(now)
         phone = normalize_phone(phone)
@@ -317,7 +317,7 @@ class AuthService:
         from app import audit
         audit.record_auth_event(conn, 'code_requested', phone, None, now)
         # Sent before commit: if sending fails, the whole request rolls back and no code exists.
-        self.sender.send(phone, code)
+        (deliver or self.sender.send)(phone, code)  # sign-in by email delivers the same code elsewhere
 
     def _locked_here(self, conn, phone, ip, now):
         """Did wrong codes from this address lock this number within the lock-out time? (Unknown address: one bucket.)"""

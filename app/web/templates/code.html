@@ -8,11 +8,11 @@
       <a class="icon-btn" href="/app/sign-in" aria-label="{{ tr('Back') }}">{{ icon('back', '') }}</a>
     </div>
     <h1>{{ tr("Enter the 6-digit code") }}</h1>
-    <p>{{ tr("Sent by SMS to {phone}.", phone=phone|phone) }}</p>
+    <p>{% if email %}{{ tr("If {email} is a confirmed address on an account, a code is on its way.", email=email) }}{% else %}{{ tr("Sent by SMS to {phone}.", phone=phone|phone) }}{% endif %}</p>
   </header>
   <div class="auth-card">
     <form class="stack" method="post" action="/app/verify">
-      <input type="hidden" name="phone" value="{{ phone }}">
+      <input type="hidden" name="{{ 'email' if email else 'phone' }}" value="{{ email or phone }}">
       <label>{{ tr("6-digit code") }}
         <input class="code" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
       </label>
@@ -20,8 +20,8 @@
       <p class="caption">{{ tr("Code expires soon. Wrong codes are limited.") }}</p>
       <button class="btn btn-pill" type="submit">{{ tr("Verify") }}</button>
     </form>
-    <form method="post" action="/app/sign-in" style="margin-top:12px">
-      <input type="hidden" name="phone" value="{{ phone }}">
+    <form method="post" action="{{ '/app/sign-in/email' if email else '/app/sign-in' }}" style="margin-top:12px">
+      <input type="hidden" name="{{ 'email' if email else 'phone' }}" value="{{ email or phone }}">
       <button class="btn btn-secondary" type="submit">{{ tr("Resend code") }}</button>
     </form>
   </div>

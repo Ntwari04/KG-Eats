@@ -18,6 +18,10 @@
     <div class="detail"><dt>{{ t('p.born') }}</dt><dd>{% if born %}{{ born }}{% else %}<span class="unset">{{ t('p.not_set') }}</span>{% endif %}</dd></div>
     <div class="detail"><dt>{{ t('p.gender') }}</dt><dd>{% if gender %}{{ gender_names[info.gender] }}{% else %}<span class="unset">{{ t('p.not_set') }}</span>{% endif %}</dd></div>
   </dl>
+  {% if email_on and info.email %}
+    {% if info.email_verified_at %}<p class="caption">{{ tr("Email confirmed. Receipts are sent to it, and you can sign in with it.") }}</p>
+    {% else %}<a class="btn btn-secondary" href="/app/more/personal/email">{{ tr("Confirm email") }}</a>{% endif %}
+  {% endif %}
   <a class="btn btn-pill" href="/app/more/personal/edit">{{ t('p.edit') }}</a>
 </div>
 {% endblock %}

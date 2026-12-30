@@ -318,6 +318,8 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         return service_hours.closed_message(app.state.service, app.state.clock(), web_cfg.utc_offset_minutes)
 
     app.state.ordering_closed = ordering_closed
+    app.state.operations = operations_cfg
+    app.state.mail = None  # an email sender (app/mail.py), or None: no email, no sign-in by email
     app.state.scanner = scanner  # a virus scanner for photos (app/scanner.py), or None for no scanning
 
     def now():

@@ -134,11 +134,19 @@ def main():
             super().send(phone, code)
             print(f'\n  >>> Sign-in code for {phone}: {code}\n', flush=True)
 
+    from app import mail, mail_jobs
+
+    class PrintingMail:  # no mail server set: emails appear here, like the SMS codes
+        def send(self, to, subject, body):
+            print(f'\n  >>> Email to {to}: {subject}\n{body}\n', flush=True)
+
     engine = sa.create_engine(url, pool_pre_ping=True)
     service = auth.AuthService(auth.load_auth_config(), auth.secret_from_env(), real_sms or PrintingSender())
     push_cfg = push.load_push_config(os.environ)
     app = api.create_app(engine, service, simulated_payments=True, push_cfg=push_cfg)
     app.state.sweep = sweep.attach(app, engine, 60, retention_cfg=app.state.retention)
+    app.state.mail = mail.from_env(os.environ) or PrintingMail()
+    mail_jobs.attach(app, engine, app.state.mail, mail.alert_address(os.environ))
     if push_cfg is not None:
         push.attach(app, engine, push_cfg)
     print(f'\nKigali Eats demo is running: http://{host}:{PORT}/app/sign-in')

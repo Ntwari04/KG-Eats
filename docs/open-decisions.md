@@ -136,6 +136,10 @@ automatic deletion yet); and write terms of use if they want them, since the sig
   name, phone number, address, map pin, notes and review text removed. Couriers, restaurant owners and admins ask
   staff. To confirm with legal: that the records may be kept this way, and the privacy notice sentence about it.
 
+- **Email.** Built 30 Dec 2026 (docs/email.md): receipts, refund notes, staff alerts and sign-in by email for
+  customers with a confirmed address. To decide: the mail provider and sender address; to confirm with legal: the
+  privacy notice sentence naming the provider.
+
 ## 6. Demo data
 
 | Setting | Now | What it controls | Needs |

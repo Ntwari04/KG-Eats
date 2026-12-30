@@ -50,7 +50,7 @@ from app.audit import configure_logging
 from app.auth import AuthService, SimulatedCodeSender, load_auth_config, secret_from_env
 import logging
 
-from app import client_ip, demo_mode, push, routing, scanner, sms, surfaces, sweep
+from app import client_ip, demo_mode, mail, mail_jobs, push, routing, scanner, sms, surfaces, sweep
 
 
 def create():
@@ -66,6 +66,7 @@ def create():
         demo = demo_mode.enabled_from_env(os.environ)
         surface = surfaces.from_env(os.environ)
         road_router = routing.from_env(os.environ)
+        mailer = mail.from_env(os.environ)
     except ValueError as exc:
         raise RuntimeError(str(exc)) from None
     auth = AuthService(load_auth_config(), secret_from_env(), sender or SimulatedCodeSender())
@@ -92,6 +93,10 @@ def create():
                      restaurant_site_url=os.environ.get('KE_RESTAURANT_SITE_URL') or None,
                      road_router=road_router, push_cfg=push_cfg)
     app.state.sweep = sweep.attach(app, engine, every, retention_cfg=app.state.retention) if every else None  # unpaid payments time out by themselves
+    if mailer is not None:
+        app.state.mail = mailer
+        if every:  # like the sweep, in one process only (KE_SWEEP_EVERY=0 on the others)
+            mail_jobs.attach(app, engine, mailer, mail.alert_address(os.environ))
     if push_cfg is not None:
         push.attach(app, engine, push_cfg)  # new notes go to the phones that switched notifications on
     return app

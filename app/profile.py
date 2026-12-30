@@ -122,14 +122,15 @@ def date_text(born):
 
 
 def load(conn, user_id):
-    row = conn.execute(text('SELECT full_name, email, date_of_birth, gender, phone, whatsapp_phone, language '
+    row = conn.execute(text('SELECT full_name, email, email_verified_at, date_of_birth, gender, phone, whatsapp_phone, language '
                             'FROM users WHERE id = :i'), {'i': user_id}).mappings().first()
     return dict(row) if row else None
 
 
 def save(conn, user_id, values, now):
     """Store the name, email, date of birth and gender (never the phone number) and leave a trail entry."""
-    phone = conn.execute(text('UPDATE users SET full_name = :n, email = :e, date_of_birth = :d, gender = :g '
+    phone = conn.execute(text('UPDATE users SET full_name = :n, email = :e, date_of_birth = :d, gender = :g, '
+                              'email_verified_at = CASE WHEN lower(email) = lower(:e) THEN email_verified_at END '
                               'WHERE id = :i RETURNING phone'),
                          {'n': values['full_name'], 'e': values['email'], 'd': values['date_of_birth'],
                           'g': values['gender'], 'i': user_id}).scalar()

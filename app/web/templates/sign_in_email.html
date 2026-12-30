@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ tr("Sign in with email") }}{% endblock %}
+{% block body %}
+<div class="auth">
+  <header class="auth-hero on-dark">
+    <div class="row" style="justify-content:flex-start">
+      <a class="icon-btn" href="/app/sign-in" aria-label="{{ tr('Back') }}">{{ icon('back', '') }}</a>
+    </div>
+    <h1>{{ tr("Sign in with email") }}</h1>
+    <p>{{ tr("For customers who have confirmed an email address on their account.") }}</p>
+  </header>
+  <form class="auth-card stack" method="post" action="/app/sign-in/email">
+    <label>{{ tr("Email") }}
+      <input type="email" name="email" autocomplete="email" maxlength="254" required>
+    </label>
+    {% if error %}<p class="error" role="alert">{{ tr(error) }}</p>{% endif %}
+    <button class="btn btn-pill" type="submit">{{ tr("Continue") }}</button>
+  </form>
+</div>
+{% endblock %}

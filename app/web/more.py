@@ -12,7 +12,7 @@ from datetime import timedelta
 
 from fastapi import Depends, Form, Request
 
-from app import account_deletion, addresses, dish_details, i18n, profile, sms, wallet
+from app import account_deletion, addresses, email_confirm, mail, dish_details, i18n, profile, sms, wallet
 from app.auth import normalize_phone
 from app.auth import PhoneLocked, RateLimited, normalize_phone, text
 from app.payments.provider import ProviderError
@@ -77,8 +77,58 @@ def mount(router, app, *, page, go, db, now, customer, same_origin, set_session,
             info = profile.load(conn, user['id'])
         born = info['date_of_birth']
         return personal(request, 'personal.html', ptab='overview', info=info, saved=saved == '1',
-                        born=born_text(born, info['language']) if born else None,
+                        born=born_text(born, info['language']) if born else None, email_on=app.state.mail is not None,
                         gender=profile.GENDERS.get(info['gender']))
+
+    # --- confirm an email address --------------------------------------------------------------------------
+    EMAIL_PAGE = f'{PERSONAL}/email'
+
+    def email_page(request, user, status=200, **context):
+        with db() as conn:
+            info = profile.load(conn, user['id'])
+        return personal(request, 'personal_email.html', status, ptab='overview', info=info, **context)
+
+    def may_confirm(request, user):
+        """A confirmed address can sign the account in, so it takes a fresh SMS code first, like any edit."""
+        if app.state.mail is None:
+            return go(PERSONAL)
+        if not stepped_up(request, user):
+            return go(f'{PERSONAL}/verify')
+
+    @router.get('/more/personal/email')
+    def email_form(request: Request, user: dict = Depends(customer)):
+        return may_confirm(request, user) or email_page(request, user, sent=False)
+
+    @router.post('/more/personal/email/send', dependencies=[Depends(same_origin)])
+    def email_send(request: Request, user: dict = Depends(customer)):
+        refused = may_confirm(request, user)
+        if refused:
+            return refused
+        try:
+            with db() as conn:
+                language = conn.execute(text('SELECT language FROM users WHERE id = :i'), {'i': user['id']}).scalar()
+                tr = i18n.phrases(i18n.normalize(language))
+                email_confirm.request(conn, auth, app.state.mail, user['id'], now(),
+                                      tr(email_confirm.SUBJECT), tr(email_confirm.BODY))
+        except email_confirm.ConfirmError as exc:
+            return email_page(request, user, 429, sent=False, error=str(exc))
+        except mail.MailError as exc:  # nothing was kept
+            return email_page(request, user, 503, sent=False, error=str(exc))
+        return email_page(request, user, sent=True)
+
+    @router.post('/more/personal/email', dependencies=[Depends(same_origin)])
+    def email_check(request: Request, code: str = Form(''), user: dict = Depends(customer)):
+        refused = may_confirm(request, user)
+        if refused:
+            return refused
+        try:
+            with db() as conn:  # a wrong code returns False, so the attempt counter commits
+                confirmed = email_confirm.confirm(conn, auth, user['id'], code.strip(), now())
+        except email_confirm.ConfirmError as exc:
+            return email_page(request, user, 409, sent=False, error=str(exc))
+        if not confirmed:
+            return email_page(request, user, 401, sent=True, error='Invalid or expired code')
+        return go(PERSONAL)
 
     # --- confirm it's really them --------------------------------------------------------------------------
     def verify_page(request, user, status=200, **context):

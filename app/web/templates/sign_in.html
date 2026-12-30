@@ -26,6 +26,7 @@
     {% if error %}<p class="error" role="alert">{{ tr(error) }}</p>{% endif %}
     <button class="btn btn-pill" type="submit">{{ tr("Continue") }}</button>
     <p class="caption">{{ tr("We will text you a code.") }}</p>
+    {% if email_door %}<a class="link" href="/app/sign-in/email">{{ tr("Sign in with email instead") }}</a>{% endif %}
     <a class="link" href="/app/privacy">{{ tr("How we use your phone number: privacy notice") }}</a>
   </form>
   {% if courier_door or restaurant_door %}

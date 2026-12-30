@@ -21,7 +21,7 @@ import uuid
 from datetime import timedelta
 from urllib.parse import quote, unquote, urlencode, urlparse
 
-from fastapi import Depends, File, Form, Request, UploadFile
+from fastapi import BackgroundTasks, Depends, File, Form, Request, UploadFile
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -30,6 +30,7 @@ from fastapi.templating import Jinja2Templates
 from pathlib import Path
 
 from app import scanner as scanning, refunds
+from app import email_confirm, mail
 from app import handover
 from app import surfaces
 from app import tracking as courier_tracking
@@ -54,7 +55,8 @@ MAX_TIP_DIGITS = 8
 IN_APP_AGENT = 'KigaliEatsCourierApp/'  # what the native courier app adds to its user agent
 SOLD_OUT_MESSAGE = 'A dish in your cart sold out. Go back to your cart to review it.'
 PINNED = 'Pinned location'
-TRANSLATED_DOORS = ('welcome.html', 'sign_in.html', 'code.html', 'location.html', 'error.html', 'dish.html')  # no tab bar
+TRANSLATED_DOORS = ('welcome.html', 'sign_in.html', 'code.html', 'location.html', 'error.html', 'dish.html',
+                    'sign_in_email.html')  # no tab bar
 MAP_WAITING = 'Your courier appears here once they pick up your order.'
 MAP_ON_THE_WAY = 'Your courier is on the way. The map updates by itself.'
 LOCATION_NUMBER = re.compile(r'-?[0-9]{1,3}(\.[0-9]{1,12})?')  # a latitude or longitude as a phone sends it
@@ -475,9 +477,48 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                     location_days=LOCATION_COOKIE_DAYS)
 
     # --- C01, C02: sign in ------------------------------------------------------------------------
+    def email_door():
+        """Sign-in by email is for customers, where email is set up."""
+        return app.state.mail is not None and surface in ('all', 'customer')
+
     @router.get('/sign-in')
     def sign_in_page(request: Request):
-        return page(request, 'sign_in.html')
+        return page(request, 'sign_in.html', email_door=email_door())
+
+    @router.get('/sign-in/email')
+    def email_sign_in_page(request: Request):
+        if not email_door():
+            return go('/app/sign-in')
+        return page(request, 'sign_in_email.html')
+
+    @router.post('/sign-in/email', dependencies=[Depends(same_origin)])
+    def email_send_code(request: Request, later: BackgroundTasks, email: str = Form('')):
+        """The same page whatever the address: nobody learns who has an account. The email goes out after the
+        answer, so the time taken does not tell them either."""
+        if not email_door():
+            return go('/app/sign-in')
+        address = email.strip().lower()
+        if not mail.is_address(address):
+            return page(request, 'sign_in_email.html', 400, error='Enter an email address like name@example.com.')
+        codes, language = [], i18n.normalize(request.cookies.get(i18n.COOKIE))
+        try:
+            with db() as conn:
+                phone = email_confirm.sign_in_phone(conn, address)
+                if phone:
+                    app.state.auth.request_code(conn, phone, now(), deliver=lambda _, code: codes.append(code))
+        except (PhoneLocked, RateLimited):
+            pass  # said nothing: an unknown address is never limited, so saying it would tell them apart
+        if codes:
+            tr, sender = i18n.phrases(language), app.state.mail
+
+            def send():
+                try:
+                    sender.send(address, tr('Your Kigali Eats sign-in code'),
+                                tr('Your sign-in code is {code}. Do not share it with anyone.', code=codes[0]))
+                except mail.MailError:
+                    pass  # already logged
+            later.add_task(send)
+        return page(request, 'code.html', email=address)
 
     def may_start_here(number):
         """The staff sites only talk to accounts they serve: no text is sent to a stranger, and none is made."""
@@ -501,13 +542,18 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         return page(request, 'code.html', phone=number)
 
     @router.post('/verify', dependencies=[Depends(same_origin)])
-    def verify(request: Request, phone: str = Form(''), code: str = Form('')):
+    def verify(request: Request, phone: str = Form(''), code: str = Form(''), email: str = Form('')):
+        address = email.strip().lower() if email_door() else ''
+        if address:  # the number is looked up again here and is never put in the page
+            with db() as conn:
+                phone = email_confirm.sign_in_phone(conn, address) or ''
         try:
             number = normalize_phone(phone)
         except ValueError:
             number = None
+        shown = {'email': address} if address else {'phone': phone}
         if number is None or not may_start_here(number):  # a stranger on a staff site: the same answer as a wrong code
-            return page(request, 'code.html', 401, phone=phone, error='Invalid or expired code')
+            return page(request, 'code.html', 401, error='Invalid or expired code', **shown)
         with db() as conn:  # a wrong code is returned, not raised, so the attempt counter commits
             result = app.state.auth.verify_code(conn, phone, code, now())
             role = conn.execute(text('SELECT role FROM users WHERE id = :i'), {'i': result.user_id}).scalar() \
@@ -516,9 +562,9 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             language = conn.execute(text('SELECT language FROM users WHERE id = :i'),
                                     {'i': result.user_id}).scalar() if role == 'customer' else None
         if not result.ok:
-            locked = result.reason == 'locked'
+            locked = result.reason == 'locked' and not address  # a lock would show that the address has an account
             message = 'Too many wrong codes. Try again later.' if locked else 'Invalid or expired code'
-            return page(request, 'code.html', 429 if locked else 401, phone=phone, error=message)
+            return page(request, 'code.html', 429 if locked else 401, error=message, **shown)
         allowed = surfaces.sign_in_roles(surface)
         if allowed is not None and role not in allowed:  # the code was right, but this account belongs on another site
             with db() as conn:

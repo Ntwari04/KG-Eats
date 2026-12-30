@@ -25,7 +25,7 @@ BLOCKERS = (
 )
 ERASE = ('customer_addresses WHERE user_id', 'customer_favorites WHERE user_id',
          'favourite_restaurants WHERE customer_id', 'notifications WHERE user_id', 'push_subscriptions WHERE user_id',
-         'wallet_accounts WHERE user_id')
+         'wallet_accounts WHERE user_id', 'email_codes WHERE user_id')
 ANONYMISE = (
     "UPDATE payments SET payer_phone = NULL WHERE order_id IN (SELECT id FROM orders WHERE customer_id = :u)",
     "UPDATE wallet_top_ups SET payer_phone = NULL WHERE user_id = :u",
@@ -34,7 +34,7 @@ ANONYMISE = (
     "UPDATE orders SET address = 'Removed', customer_name = 'Deleted customer', delivery_instructions = '', "
     "dropoff_lat = NULL, dropoff_lng = NULL WHERE customer_id = :u",
     "UPDATE users SET phone = NULL, full_name = NULL, email = NULL, date_of_birth = NULL, gender = NULL, "
-    "whatsapp_phone = NULL, preferred_payer_phone = NULL, language = 'en', "
+    "whatsapp_phone = NULL, preferred_payer_phone = NULL, email_verified_at = NULL, language = 'en', "
     "session_generation = session_generation + 1 WHERE id = :u",
 )
 

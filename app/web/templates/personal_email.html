@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Confirm email") }}{% endblock %}
+{% block body %}
+{% include "_personal_nav.html" %}
+<div class="pad stack">
+  <p>{{ tr("A confirmed email gets your receipts and can sign you in when SMS does not arrive.") }}</p>
+  <p class="caption">{{ info.email or '' }}</p>
+  {% if error %}<p class="error" role="alert">{{ tr(error) }}</p>{% endif %}
+  {% if info.email_verified_at %}
+    <p class="notice" role="status">{{ tr("Email confirmed. Receipts are sent to it, and you can sign in with it.") }}</p>
+  {% elif sent %}
+    <form class="stack" method="post" action="/app/more/personal/email">
+      <label>{{ tr("6-digit code") }}
+        <input class="code" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+      </label>
+      <button class="btn btn-pill" type="submit">{{ tr("Confirm email") }}</button>
+    </form>
+  {% elif info.email %}
+    <form method="post" action="/app/more/personal/email/send">
+      <button class="btn btn-pill" type="submit">{{ tr("Email me a code") }}</button>
+    </form>
+  {% else %}
+    <p>{{ tr("Add an email address first.") }}</p>
+  {% endif %}
+  <a class="btn btn-secondary" href="/app/more/personal">{{ tr("Back") }}</a>
+</div>
+{% endblock %}
