@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Where should we deliver?{% endblock %}
+{% block title %}{{ tr("Where should we deliver?") }}{% endblock %}
 {% block body %}
 <div class="pad stack">
-  <h2>Where should we deliver?</h2>
-  <p class="muted">We show restaurants that can reach this spot.{% if current %} Now: {{ current[2] }}.{% endif %}</p>
-  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  <form method="post" action="/app/location" id="here" class="stack">
+  <h2>{{ tr("Where should we deliver?") }}</h2>
+  <p class="muted">{{ tr("We show restaurants that can reach this spot.") }}{% if current %} {{ tr("Now:") }} {{ current[2] }}.{% endif %}</p>
+  {% if error %}<p class="error" role="alert">{{ tr(error) }}</p>{% endif %}
+  <form method="post" action="/app/location" id="here" class="stack" data-off="{{ tr('Location is turned off for this page. Allow it in your browser settings, or choose an area.') }}" data-lost="{{ tr('We could not find your position. Try again, or choose an area.') }}">
     <input type="hidden" name="lat" value="">
     <input type="hidden" name="lng" value="">
-    <button class="btn" type="submit" id="locate">Use my current location</button>
+    <button class="btn" type="submit" id="locate">{{ tr("Use my current location") }}</button>
   </form>
-  <h3 style="padding-top:12px">Or choose an area</h3>
+  <h3 style="padding-top:12px">{{ tr("Or choose an area") }}</h3>
   <form method="post" action="/app/location" class="stack">
     {% for area in areas %}
     <button class="btn btn-secondary" type="submit" name="area" value="{{ loop.index0 }}">{{ area.name }}</button>

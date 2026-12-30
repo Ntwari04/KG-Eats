@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ lang if tab else 'en' }}">
+<html lang="{{ lang if translated else 'en' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -131,14 +131,14 @@
 <body>
 <div class="screen{% if not tab and not ctab %} bare{% endif %}{% if ctab %} courier{% endif %}">
 <main class="screen-main" id="main">
-{% if tab and ordering_closed %}<p class="closed-bar" role="status" data-ordering="closed">{{ icon('clock', '') }}<span>{{ ordering_closed }}</span></p>{% endif %}
+{% if tab and ordering_closed %}<p class="closed-bar" role="status" data-ordering="closed">{{ icon('clock', '') }}<span>{{ tr(ordering_closed) }}</span></p>{% endif %}
 {{ self.body() }}
 </main>
 {% if tab %}
 <nav class="nav" aria-label="{{ t('nav.label') }}">
   <a href="/app/"{% if tab == 'home' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('home') }}</span><span>{{ t('nav.home') }}</span></a>
   <a href="/app/discover"{% if tab == 'discover' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('search') }}</span><span>{{ t('nav.dishes') }}</span></a>
-  <a href="/app/cart" class="nav-cart"{% if tab == 'cart' %} aria-current="page"{% endif %}><span class="nav-cart-bubble">{{ icon('cart') }}</span><span>{{ t('nav.cart') }}</span>{% if cart_count %}<span class="nav-badge" aria-label="{{ cart_count }} item{{ '' if cart_count == 1 else 's' }}">{{ '9+' if cart_count > 9 else cart_count }}</span>{% endif %}</a>
+  <a href="/app/cart" class="nav-cart"{% if tab == 'cart' %} aria-current="page"{% endif %}><span class="nav-cart-bubble">{{ icon('cart') }}</span><span>{{ t('nav.cart') }}</span>{% if cart_count %}<span class="nav-badge" aria-label="{{ tr('{n} item', n=cart_count) if cart_count == 1 else tr('{n} items', n=cart_count) }}">{{ '9+' if cart_count > 9 else cart_count }}</span>{% endif %}</a>
   <a href="/app/orders"{% if tab == 'orders' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('orders') }}</span><span>{{ t('nav.orders') }}</span>{% if nav_live %}<span class="nav-dot" aria-hidden="true"></span><span class="visually-hidden">, {{ t('nav.active')|replace('{n}', nav_live|string) }}</span>{% endif %}</a>
   <a href="/app/more"{% if tab == 'more' %} aria-current="page"{% endif %}><span class="nav-pip">{{ icon('more') }}</span><span>{{ t('nav.more') }}</span></a>
 </nav>

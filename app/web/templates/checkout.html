@@ -1,22 +1,22 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}Checkout{% endblock %}
+{% block title %}{{ tr("Checkout") }}{% endblock %}
 {% block body %}
 <div class="pad stack checkout-kit">
   <div class="kit-top">
-    <a class="kit-icon-btn" href="/app/cart" aria-label="Back">{{ icon('back', '') }}</a>
-    <h1 class="kit-title">Checkout</h1>
+    <a class="kit-icon-btn" href="/app/cart" aria-label="{{ tr('Back') }}">{{ icon('back', '') }}</a>
+    <h1 class="kit-title">{{ tr("Checkout") }}</h1>
     <span class="kit-icon-btn" aria-hidden="true"></span>
   </div>
   <div>
-    <h2 class="kit-h">Delivery address</h2>
-    <section class="addr-card" aria-label="Delivery address">
+    <h2 class="kit-h">{{ tr("Delivery address") }}</h2>
+    <section class="addr-card" aria-label="{{ tr('Delivery address') }}">
       <div class="addr-row">
         <div>
-          <p class="caption">Delivering to</p>
+          <p class="caption">{{ tr("Delivering to") }}</p>
           <p class="strong">{{ here[2] }}</p>
         </div>
-        <a class="kit-icon-btn" href="/app/location" aria-label="Change delivery address">{{ icon('edit', '') }}</a>
+        <a class="kit-icon-btn" href="/app/location" aria-label="{{ tr('Change delivery address') }}">{{ icon('edit', '') }}</a>
       </div>
       <div class="map-preview" aria-hidden="true">
         <svg viewBox="0 0 320 140" preserveAspectRatio="xMidYMid slice"><path d="M-10 100 L120 60 L200 90 L330 30" fill="none" stroke="#FFFFFF" stroke-width="10"/><path d="M90 -10 L110 150" fill="none" stroke="#FFFFFF" stroke-width="8"/><path d="M230 -10 L210 150" fill="none" stroke="#FFFFFF" stroke-width="6"/><path d="M-10 30 L330 120" fill="none" stroke="#FFFFFF" stroke-width="4"/><path class="map-pin" d="M160 34a14 14 0 0 0-14 14c0 10 14 26 14 26s14-16 14-26a14 14 0 0 0-14-14zm0 19a5 5 0 1 1 0-10 5 5 0 0 1 0 10z"/></svg>
@@ -24,38 +24,38 @@
     </section>
   </div>
 
-  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if error %}<p class="error" role="alert">{{ tr(error) }}</p>{% endif %}
 
   {% if quote %}
   <div>
-    <h2 class="kit-h">Tip for your courier</h2>
+    <h2 class="kit-h">{{ tr("Tip for your courier") }}</h2>
     <div class="chips" style="margin-top:8px">
       {% for t in tips %}
-      <a class="chip{% if t == tip %} selected{% endif %}" href="/app/checkout?tip={{ t }}{% if quote.promo_code %}&amp;promo={{ quote.promo_code }}{% endif %}">{{ t|rwf if t else 'None' }}</a>
+      <a class="chip{% if t == tip %} selected{% endif %}" href="/app/checkout?tip={{ t }}{% if quote.promo_code %}&amp;promo={{ quote.promo_code }}{% endif %}">{{ t|rwf if t else tr("None") }}</a>
       {% endfor %}
     </div>
     <form class="row" method="get" action="/app/checkout" style="margin-top:8px">
-      <input type="number" name="tip" min="0" step="1" inputmode="numeric" placeholder="Other amount" aria-label="Other tip amount in RWF">
+      <input type="number" name="tip" min="0" step="1" inputmode="numeric" placeholder="{{ tr('Other amount') }}" aria-label="{{ tr('Other tip amount in RWF') }}">
       {% if quote.promo_code %}<input type="hidden" name="promo" value="{{ quote.promo_code }}">{% endif %}
-      <button class="btn btn-secondary" type="submit" style="width:auto">Apply</button>
+      <button class="btn btn-secondary" type="submit" style="width:auto">{{ tr("Apply") }}</button>
     </form>
-    <p class="caption" style="margin-top:4px">100% goes to the courier.</p>
+    <p class="caption" style="margin-top:4px">{{ tr("100% goes to the courier.") }}</p>
   </div>
 
   <div>
-    <h2 class="kit-h"><label for="promo">Promo code</label></h2>
+    <h2 class="kit-h"><label for="promo">{{ tr("Promo code") }}</label></h2>
     {% if quote.promo_code %}
     <div class="promo-applied" role="status">
-      <span>{{ icon('check', 'nav-icon') }}<strong>{{ quote.promo_code }}</strong> applied: {{ quote.discount_rwf|rwf }} off</span>
-      <a class="link" href="/app/checkout?tip={{ tip }}">Remove</a>
+      <span>{{ icon('check', 'nav-icon') }}<strong>{{ quote.promo_code }}</strong> {{ tr("applied: {amount} off", amount=quote.discount_rwf|rwf) }}</span>
+      <a class="link" href="/app/checkout?tip={{ tip }}">{{ tr("Remove") }}</a>
     </div>
     {% else %}
     <form class="row" method="get" action="/app/checkout" style="margin-top:8px">
       <input type="hidden" name="tip" value="{{ tip }}">
-      <input type="text" id="promo" name="promo" value="{{ promo_typed or '' }}" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. WELCOME"{% if promo_error %} aria-invalid="true" aria-describedby="promo-error"{% endif %}>
-      <button class="btn btn-secondary" type="submit" style="width:auto">Apply</button>
+      <input type="text" id="promo" name="promo" value="{{ promo_typed or '' }}" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="{{ tr('e.g. WELCOME') }}"{% if promo_error %} aria-invalid="true" aria-describedby="promo-error"{% endif %}>
+      <button class="btn btn-secondary" type="submit" style="width:auto">{{ tr("Apply") }}</button>
     </form>
-    {% if promo_error %}<p class="error" id="promo-error" role="alert" style="margin-top:6px">{{ promo_error }}</p>{% endif %}
+    {% if promo_error %}<p class="error" id="promo-error" role="alert" style="margin-top:6px">{{ tr(promo_error) }}</p>{% endif %}
     {% endif %}
   </div>
 
@@ -64,48 +64,48 @@
     <input type="hidden" name="tip" value="{{ tip }}">
     <input type="hidden" name="quoted" value="{{ quote.total_rwf }}">
     {% if quote.promo_code %}<input type="hidden" name="promo" value="{{ quote.promo_code }}">{% endif %}
-    <label>Landmark or directions
-      <input type="text" name="landmark" value="{{ landmark or '' }}" maxlength="200" placeholder="Near the pharmacy, blue gate">
+    <label>{{ tr("Landmark or directions") }}
+      <input type="text" name="landmark" value="{{ landmark or '' }}" maxlength="200" placeholder="{{ tr('Near the pharmacy, blue gate') }}">
     </label>
     <div>
-      <h2 class="kit-h">Payment method</h2>
+      <h2 class="kit-h">{{ tr("Payment method") }}</h2>
       <ul class="pay-options">
-        <li><label class="pay-option"><input type="radio" name="method" value="momo"{% if method != 'wallet' or not wallet.enabled %} checked{% endif %}><span><strong>Mobile money</strong><span>MTN or Airtel</span></span></label></li>
-        {% if wallet.enabled %}<li><label class="pay-option"><input type="radio" name="method" value="wallet"{% if method == 'wallet' %} checked{% endif %}{% if not wallet.usable %} disabled{% endif %}><span><strong>Wallet</strong><span>{{ wallet.balance|rwf }} available</span></span></label></li>
+        <li><label class="pay-option"><input type="radio" name="method" value="momo"{% if method != 'wallet' or not wallet.enabled %} checked{% endif %}><span><strong>{{ tr("Mobile money") }}</strong><span>{{ tr("MTN or Airtel") }}</span></span></label></li>
+        {% if wallet.enabled %}<li><label class="pay-option"><input type="radio" name="method" value="wallet"{% if method == 'wallet' %} checked{% endif %}{% if not wallet.usable %} disabled{% endif %}><span><strong>{{ tr("Wallet") }}</strong><span>{{ tr("{amount} available", amount=wallet.balance|rwf) }}</span></span></label></li>
         {% endif %}
       </ul>
       {% if not wallet.enabled %}
-      {% elif not wallet.has_pin %}<p class="caption" style="margin-top:8px"><a class="link" href="/app/more/wallet/verify?next=pin">Create a PIN</a> to pay from your wallet.</p>
-      {% elif not wallet.enough %}<p class="caption" style="margin-top:8px">Not enough in your wallet for this order. <a class="link" href="/app/more/wallet/top-up">Add money</a></p>{% endif %}
+      {% elif not wallet.has_pin %}<p class="caption" style="margin-top:8px"><a class="link" href="/app/more/wallet/verify?next=pin">{{ tr("Create a PIN") }}</a> {{ tr("to pay from your wallet.") }}</p>
+      {% elif not wallet.enough %}<p class="caption" style="margin-top:8px">{{ tr("Not enough in your wallet for this order.") }} <a class="link" href="/app/more/wallet/top-up">{{ tr("Add money") }}</a></p>{% endif %}
     </div>
-    <label>Mobile money number
-      <input type="tel" name="payer_phone" value="{{ payer or phone or '' }}" placeholder="+250 78X XXX XXX">
+    <label>{{ tr("Mobile money number") }}
+      <input type="tel" name="payer_phone" value="{{ payer or phone or '' }}" placeholder="{{ tr('+250 78X XXX XXX') }}">
     </label>
     {% if wallet.usable %}
-    <label>Wallet PIN (only for paying from your wallet)
+    <label>{{ tr("Wallet PIN (only for paying from your wallet)") }}
       <input type="password" name="pin" inputmode="numeric" maxlength="{{ pin_length }}" autocomplete="off">
     </label>
     {% endif %}
     <div>
-      <h2 class="kit-h">Order information</h2>
+      <h2 class="kit-h">{{ tr("Order information") }}</h2>
       <div class="card order-info" style="margin-top:8px">
         <p class="strong" style="margin-bottom:8px">{{ restaurant_name }}</p>
-        <div class="row"><span>Food subtotal</span><span>{{ quote.food_rwf|rwf }}</span></div>
-        <div class="row"><span>Delivery ({{ quote.distance_m|km }})</span><span>{{ quote.delivery_fee_rwf|rwf }}</span></div>
-        <div class="row"><span>Tip</span><span>{{ quote.tip_rwf|rwf }}</span></div>
-        {% if quote.discount_rwf %}<div class="row promo-row"><span>Promo {{ quote.promo_code }}</span><span>−{{ quote.discount_rwf|rwf }}</span></div>{% endif %}
-        <div class="row total"><span>Total</span><span>{{ quote.total_rwf|rwf }}</span></div>
+        <div class="row"><span>{{ tr("Food subtotal") }}</span><span>{{ quote.food_rwf|rwf }}</span></div>
+        <div class="row"><span>{{ tr("Delivery ({distance})", distance=quote.distance_m|km) }}</span><span>{{ quote.delivery_fee_rwf|rwf }}</span></div>
+        <div class="row"><span>{{ tr("Tip") }}</span><span>{{ quote.tip_rwf|rwf }}</span></div>
+        {% if quote.discount_rwf %}<div class="row promo-row"><span>{{ tr("Promo") }} {{ quote.promo_code }}</span><span>−{{ quote.discount_rwf|rwf }}</span></div>{% endif %}
+        <div class="row total"><span>{{ tr("Total") }}</span><span>{{ quote.total_rwf|rwf }}</span></div>
       </div>
     </div>
     {% if ordering_closed %}
-    <button class="btn btn-pill btn-lime" type="submit" disabled aria-describedby="closed-why">Place order · {{ quote.total_rwf|rwf }}</button>
-    <p class="hint" id="closed-why">{{ ordering_closed }}</p>
+    <button class="btn btn-pill btn-lime" type="submit" disabled aria-describedby="closed-why">{{ tr("Place order") }} · {{ quote.total_rwf|rwf }}</button>
+    <p class="hint" id="closed-why">{{ tr(ordering_closed) }}</p>
     {% else %}
-    <button class="btn btn-pill btn-lime" type="submit">Place order · {{ quote.total_rwf|rwf }}</button>
+    <button class="btn btn-pill btn-lime" type="submit">{{ tr("Place order") }} · {{ quote.total_rwf|rwf }}</button>
     {% endif %}
   </form>
   {% else %}
-  <a class="btn btn-secondary" href="/app/cart">Back to cart</a>
+  <a class="btn btn-secondary" href="/app/cart">{{ tr("Back to cart") }}</a>
   {% endif %}
 </div>
 {% endblock %}

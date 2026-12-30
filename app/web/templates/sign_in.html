@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import mark %}
-{% block title %}Kigali Eats: welcome{% endblock %}
+{% block title %}{{ tr("Kigali Eats: welcome") }}{% endblock %}
 {% block body %}
 <div class="auth">
   <header class="auth-hero on-dark">
@@ -16,22 +16,22 @@
     <p>For Kigali Eats staff only.</p>
     {% else %}
     <h1>Kigali Eats</h1>
-    <p>Order from nearby restaurants. Delivered by independent couriers.</p>
+    <p>{{ tr("Order from nearby restaurants. Delivered by independent couriers.") }}</p>
     {% endif %}
   </header>
   <form class="auth-card stack" method="post" action="/app/sign-in">
-    <label>Phone number
-      <input type="tel" name="phone" value="{{ phone or '' }}" placeholder="+250 7XX XXX XXX" autocomplete="tel" required>
+    <label>{{ tr("Phone number") }}
+      <input type="tel" name="phone" value="{{ phone or '' }}" placeholder="{{ tr('+250 7XX XXX XXX') }}" autocomplete="tel" required>
     </label>
-    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-    <button class="btn btn-pill" type="submit">Continue</button>
-    <p class="caption">We will text you a code.</p>
-    <a class="link" href="/app/privacy">How we use your phone number: privacy notice</a>
+    {% if error %}<p class="error" role="alert">{{ tr(error) }}</p>{% endif %}
+    <button class="btn btn-pill" type="submit">{{ tr("Continue") }}</button>
+    <p class="caption">{{ tr("We will text you a code.") }}</p>
+    <a class="link" href="/app/privacy">{{ tr("How we use your phone number: privacy notice") }}</a>
   </form>
   {% if courier_door or restaurant_door %}
   <div class="auth-foot">
-    {% if courier_door %}<a class="link" href="{{ courier_door }}">Deliver with us</a>{% endif %}
-    {% if restaurant_door %}<a class="link" href="{{ restaurant_door }}">Add your restaurant</a>{% endif %}
+    {% if courier_door %}<a class="link" href="{{ courier_door }}">{{ tr("Deliver with us") }}</a>{% endif %}
+    {% if restaurant_door %}<a class="link" href="{{ restaurant_door }}">{{ tr("Add your restaurant") }}</a>{% endif %}
   </div>
   {% endif %}
 </div>

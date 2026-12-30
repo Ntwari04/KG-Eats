@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_notes.html" import notes_list %}
-{% block title %}Notifications{% endblock %}
+{% from "_notes.html" import notes_list with context %}
+{% block title %}{{ tr("Notifications") }}{% endblock %}
 {% block body %}
 <div class="pad">
   {% if rtab %}
@@ -10,8 +10,8 @@
   </div>
   {% else %}
   <div class="kit-top">
-    <a class="kit-icon-btn" href="{{ back }}" aria-label="Back">{{ icon('back', '') }}</a>
-    <h1 class="kit-title">Notifications</h1>
+    <a class="kit-icon-btn" href="{{ back }}" aria-label="{{ tr('Back') }}">{{ icon('back', '') }}</a>
+    <h1 class="kit-title">{{ tr("Notifications") }}</h1>
     <span class="kit-icon-btn" aria-hidden="true"></span>
   </div>
   {% endif %}
@@ -19,11 +19,11 @@
   <section class="card push-card" data-push-key="{{ push_key }}" aria-labelledby="push-title" hidden>
     <span class="kpi-icon" aria-hidden="true">{{ icon('bell', '') }}</span>
     <div class="grow">
-      <h2 class="row-title" id="push-title">Phone notifications</h2>
+      <h2 class="row-title" id="push-title">{{ tr("Phone notifications") }}</h2>
       <p class="caption" data-push-status role="status"></p>
     </div>
-    <button class="btn btn-small" type="button" data-push-on hidden>Turn on</button>
-    <button class="btn btn-small btn-secondary" type="button" data-push-off hidden>Turn off</button>
+    <button class="btn btn-small" type="button" data-push-on hidden>{{ tr("Turn on") }}</button>
+    <button class="btn btn-small btn-secondary" type="button" data-push-off hidden>{{ tr("Turn off") }}</button>
   </section>
   {% endif %}
   {{ notes_list(rows) }}

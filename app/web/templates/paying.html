@@ -1,50 +1,50 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Payment failed' if failed else 'Waiting for mobile money' }}{% endblock %}
+{% block title %}{{ tr("Payment failed") if failed else tr("Waiting for mobile money") }}{% endblock %}
 {% block refresh %}{% if not failed %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block body %}
 <div class="pad stack" style="padding-top:32px">
   {% if failed %}
   <div class="empty">
     <svg class="empty-art" viewBox="0 0 148 120" aria-hidden="true"><circle cx="74" cy="62" r="50" fill="#FDEDED"/><circle cx="74" cy="62" r="26" fill="#E05252"/><path d="M64 52l20 20M84 52 64 72" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/></svg>
-  <h2>Payment failed</h2>
-  <p class="muted">The payment of {{ order.total_rwf|rwf }} did not go through. You have not been charged. Try again, or cancel the order.</p>
+  <h2>{{ tr("Payment failed") }}</h2>
+  <p class="muted">{{ tr("The payment of {amount} did not go through. You have not been charged. Try again, or cancel the order.", amount=order.total_rwf|rwf) }}</p>
   </div>
-  <form method="post" action="/app/orders/{{ order.id }}/pay"><button class="btn btn-pill" type="submit">Try again</button></form>
+  <form method="post" action="/app/orders/{{ order.id }}/pay"><button class="btn btn-pill" type="submit">{{ tr("Try again") }}</button></form>
   {% else %}
   <div class="status-hero">
-    <span class="caption">Mobile money</span>
-    <h2>Waiting for mobile money</h2>
-    <p>Approve the payment of {{ order.total_rwf|rwf }} on your phone with your PIN.</p>
+    <span class="caption">{{ tr("Mobile money") }}</span>
+    <h2>{{ tr("Waiting for mobile money") }}</h2>
+    <p>{{ tr("Approve the payment of {amount} on your phone with your PIN.", amount=order.total_rwf|rwf) }}</p>
     <div class="skeleton" style="height:6px;margin-top:14px;opacity:.5" aria-hidden="true"></div>
   </div>
   <div class="card order-info">
-    <div class="row"><span class="muted">To</span><span>Kigali Eats</span></div>
-    <div class="row"><span class="muted">Amount</span><span class="strong">{{ order.total_rwf|rwf }}</span></div>
-    <div class="row"><span class="muted">Method</span><span>MTN or Airtel</span></div>
+    <div class="row"><span class="muted">{{ tr("To") }}</span><span>Kigali Eats</span></div>
+    <div class="row"><span class="muted">{{ tr("Amount") }}</span><span class="strong">{{ order.total_rwf|rwf }}</span></div>
+    <div class="row"><span class="muted">{{ tr("Method") }}</span><span>{{ tr("MTN or Airtel") }}</span></div>
   </div>
   {% endif %}
   {% if wallet.enabled and (wallet_error or wallet.usable or not wallet.has_pin or not wallet.enough) %}
-  <section class="stack wallet-pay" aria-label="Pay from your wallet">
-    <h3>{% if wallet.usable %}Pay from your wallet instead{% else %}Your wallet{% endif %}</h3>
-    {% if wallet_error %}<p class="error" role="alert">{{ wallet_error }}</p>{% endif %}
+  <section class="stack wallet-pay" aria-label="{{ tr('Pay from your wallet') }}">
+    <h3>{% if wallet.usable %}{{ tr("Pay from your wallet instead") }}{% else %}{{ tr("Your wallet") }}{% endif %}</h3>
+    {% if wallet_error %}<p class="error" role="alert">{{ tr(wallet_error) }}</p>{% endif %}
     {% if wallet.usable %}
     <form class="stack" method="post" action="/app/orders/{{ order.id }}/pay-wallet">
-      <label>Wallet PIN
+      <label>{{ tr("Wallet PIN") }}
         <input type="password" name="pin" inputmode="numeric" maxlength="{{ pin_length }}" autocomplete="off" required>
       </label>
-      <button class="btn btn-secondary btn-pill" type="submit">Pay {{ order.total_rwf|rwf }} from wallet</button>
+      <button class="btn btn-secondary btn-pill" type="submit">{{ tr("Pay {amount} from wallet", amount=order.total_rwf|rwf) }}</button>
     </form>
     {% elif not wallet.has_pin %}
-    <p class="caption"><a class="link" href="/app/more/wallet/verify?next=pin">Create a PIN</a> to pay orders from your wallet.</p>
+    <p class="caption"><a class="link" href="/app/more/wallet/verify?next=pin">{{ tr("Create a PIN") }}</a> {{ tr("to pay orders from your wallet.") }}</p>
     {% else %}
-    <p class="caption">Your wallet holds {{ wallet.balance|rwf }}, which is not enough for this order. <a class="link" href="/app/more/wallet/top-up">Add money</a></p>
+    <p class="caption">{{ tr("Your wallet holds {amount}, which is not enough for this order.", amount=wallet.balance|rwf) }} <a class="link" href="/app/more/wallet/top-up">{{ tr("Add money") }}</a></p>
     {% endif %}
   </section>
   {% endif %}
-  <form method="post" action="/app/orders/{{ order.id }}/cancel"><button class="btn btn-secondary" type="submit">Cancel payment</button></form>
+  <form method="post" action="/app/orders/{{ order.id }}/cancel"><button class="btn btn-secondary" type="submit">{{ tr("Cancel payment") }}</button></form>
   {% if demo and not failed %}
-  <form method="post" action="/app/orders/{{ order.id }}/demo-approve"><button class="btn btn-secondary" type="submit">Demo: approve the payment</button></form>
+  <form method="post" action="/app/orders/{{ order.id }}/demo-approve"><button class="btn btn-secondary" type="submit">{{ tr("Demo: approve the payment") }}</button></form>
   {% endif %}
-  {% if not failed %}<p class="caption">If you do not approve, the restaurant never sees this order and you are not charged.</p>{% endif %}
+  {% if not failed %}<p class="caption">{{ tr("If you do not approve, the restaurant never sees this order and you are not charged.") }}</p>{% endif %}
 </div>
 {% endblock %}

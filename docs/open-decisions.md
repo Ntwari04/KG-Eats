@@ -144,8 +144,9 @@ Built in the More menu, with these still to confirm before real customers use it
 
 - **Translations.** Decided 17 Dec 2026: the app offers English and French only; Kinyarwanda was removed (the language
   list, the account setting and the database check). The French wording was written by the assistant, so a French
-  speaker should still check every phrase in `app/i18n.py`. Only the bottom bar, the More menu and the screens behind
-  it change language so far; the rest of the app is English and will follow.
+  speaker should still check every phrase in `app/i18n.py`. The customer screens change language. The privacy notice,
+  the restaurant, courier and admin screens, dish and restaurant details, notification texts, month names in dates and
+  a few less common error messages are still English.
 - **Map.** The address map uses OpenStreetMap for Normal, Esri for Satellite and Hybrid, and OpenStreetMap's Nominatim
   for place search, straight from the customer's browser, only on the Add new address screen. The OpenStreetMap
   tile servers and Nominatim have usage policies for heavy use, and Esri's satellite pictures have their own terms:

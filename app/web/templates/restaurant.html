@@ -1,30 +1,30 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_favourite.html" import heart %}
-{% from "_rating.html" import rating, stars %}
+{% from "_favourite.html" import heart with context %}
+{% from "_rating.html" import rating, stars with context %}
 {% block title %}{{ name }}{% endblock %}
 {% block body %}
 <div class="hero">
   {% if photo %}<img src="/app/static/food/{{ photo }}" alt="" width="860" height="440">{% else %}<span class="hero-art" aria-hidden="true">{{ name[:1] }}</span>{% endif %}
-  <a class="back-pill" href="/app/">{{ icon('back', '') }}Back</a>
+  <a class="back-pill" href="/app/">{{ icon('back', '') }}{{ tr("Back") }}</a>
 </div>
 <section class="shop-card">
   <div class="shop-head"><h2>{{ name }}</h2>{{ heart(restaurant_id, name, favourite, '/app/restaurants/' ~ restaurant_id) }}</div>
   {% if info %}
   <div class="shop-facts">
     <span class="badge">{{ rating(summary) }}</span>
-    <span class="badge">{{ icon('location', 'nav-icon') }}{{ info.distance_m|km }} away</span>
-    <span class="badge">{{ icon('bike', 'nav-icon') }}Delivery {{ info.delivery_fee_rwf|rwf }}</span>
+    <span class="badge">{{ icon('location', 'nav-icon') }}{{ tr("{distance} away", distance=info.distance_m|km) }}</span>
+    <span class="badge">{{ icon('bike', 'nav-icon') }}{{ tr("Delivery") }} {{ info.delivery_fee_rwf|rwf }}</span>
   </div>
   {% else %}
-  <p class="error" role="alert">This restaurant is too far from your spot to deliver. Change your location to order.</p>
+  <p class="error" role="alert">{{ tr("This restaurant is too far from your spot to deliver. Change your location to order.") }}</p>
   {% endif %}
 </section>
 <div class="pad">
   {% for dish_name in removed %}
-  <p class="card strong" role="status">{{ dish_name }} was removed from your cart because it sold out.</p>
+  <p class="card strong" role="status">{{ tr("{name} was removed from your cart because it sold out.", name=dish_name) }}</p>
   {% endfor %}
-  <div class="section-head" style="margin-top:4px"><h3>Menu</h3><span class="caption">{{ dishes|length }} dish{{ '' if dishes|length == 1 else 'es' }}</span></div>
+  <div class="section-head" style="margin-top:4px"><h3>{{ tr("Menu") }}</h3><span class="caption">{{ tr("{n} dish", n=1) if dishes|length == 1 else tr("{n} dishes", n=dishes|length) }}</span></div>
   <div style="margin-top:10px">
     {% for dish in dishes %}
     <div class="card card-row dish{% if not dish.available %} dish-out{% endif %}">
@@ -33,38 +33,38 @@
         <span class="dish-body">
           <span class="strong" style="display:block">{{ dish.name }}</span>
           <span class="strong dish-price" style="display:block">{{ dish.price_rwf|rwf }}</span>
-          {% if not dish.available %}<span class="soldout">Sold out</span>{% endif %}
+          {% if not dish.available %}<span class="soldout">{{ tr("Sold out") }}</span>{% endif %}
         </span>
       </a>
       {% if info %}
       <form method="post" action="/app/cart/add">
         <input type="hidden" name="restaurant_id" value="{{ restaurant_id }}">
         <input type="hidden" name="item_id" value="{{ dish.id }}">
-        <button class="btn btn-add" type="submit" aria-label="Add {{ dish.name }} to cart"{% if not dish.available %} disabled{% endif %}>+</button>
+        <button class="btn btn-add" type="submit" aria-label="{{ tr('Add {name} to cart', name=dish.name) }}"{% if not dish.available %} disabled{% endif %}>+</button>
       </form>
       {% endif %}
     </div>
     {% else %}
-    <p class="muted">This restaurant has not added dishes yet.</p>
+    <p class="muted">{{ tr("This restaurant has not added dishes yet.") }}</p>
     {% endfor %}
   </div>
   <section class="reviews" aria-labelledby="reviews-title">
-    <div class="section-head"><h3 id="reviews-title">Reviews</h3>{{ rating(summary) }}</div>
+    <div class="section-head"><h3 id="reviews-title">{{ tr("Reviews") }}</h3>{{ rating(summary) }}</div>
     {% if comments %}
     <ul class="rv-list">
       {% for v in comments %}
       <li class="review">
-        <div class="review-top">{{ stars(v.stars) }}<span class="caption">{{ v.name or 'A customer' }} · {{ v.when }}</span></div>
+        <div class="review-top">{{ stars(v.stars) }}<span class="caption">{{ v.name or tr("A customer") }} · {{ v.when }}</span></div>
         <p class="review-text">{{ v.comment }}</p>
       </li>
       {% endfor %}
     </ul>
     {% else %}
-    <p class="muted" style="margin-top:6px">No reviews yet. Customers can rate their order once it is delivered.</p>
+    <p class="muted" style="margin-top:6px">{{ tr("No reviews yet. Customers can rate their order once it is delivered.") }}</p>
     {% endif %}
   </section>
 </div>
 {% if bar and count %}
-<div class="cart-bar"><a class="btn btn-lime btn-pill" href="/app/cart">View cart · {{ count }} item{{ '' if count == 1 else 's' }} · {{ bar.food_rwf|rwf }}</a></div>
+<div class="cart-bar"><a class="btn btn-lime btn-pill" href="/app/cart">{{ tr("View cart") }} · {{ tr("{n} item", n=count) if count == 1 else tr("{n} items", n=count) }} · {{ bar.food_rwf|rwf }}</a></div>
 {% endif %}
 {% endblock %}

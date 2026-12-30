@@ -26,7 +26,7 @@
       form.lng.value = pos.coords.longitude;
       form.submit();
     }, function (e) {
-      explain(form, e && e.code === 1 ? 'Location is turned off for this page. Allow it in your browser settings, or choose an area.' : 'We could not find your position. Try again, or choose an area.');
+      explain(form, e && e.code === 1 ? form.dataset.off : form.dataset.lost);
     }, {enableHighAccuracy: true, timeout: 15000});
   }
   var mine = document.getElementById('locate'), here = document.getElementById('here');

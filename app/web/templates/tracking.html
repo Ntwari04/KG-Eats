@@ -1,95 +1,95 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}Order {{ short }}{% endblock %}
+{% block title %}{{ tr("Order #") }}{{ short }}{% endblock %}
 {% block refresh %}{% if refresh %}{% if map %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% else %}<meta http-equiv="refresh" content="10">{% endif %}{% endif %}{% endblock %}
 {% block body %}
 <div class="pad stack">
   <div class="kit-top">
-    <a class="kit-icon-btn" href="/app/orders" aria-label="Back to orders">{{ icon('back', '') }}</a>
-    <h1 class="kit-title">Order #{{ short }}</h1>
+    <a class="kit-icon-btn" href="/app/orders" aria-label="{{ tr('Back to orders') }}">{{ icon('back', '') }}</a>
+    <h1 class="kit-title">{{ tr("Order #") }}{{ short }}</h1>
     <span class="kit-icon-btn" aria-hidden="true"></span>
   </div>
   <div class="status-card status-hero">
-    <span class="caption">Order status · {{ order.restaurant_name }}</span>
+    <span class="caption">{{ tr("Order status ·") }} {{ order.restaurant_name }}</span>
     {% if order.status == 'cancelled' %}
-    <h2>Cancelled</h2>
+    <h2>{{ tr("Cancelled") }}</h2>
     <p class="muted">
-      {% if order.payment_status == 'refund_pending' %}Your payment will be refunded.
-      {% elif order.payment_status == 'refunded' %}Your payment has been refunded.
-      {% else %}You were not charged.{% endif %}
+      {% if order.payment_status == 'refund_pending' %}{{ tr("Your payment will be refunded.") }}
+      {% elif order.payment_status == 'refunded' %}{{ tr("Your payment has been refunded.") }}
+      {% else %}{{ tr("You were not charged.") }}{% endif %}
     </p>
     {% elif order.status == 'delivered' %}
-    <h2>Delivered</h2>
-    <p class="muted">Enjoy your meal.</p>
+    <h2>{{ tr("Delivered") }}</h2>
+    <p class="muted">{{ tr("Enjoy your meal.") }}</p>
     {% else %}
-    <h2>{{ label }}</h2>
+    <h2>{{ tr(label) }}</h2>
     {% endif %}
   </div>
 
-  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if error %}<p class="error" role="alert">{{ tr(error) }}</p>{% endif %}
 
   {% if order.delivery_code %}
-  <section class="card" aria-label="Delivery code">
-    <p class="handover">Delivery code <strong>{{ order.delivery_code }}</strong></p>
-    <p class="caption">Tell it to your courier only once you have your food.</p>
+  <section class="card" aria-label="{{ tr('Delivery code') }}">
+    <p class="handover">{{ tr("Delivery code") }} <strong>{{ order.delivery_code }}</strong></p>
+    <p class="caption">{{ tr("Tell it to your courier only once you have your food.") }}</p>
   </section>
   {% endif %}
 
   {% if map %}
   <link rel="stylesheet" href="/app/static/vendor/leaflet/leaflet.css">
   <section class="card stack" aria-labelledby="track-title">
-    <h3 id="track-title">Live map</h3>
-    <div id="track-map" class="live-map" role="img" aria-label="Map showing the restaurant, your delivery spot and your courier"
+    <h3 id="track-title">{{ tr("Live map") }}</h3>
+    <div id="track-map" class="live-map" role="img" aria-label="{{ tr('Map showing the restaurant, your delivery spot and your courier') }}"
          data-feed="/app/orders/{{ order.id }}/courier-position" data-status="{{ order.status }}" data-poll="10"
-         data-empty="{{ map_note }}" data-empty-on-way="Waiting for your courier's location."></div>
-    <p id="track-note" class="caption" role="status" aria-live="polite">{{ map_note }}</p>
-    <noscript><p class="caption">The live map needs JavaScript. This page reloads every 10 seconds instead.</p></noscript>
+         data-empty="{{ tr(map_note) }}" data-empty-on-way="{{ tr("Waiting for your courier's location.") }}"></div>
+    <p id="track-note" class="caption" role="status" aria-live="polite">{{ tr(map_note) }}</p>
+    <noscript><p class="caption">{{ tr("The live map needs JavaScript. This page reloads every 10 seconds instead.") }}</p></noscript>
   </section>
   {% endif %}
 
   {% if order.status != 'cancelled' %}
-  <section class="card" aria-label="Progress">
+  <section class="card" aria-label="{{ tr('Progress') }}">
   <ol class="steps">
     {% for s in steps %}
-    <li class="step {{ s.state }}"{% if s.state == 'now' %} aria-current="step"{% endif %}><span class="label">{{ s.label }}</span><span class="state">{{ 'Done' if s.state == 'done' else ('Now' if s.state == 'now' else '') }}</span></li>
+    <li class="step {{ s.state }}"{% if s.state == 'now' %} aria-current="step"{% endif %}><span class="label">{{ tr(s.label) }}</span><span class="state">{{ tr("Done") if s.state == 'done' else (tr("Now") if s.state == 'now' else '') }}</span></li>
     {% endfor %}
   </ol>
   </section>
   {% endif %}
 
   <div class="card order-info">
-    <h3 style="margin-bottom:6px">Your order</h3>
+    <h3 style="margin-bottom:6px">{{ tr("Your order") }}</h3>
     {% for item in order['items'] %}
     <div class="row"><span>{{ item.quantity }} × {{ item.name }}</span><span>{{ item.line_rwf|rwf }}</span></div>
     {% endfor %}
-    <div class="row"><span>Delivery</span><span>{{ order.delivery_rwf|rwf }}</span></div>
-    <div class="row"><span>Tip</span><span>{{ order.tip_rwf|rwf }}</span></div>
-    {% if order.discount_rwf %}<div class="row promo-row"><span>Promo {{ order.promo_code }}</span><span>−{{ order.discount_rwf|rwf }}</span></div>{% endif %}
-    <div class="row total"><span>Total</span><span>{{ order.total_rwf|rwf }}</span></div>
+    <div class="row"><span>{{ tr("Delivery") }}</span><span>{{ order.delivery_rwf|rwf }}</span></div>
+    <div class="row"><span>{{ tr("Tip") }}</span><span>{{ order.tip_rwf|rwf }}</span></div>
+    {% if order.discount_rwf %}<div class="row promo-row"><span>{{ tr("Promo") }} {{ order.promo_code }}</span><span>−{{ order.discount_rwf|rwf }}</span></div>{% endif %}
+    <div class="row total"><span>{{ tr("Total") }}</span><span>{{ order.total_rwf|rwf }}</span></div>
   </div>
-  <p class="caption">Delivering to {{ order.address }}</p>
+  <p class="caption">{{ tr("Delivering to") }} {{ order.address }}</p>
 
   {% if order.status == 'delivered' %}
   {% if stars %}
-  <p class="card strong" role="status">You rated this order {{ stars }} star{{ '' if stars == 1 else 's' }}.</p>
+  <p class="card strong" role="status">{{ tr("You rated this order {n} star.", n=stars) if stars == 1 else tr("You rated this order {n} stars.", n=stars) }}</p>
   {% else %}
   <form class="card stack" method="post" action="/app/orders/{{ order.id }}/review">
-    <h3>Rate your order</h3>
-    <fieldset class="stars"><legend class="visually-hidden">Stars, 1 to 5</legend>
+    <h3>{{ tr("Rate your order") }}</h3>
+    <fieldset class="stars"><legend class="visually-hidden">{{ tr("Stars, 1 to 5") }}</legend>
       {% for n in (1, 2, 3, 4, 5) %}<label class="star"><input type="radio" name="stars" value="{{ n }}" required><span>{{ n }}</span></label>{% endfor %}
     </fieldset>
-    <button class="btn btn-pill" type="submit">Send rating</button>
+    <button class="btn btn-pill" type="submit">{{ tr("Send rating") }}</button>
   </form>
   {% endif %}
   {% endif %}
 
   {% if order.status in ('delivered', 'cancelled') %}
-  <form method="post" action="/app/orders/{{ order.id }}/reorder"><button class="btn btn-pill" type="submit">Order again</button></form>
+  <form method="post" action="/app/orders/{{ order.id }}/reorder"><button class="btn btn-pill" type="submit">{{ tr("Order again") }}</button></form>
   {% endif %}
   {% if can_cancel %}
-  <form method="post" action="/app/orders/{{ order.id }}/cancel"><button class="btn btn-destructive btn-pill" type="submit">Cancel order</button></form>
+  <form method="post" action="/app/orders/{{ order.id }}/cancel"><button class="btn btn-destructive btn-pill" type="submit">{{ tr("Cancel order") }}</button></form>
   {% endif %}
-  <a class="btn btn-secondary btn-pill" href="/app/orders">Back to orders</a>
+  <a class="btn btn-secondary btn-pill" href="/app/orders">{{ tr("Back to orders") }}</a>
 </div>
 {% if map %}
 <script src="/app/static/vendor/leaflet/leaflet.js"></script>

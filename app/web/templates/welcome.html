@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% from "_icons.html" import mark %}
-{% block title %}Kigali Eats: welcome{% endblock %}
+{% block title %}{{ tr("Kigali Eats: welcome") }}{% endblock %}
 {% block body %}
 <div class="welcome on-dark">
   <div class="brand">{{ mark(dark=True) }}<span>Kigali Eats</span></div>
 
-  <h1 class="welcome-title">Hot food from Kigali's kitchens, <em>to your door.</em></h1>
-  <p class="muted" style="margin-top:12px">Order from nearby restaurants. Delivered by independent couriers.</p>
+  <h1 class="welcome-title">{{ tr("Hot food from Kigali's kitchens,")|safe }} <em>{{ tr("to your door.") }}</em></h1>
+  <p class="muted" style="margin-top:12px">{{ tr("Order from nearby restaurants. Delivered by independent couriers.") }}</p>
 
   <div class="welcome-art">
     <img src="/app/static/food/hero-burger.jpg" alt="" width="230" height="230">
@@ -14,15 +14,15 @@
   </div>
 
   <ul class="facts">
-    <li>Pay with mobile money</li>
-    <li>Follow every step of your order</li>
-    <li>No cash handed over at the door</li>
+    <li>{{ tr("Pay with mobile money") }}</li>
+    <li>{{ tr("Follow every step of your order") }}</li>
+    <li>{{ tr("No cash handed over at the door") }}</li>
   </ul>
 
-  <a class="btn btn-pill btn-lime" href="/app/sign-in">Get Started</a>
+  <a class="btn btn-pill btn-lime" href="/app/sign-in">{{ tr("Get Started") }}</a>
   {% if courier_door or restaurant_door %}<div class="welcome-more">
-    {% if courier_door %}<a class="link" href="{{ courier_door }}">Deliver with us</a>{% endif %}
-    {% if restaurant_door %}<a class="link" href="{{ restaurant_door }}">Add your restaurant</a>{% endif %}
+    {% if courier_door %}<a class="link" href="{{ courier_door }}">{{ tr("Deliver with us") }}</a>{% endif %}
+    {% if restaurant_door %}<a class="link" href="{{ restaurant_door }}">{{ tr("Add your restaurant") }}</a>{% endif %}
   </div>{% endif %}
 </div>
 {% endblock %}

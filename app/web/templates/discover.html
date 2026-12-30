@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}Find food{% endblock %}
+{% block title %}{{ tr("Find food") }}{% endblock %}
 {% macro tile(d) %}
 <li class="dish-tile">
   <a class="dish-link-tile" href="/app/restaurants/{{ d.restaurant_id }}/dishes/{{ d.id }}">
@@ -14,18 +14,18 @@
 {% block body %}
 <div class="pad">
   <header class="kit-top">
-    <a class="kit-icon-btn" href="/app/" aria-label="Back to home">{{ icon('back', '') }}</a>
-    <h1 class="kit-title">Find your food</h1>
-    <a class="kit-icon-btn" href="/app/cart" aria-label="Your cart">{{ icon('cart', '') }}</a>
+    <a class="kit-icon-btn" href="/app/" aria-label="{{ tr('Back to home') }}">{{ icon('back', '') }}</a>
+    <h1 class="kit-title">{{ tr("Find your food") }}</h1>
+    <a class="kit-icon-btn" href="/app/cart" aria-label="{{ tr('Your cart') }}">{{ icon('cart', '') }}</a>
   </header>
   <form class="kit-search flat" method="get" action="/app/discover" role="search">
     {{ icon('search', '') }}
-    <input type="search" name="q" value="{{ q }}" maxlength="60" placeholder="Search dishes" aria-label="Search dishes">
+    <input type="search" name="q" value="{{ q }}" maxlength="60" placeholder="{{ tr('Search dishes') }}" aria-label="{{ tr('Search dishes') }}">
     {% if category %}<input type="hidden" name="c" value="{{ category }}">{% endif %}
-    <button class="kit-filter" type="submit" aria-label="Search">{{ icon('arrow', '') }}</button>
+    <button class="kit-filter" type="submit" aria-label="{{ tr('Search') }}">{{ icon('arrow', '') }}</button>
   </form>
-  <nav class="kit-pills" aria-label="Food categories">
-    <a class="kit-pill" href="/app/discover{% if q %}?q={{ q|urlencode }}{% endif %}" aria-current="{{ 'false' if category else 'true' }}">All Food</a>
+  <nav class="kit-pills" aria-label="{{ tr('Food categories') }}">
+    <a class="kit-pill" href="/app/discover{% if q %}?q={{ q|urlencode }}{% endif %}" aria-current="{{ 'false' if category else 'true' }}">{{ tr("All Food") }}</a>
     {% for name in cats %}<a class="kit-pill" href="/app/discover?c={{ name|urlencode }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}" aria-current="{{ 'true' if name == category else 'false' }}">{{ name }}</a>
     {% endfor %}
   </nav>
@@ -37,17 +37,17 @@
   <div class="empty" style="margin-top:16px">
     <svg class="empty-art" viewBox="0 0 148 120" aria-hidden="true"><circle cx="74" cy="62" r="50" fill="#EEEDFD"/><path d="M34 68h80a40 30 0 0 1-80 0z" fill="#5145E5"/><path d="M62 40c-4-6 4-8 0-14M76 40c-4-6 4-8 0-14M90 40c-4-6 4-8 0-14" fill="none" stroke="#5145E5" stroke-width="4" stroke-linecap="round"/><circle cx="118" cy="34" r="8" fill="#C6F36B"/></svg>
     {% if q or category %}
-    <h2>No dishes found</h2>
-    <p class="muted">No dishes match that. Try another name or category.</p>
-    <a class="btn btn-secondary" href="/app/discover">Show all dishes</a>
+    <h2>{{ tr("No dishes found") }}</h2>
+    <p class="muted">{{ tr("No dishes match that. Try another name or category.") }}</p>
+    <a class="btn btn-secondary" href="/app/discover">{{ tr("Show all dishes") }}</a>
     {% else %}
-    <h2>Nothing to show yet</h2>
-    <p class="muted">No dishes to show near you yet.</p>
+    <h2>{{ tr("Nothing to show yet") }}</h2>
+    <p class="muted">{{ tr("No dishes to show near you yet.") }}</p>
     {% endif %}
   </div>
   {% endif %}
   {% if popular %}
-  <div class="section-head"><h2 class="kit-h">Popular Food</h2></div>
+  <div class="section-head"><h2 class="kit-h">{{ tr("Popular Food") }}</h2></div>
   <ul class="dish-grid">
     {% for d in popular %}{{ tile(d) }}{% endfor %}
   </ul>

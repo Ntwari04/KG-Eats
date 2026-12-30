@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon, mark %}
-{% from "_favourite.html" import heart %}
-{% from "_rating.html" import rating %}
+{% from "_favourite.html" import heart with context %}
+{% from "_rating.html" import rating with context %}
 {% block title %}Kigali Eats{% endblock %}
 {% block body %}
 <div class="home">
@@ -9,46 +9,46 @@
     <div class="hero-top">
       <a class="brand" href="/app/">{{ mark(dark=True) }}<span>Kigali<br>Eats</span></a>
       <div class="hero-actions">
-        <a class="icon-btn" href="/app/notifications" aria-label="Notifications: {{ unread ~ ' unread' if unread else 'none unread' }}">{{ icon('bell') }}{% if unread %}<span class="icon-count" aria-hidden="true">{{ '9+' if unread > 9 else unread }}</span>{% endif %}</a>
-        <a class="kit-avatar" href="/app/more" aria-label="Your profile">{% if first %}{{ first[:1]|upper }}{% else %}{{ icon('profile') }}{% endif %}</a>
+        <a class="icon-btn" href="/app/notifications" aria-label="{{ tr('Notifications: {n} unread', n=unread) if unread else tr('Notifications: none unread') }}">{{ icon('bell') }}{% if unread %}<span class="icon-count" aria-hidden="true">{{ '9+' if unread > 9 else unread }}</span>{% endif %}</a>
+        <a class="kit-avatar" href="/app/more" aria-label="{{ tr('Your profile') }}">{% if first %}{{ first[:1]|upper }}{% else %}{{ icon('profile') }}{% endif %}</a>
       </div>
     </div>
     <div class="hero-copy">
-      <a class="kit-loc" href="/app/location" aria-label="Delivering to {{ here[2] }}. Change area">
+      <a class="kit-loc" href="/app/location" aria-label="{{ tr('Delivering to {area}. Change area', area=here[2]) }}">
         <svg class="kit-pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
         <span><strong>{{ here[2] }}</strong></span>
         {{ icon('down', 'chev') }}
       </a>
-      <h1 class="kit-greet">{{ greeting }}{% if first %}, {{ first }}{% endif %}!</h1>
-      <p class="hero-sub">Hot food from Kigali's kitchens, delivered to your door.</p>
+      <h1 class="kit-greet">{{ tr(greeting) }}{% if first %}, {{ first }}{% endif %}!</h1>
+      <p class="hero-sub">{{ tr("Hot food from Kigali's kitchens, delivered to your door.")|safe }}</p>
     </div>
     {% if hero %}<img class="hero-dish" src="/app/static/food/{{ hero }}" alt="" width="168" height="168">{% endif %}
   </header>
 
   <form class="kit-search" method="get" action="/app/" role="search">
     {{ icon('search', '') }}
-    <input type="search" name="q" value="{{ q }}" maxlength="60" placeholder="Search restaurants" aria-label="Search restaurants">
+    <input type="search" name="q" value="{{ q }}" maxlength="60" placeholder="{{ tr('Search restaurants') }}" aria-label="{{ tr('Search restaurants') }}">
     {% if sort != 'all' %}<input type="hidden" name="s" value="{{ sort }}">{% endif %}
-    <button class="kit-filter" type="submit" aria-label="Search">{{ icon('arrow', '') }}</button>
+    <button class="kit-filter" type="submit" aria-label="{{ tr('Search') }}">{{ icon('arrow', '') }}</button>
   </form>
 
   <div class="home-body">
     <a class="promo on-dark" href="/app/discover">
-      <span class="promo-tag">Mobile money</span>
-      <h2>Hot food, delivered.</h2>
-      <p>Pay with MTN or Airtel and follow every step of your order.</p>
-      <span class="btn btn-lime btn-small">Browse dishes {{ icon('arrow', '') }}</span>
+      <span class="promo-tag">{{ tr("Mobile money") }}</span>
+      <h2>{{ tr("Hot food, delivered.") }}</h2>
+      <p>{{ tr("Pay with MTN or Airtel and follow every step of your order.") }}</p>
+      <span class="btn btn-lime btn-small">{{ tr("Browse dishes") }} {{ icon('arrow', '') }}</span>
       {% if promo %}<img class="promo-photo" src="/app/static/food/{{ promo }}" alt="" width="156" height="156" loading="lazy">{% endif %}
     </a>
 
     <div class="section-head">
-      <h2 class="kit-h">Restaurants near you</h2>
-      <a class="see-all" href="/app/discover">All dishes {{ icon('chevron', '') }}</a>
+      <h2 class="kit-h">{{ tr("Restaurants near you") }}</h2>
+      <a class="see-all" href="/app/discover">{{ tr("All dishes") }} {{ icon('chevron', '') }}</a>
     </div>
-    <nav class="kit-pills" aria-label="Filter restaurants or browse dishes">
-      {% for key, label in sorts %}<a class="kit-pill" href="/app/?s={{ key }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}" aria-current="{{ 'true' if key == sort else 'false' }}">{{ label }}</a>
+    <nav class="kit-pills" aria-label="{{ tr('Filter restaurants or browse dishes') }}">
+      {% for key, label in sorts %}<a class="kit-pill" href="/app/?s={{ key }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}" aria-current="{{ 'true' if key == sort else 'false' }}">{{ tr(label) }}</a>
       {% endfor %}
-      <a class="kit-pill" href="/app/discover" aria-current="false">Dishes</a>
+      <a class="kit-pill" href="/app/discover" aria-current="false">{{ tr("Dishes") }}</a>
     </nav>
     {% if restaurants %}
     <div class="kit-list">
@@ -62,8 +62,8 @@
         <span class="kit-body">
           <span class="kit-name">{{ r.name }}</span>
           <span class="kit-rate">{{ rating(r) }}</span>
-          <span class="kit-sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>{{ r.distance_m|km }} away</span>
-          <span class="kit-fee">Delivery {{ r.delivery_fee_rwf|rwf }}</span>
+          <span class="kit-sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>{{ tr("{distance} away", distance=r.distance_m|km) }}</span>
+          <span class="kit-fee">{{ tr("Delivery") }} {{ r.delivery_fee_rwf|rwf }}</span>
         </span>
       </a>
       {{ heart(r.id, r.name, r.id in favs, here_url, 'fav-btn fav-on-photo') }}
@@ -74,17 +74,17 @@
     <div class="empty" style="margin-top:14px">
       <svg class="empty-art" viewBox="0 0 148 120" aria-hidden="true"><circle cx="74" cy="62" r="50" fill="#EEEDFD"/><circle cx="68" cy="56" r="22" fill="none" stroke="#5145E5" stroke-width="7"/><path d="M84 72l18 18" stroke="#5145E5" stroke-width="8" stroke-linecap="round"/><circle cx="112" cy="30" r="8" fill="#C6F36B"/></svg>
       {% if sort == 'fav' and not q %}
-      <h2>No favourites yet</h2>
-      <p class="muted">Tap the heart on a restaurant to keep it here.</p>
-      <a class="btn btn-secondary" href="/app/">Show all restaurants</a>
+      <h2>{{ tr("No favourites yet") }}</h2>
+      <p class="muted">{{ tr("Tap the heart on a restaurant to keep it here.") }}</p>
+      <a class="btn btn-secondary" href="/app/">{{ tr("Show all restaurants") }}</a>
       {% elif q %}
-      <h2>Nothing found</h2>
-      <p class="muted">No restaurants match &ldquo;{{ q }}&rdquo;. Try another name.</p>
-      <a class="btn btn-secondary" href="/app/">Show all restaurants</a>
+      <h2>{{ tr("Nothing found") }}</h2>
+      <p class="muted">{{ tr("No restaurants match “{query}”. Try another name.", query=q) }}</p>
+      <a class="btn btn-secondary" href="/app/">{{ tr("Show all restaurants") }}</a>
       {% else %}
-      <h2>Not here yet</h2>
-      <p class="muted">No restaurants deliver to this spot yet. Try another area.</p>
-      <a class="btn" href="/app/location">Change location</a>
+      <h2>{{ tr("Not here yet") }}</h2>
+      <p class="muted">{{ tr("No restaurants deliver to this spot yet. Try another area.") }}</p>
+      <a class="btn" href="/app/location">{{ tr("Change location") }}</a>
       {% endif %}
     </div>
     {% endif %}

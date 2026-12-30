@@ -54,6 +54,7 @@ MAX_TIP_DIGITS = 8
 IN_APP_AGENT = 'KigaliEatsCourierApp/'  # what the native courier app adds to its user agent
 SOLD_OUT_MESSAGE = 'A dish in your cart sold out. Go back to your cart to review it.'
 PINNED = 'Pinned location'
+TRANSLATED_DOORS = ('welcome.html', 'sign_in.html', 'code.html', 'location.html', 'error.html', 'dish.html')  # no tab bar
 MAP_WAITING = 'Your courier appears here once they pick up your order.'
 MAP_ON_THE_WAY = 'Your courier is on the way. The map updates by itself.'
 LOCATION_NUMBER = re.compile(r'-?[0-9]{1,3}(\.[0-9]{1,12})?')  # a latitude or longitude as a phone sends it
@@ -304,7 +305,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
           operations_cfg, payments_cfg, wallet_cfg):
     def language_context(request):  # every page can say t('phrase') in the visitor's language (cookie ke_lang)
         lang = i18n.normalize(request.cookies.get(i18n.COOKIE))
-        return {'lang': lang, 't': i18n.translator(lang), 'surface': surface,
+        return {'lang': lang, 't': i18n.translator(lang),
+                'tr': i18n.phrases(lang), 'surface': surface,
                 'home': surfaces.home(surface), 'courier_door': courier_door(), 'restaurant_door': restaurant_door()}
 
     def restaurant_door():
@@ -391,6 +393,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     def page(request, template, status=200, **context):
         # the native courier app (courier_app/) shares the location itself and is already installed
         context.setdefault('in_app', IN_APP_AGENT in request.headers.get('user-agent', ''))
+        context['translated'] = 'tab' in context or template in TRANSLATED_DOORS  # <html lang> says what is true
         me = viewer(request) if {'tab', 'ctab', 'rtab'} & set(context) else None
         if 'tab' in context:  # the customer's bottom bar: items waiting in the cart, orders still on their way
             context['cart_count'] = sum(read_cart(request)['i'].values())

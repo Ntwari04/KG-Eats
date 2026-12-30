@@ -1,10 +1,15 @@
 """Words on screen in English and French.
 
-Which screens: the customer's bottom bar, the More menu and the screens behind it. Other screens are still English only
-and will follow. The French wording is a DRAFT: a native speaker must check it before real customers rely on it
-(listed in docs/open-decisions.md). Kinyarwanda is not offered. The language a person picks is stored on their account
-(users.language) and remembered in the ke_lang cookie, so it follows them to a new device when they sign in.
+Which screens: the customer's screens and the More menu. The privacy notice and the restaurant, courier and admin
+screens are English only. The French wording is a DRAFT: a native speaker must check it before real customers rely on
+it (listed in docs/open-decisions.md). Kinyarwanda is not offered. The language a person picks is stored on their
+account (users.language) and remembered in the ke_lang cookie, so it follows them to a new device when they sign in.
+
+Two lookups: translator() takes the keys in CATALOG; phrases() takes the English sentence itself (FRENCH_TEXT), so a
+sentence with no French yet shows in English. Restaurant names, dishes and stored notification texts are not translated.
 """
+import re
+
 LANGUAGES = {'en': 'English', 'fr': 'Français'}
 DEFAULT = 'en'
 COOKIE = 'ke_lang'
@@ -21,7 +26,7 @@ CATALOG = {
         'more.deliver_sub': 'Earn by delivering orders. You work for yourself.', 'more.logout': 'Log out',
         'more.soon': 'Coming soon', 'wallet.soon_title': 'The wallet is coming soon',
         'wallet.soon_body': 'For now you pay for your orders with mobile money at checkout.',
-        'language.note': 'The bottom bar and the More screens change language. Other screens will follow.',
+        'language.note': 'Your screens change language. Menus, dish names and notifications stay as written.',
         'language.save': 'Save language', 'language.saved': 'Language updated',
         'language.error': 'Choose a language from the list.',
         'whatsapp.label': 'Your WhatsApp number', 'whatsapp.help': 'A Rwandan mobile number, for example 0788 123 456.',
@@ -115,7 +120,7 @@ CATALOG = {
         'more.logout': 'Se déconnecter',
         'more.soon': 'Bientôt disponible', 'wallet.soon_title': 'Le portefeuille arrive bientôt',
         'wallet.soon_body': 'Pour l’instant, vous payez vos commandes par mobile money à la caisse.',
-        'language.note': 'La barre du bas et les écrans de Plus changent de langue. Les autres écrans suivront.',
+        'language.note': 'Vos écrans changent de langue. Les menus, les noms des plats et les notifications restent tels quels.',
         'language.save': 'Enregistrer la langue', 'language.saved': 'Langue mise à jour',
         'language.error': 'Choisissez une langue dans la liste.',
         'whatsapp.label': 'Votre numéro WhatsApp',
@@ -201,6 +206,329 @@ CATALOG = {
 }
 
 
+# The customer's screens, by their English sentence. {blanks} are filled in after the lookup.
+FRENCH_TEXT = {
+    '+250 78X XXX XXX': '+250 78X XXX XXX',
+    '+250 7XX XXX XXX': '+250 7XX XXX XXX',
+    '100% goes to the courier.': '100 % reviennent au coursier.',
+    '6-digit code': 'Code à 6 chiffres',
+    'A customer': 'Un client',
+    'Active': 'En cours',
+    'Add money': 'Ajouter de l’argent',
+    'Add more items': 'Ajouter d’autres articles',
+    'Add some delicious food from a restaurant near you to get started.':
+        'Ajoutez de bons plats d’un restaurant près de chez vous pour commencer.',
+    'Add to cart': 'Ajouter au panier',
+    'Add your restaurant': 'Inscrire votre restaurant',
+    'Add {name} to cart': 'Ajouter {name} au panier',
+    'Add {name} to favourites': 'Ajouter {name} aux favoris',
+    'All': 'Toutes',
+    'All Food': 'Tous les plats',
+    'All dishes': 'Tous les plats',
+    'Amount': 'Montant',
+    'Apply': 'Appliquer',
+    'Approve the payment of {amount} on your phone with your PIN.':
+        'Validez le paiement de {amount} sur votre téléphone avec votre code PIN.',
+    'Back': 'Retour',
+    'Back to cart': 'Retour au panier',
+    'Back to home': 'Retour à l’accueil',
+    'Back to orders': 'Retour aux commandes',
+    'Back to {name}': 'Retour à {name}',
+    'Browse dishes': 'Voir les plats',
+    'Cancel order': 'Annuler la commande',
+    'Cancel payment': 'Annuler le paiement',
+    'Cancelled': 'Annulée',
+    'Cart': 'Panier',
+    'Change delivery address': 'Changer l’adresse de livraison',
+    'Change location': 'Changer de lieu',
+    'Checkout': 'Paiement',
+    'Code expires soon. Wrong codes are limited.': 'Le code expire bientôt. Le nombre d’essais est limité.',
+    'Continue': 'Continuer',
+    'Create a PIN': 'Créer un code PIN',
+    'Deliver with us': 'Livrer avec nous',
+    'Delivered': 'Livrée',
+    'Delivering to': 'Livraison à',
+    'Delivering to {area}. Change area': 'Livraison à {area}. Changer de quartier',
+    'Delivery': 'Livraison',
+    'Delivery ({distance})': 'Livraison ({distance})',
+    'Delivery address': 'Adresse de livraison',
+    'Delivery code': 'Code de livraison',
+    'Delivery fee': 'Frais de livraison',
+    'Demo: approve the payment': 'Démo : valider le paiement',
+    'Dishes': 'Plats',
+    'Does not deliver to {area}': 'Ne livre pas à {area}',
+    'Done': 'Terminé',
+    'Enjoy your meal.': 'Bon appétit.',
+    'Enter the 6-digit code': 'Saisissez le code à 6 chiffres',
+    'Favourite restaurants': 'Restaurants favoris',
+    'Favourites': 'Favoris',
+    'Filter restaurants or browse dishes': 'Filtrer les restaurants ou parcourir les plats',
+    'Find food': 'Trouver un plat',
+    'Find restaurants': 'Trouver des restaurants',
+    'Find your food': 'Trouvez votre plat',
+    'Follow every step of your order': 'Suivez chaque étape de votre commande',
+    'Food categories': 'Catégories de plats',
+    'Food subtotal': 'Sous-total des plats',
+    'From': 'De',
+    'Get Started': 'Commencer',
+    'Go to checkout': 'Passer au paiement',
+    'Go to home': 'Aller à l’accueil',
+    "Hot food from Kigali's kitchens,": 'Des plats chauds des cuisines de Kigali,',
+    "Hot food from Kigali's kitchens, delivered to your door.":
+        'Des plats chauds des cuisines de Kigali, livrés à votre porte.',
+    'Hot food, delivered.': 'Des plats chauds, livrés.',
+    'How we use your phone number: privacy notice':
+        'Comment nous utilisons votre numéro : politique de confidentialité (en anglais)',
+    'If you do not approve, the restaurant never sees this order and you are not charged.':
+        'Si vous ne validez pas, le restaurant ne voit jamais la commande et vous n’êtes pas débité.',
+    'Ingredients': 'Ingrédients',
+    'Kigali Eats: welcome': 'Kigali Eats : bienvenue',
+    'Landmark or directions': 'Point de repère ou indications',
+    'Live map': 'Carte en direct',
+    'Location is turned off for this page. Allow it in your browser settings, or choose an area.':
+        'La localisation est désactivée pour cette page. Autorisez-la dans les réglages du navigateur, ou choisissez un quartier.',
+    'MTN or Airtel': 'MTN ou Airtel',
+    'Map showing the restaurant, your delivery spot and your courier':
+        'Carte montrant le restaurant, votre adresse de livraison et votre coursier',
+    'Menu': 'Menu',
+    'Method': 'Moyen',
+    'Mobile money': 'Mobile money',
+    'Mobile money number': 'Numéro mobile money',
+    'Near the pharmacy, blue gate': 'Près de la pharmacie, portail bleu',
+    'New': 'Nouveau',
+    'No cash handed over at the door': 'Pas d’espèces à remettre à la porte',
+    'No dishes found': 'Aucun plat trouvé',
+    'No dishes match that. Try another name or category.':
+        'Aucun plat ne correspond. Essayez un autre nom ou une autre catégorie.',
+    'No dishes to show near you yet.': 'Aucun plat à afficher près de chez vous pour le moment.',
+    'No favourites yet': 'Aucun favori pour le moment',
+    'No finished orders yet.': 'Aucune commande terminée pour le moment.',
+    'No notifications yet': 'Aucune notification',
+    'No order is on its way right now.': 'Aucune commande en route pour le moment.',
+    'No orders yet': 'Aucune commande',
+    'No orders yet. Your orders will show here.':
+        'Aucune commande pour le moment. Vos commandes s’afficheront ici.',
+    'No restaurants deliver to this spot yet. Try another area.':
+        'Aucun restaurant ne livre encore ici. Essayez un autre quartier.',
+    'No restaurants match “{query}”. Try another name.':
+        'Aucun restaurant ne correspond à « {query} ». Essayez un autre nom.',
+    'No reviews yet': 'Pas encore d’avis',
+    'No reviews yet. Customers can rate their order once it is delivered.':
+        'Pas encore d’avis. Les clients peuvent noter leur commande une fois livrée.',
+    'None': 'Aucun',
+    'Not enough in your wallet for this order.': 'Solde insuffisant pour cette commande.',
+    'Not here yet': 'Pas encore ici',
+    'Nothing found': 'Aucun résultat',
+    'Nothing here': 'Rien ici',
+    'Nothing to show yet': 'Rien à afficher pour le moment',
+    'Notifications': 'Notifications',
+    'Notifications: none unread': 'Notifications : aucune non lue',
+    'Notifications: {n} unread': 'Notifications : {n} non lues',
+    'Now': 'En cours',
+    'Now:': 'Actuellement :',
+    'One fewer': 'Un de moins',
+    'One less {name}': 'Un {name} de moins',
+    'One more': 'Un de plus',
+    'One more {name}': 'Un {name} de plus',
+    'Or choose an area': 'Ou choisissez un quartier',
+    'Order #': 'Commande n° ',
+    'Order again': 'Commander à nouveau',
+    'Order from nearby restaurants. Delivered by independent couriers.':
+        'Commandez dans les restaurants proches. Livré par des coursiers indépendants.',
+    'Order information': 'Détails de la commande',
+    'Order status ·': 'État de la commande ·',
+    'Order summary': 'Récapitulatif',
+    'Orders': 'Commandes',
+    'Other amount': 'Autre montant',
+    'Other tip amount in RWF': 'Autre pourboire en RWF',
+    'Past': 'Passées',
+    'Past orders': 'Commandes passées',
+    'Pay from your wallet': 'Payer avec votre portefeuille',
+    'Pay from your wallet instead': 'Payer plutôt avec votre portefeuille',
+    'Pay with MTN or Airtel and follow every step of your order.':
+        'Payez avec MTN ou Airtel et suivez chaque étape de votre commande.',
+    'Pay with mobile money': 'Payez par mobile money',
+    'Pay {amount} from wallet': 'Payer {amount} avec le portefeuille',
+    'Payment failed': 'Paiement échoué',
+    'Payment method': 'Moyen de paiement',
+    'Phone notifications': 'Notifications sur le téléphone',
+    'Phone number': 'Numéro de téléphone',
+    'Place order': 'Commander',
+    'Popular Food': 'Plats populaires',
+    'Preparation time': 'Temps de préparation',
+    'Progress': 'Avancement',
+    'Promo': 'Code promo',
+    'Promo code': 'Code promo',
+    'Quantity': 'Quantité',
+    'Rate your order': 'Notez votre commande',
+    'Rated {rating} out of 5 from {n} rating': 'Noté {rating} sur 5 sur {n} avis',
+    'Rated {rating} out of 5 from {n} ratings': 'Noté {rating} sur 5 sur {n} avis',
+    'Remove': 'Retirer',
+    'Remove {name} from favourites': 'Retirer {name} des favoris',
+    'Resend code': 'Renvoyer le code',
+    'Restaurants near you': 'Restaurants près de vous',
+    'Reviews': 'Avis',
+    'Search': 'Rechercher',
+    'Search dishes': 'Rechercher un plat',
+    'Search restaurants': 'Rechercher un restaurant',
+    'See all orders': 'Voir toutes les commandes',
+    'Send rating': 'Envoyer la note',
+    'Sent by SMS to {phone}.': 'Envoyé par SMS au {phone}.',
+    'Show all dishes': 'Voir tous les plats',
+    'Show all restaurants': 'Voir tous les restaurants',
+    'Shown at checkout': 'Affichés au paiement',
+    'Sign in with another number': 'Se connecter avec un autre numéro',
+    'Sold out': 'Épuisé',
+    'Something is not right': 'Un problème est survenu',
+    'Stars, 1 to 5': 'Étoiles, de 1 à 5',
+    'Tap the heart on a restaurant to keep it here.': 'Touchez le cœur d’un restaurant pour le garder ici.',
+    'Tell it to your courier only once you have your food.':
+        'Donnez-le au coursier seulement quand vous avez votre repas.',
+    'The live map needs JavaScript. This page reloads every 10 seconds instead.':
+        'La carte en direct nécessite JavaScript. La page se recharge toutes les 10 secondes à la place.',
+    'The payment of {amount} did not go through. You have not been charged. Try again, or cancel the order.':
+        'Le paiement de {amount} n’a pas abouti. Vous n’avez pas été débité. Réessayez ou annulez la commande.',
+    'This restaurant has not added dishes yet.': 'Ce restaurant n’a pas encore ajouté de plats.',
+    'This restaurant is too far from your spot to deliver. Change your location to order.':
+        'Ce restaurant est trop loin pour livrer chez vous. Changez de lieu pour commander.',
+    'Tip': 'Pourboire',
+    'Tip for your courier': 'Pourboire pour votre coursier',
+    'To': 'À',
+    'Too far to deliver': 'Trop loin pour livrer',
+    'Total': 'Total',
+    'Track order': 'Suivre la commande',
+    'Try again': 'Réessayer',
+    'Turn off': 'Désactiver',
+    'Turn on': 'Activer',
+    'Use my current location': 'Utiliser ma position actuelle',
+    'Verify': 'Vérifier',
+    'Verify your number': 'Vérifiez votre numéro',
+    'View cart': 'Voir le panier',
+    'View details': 'Voir les détails',
+    'Waiting for mobile money': 'En attente du paiement mobile money',
+    "Waiting for your courier's location.": 'En attente de la position de votre coursier.',
+    'Wallet': 'Portefeuille',
+    'Wallet PIN': 'Code PIN du portefeuille',
+    'Wallet PIN (only for paying from your wallet)': 'Code PIN du portefeuille (seulement pour payer avec)',
+    'We could not find your position. Try again, or choose an area.':
+        'Position introuvable. Réessayez ou choisissez un quartier.',
+    'We show restaurants that can reach this spot.': 'Nous affichons les restaurants qui peuvent livrer ici.',
+    'We will tell you here when something happens to your orders or payouts.':
+        'Nous vous préviendrons ici des nouvelles sur vos commandes ou versements.',
+    'We will text you a code.': 'Nous vous enverrons un code par SMS.',
+    'Where should we deliver?': 'Où devons-nous livrer ?',
+    'Which orders': 'Quelles commandes',
+    'You rated this order {n} star.': 'Vous avez noté cette commande {n} étoile.',
+    'You rated this order {n} stars.': 'Vous avez noté cette commande {n} étoiles.',
+    'You were not charged.': 'Vous n’avez pas été débité.',
+    'Your cart': 'Votre panier',
+    'Your cart is empty': 'Votre panier est vide',
+    'Your order': 'Votre commande',
+    "Your past order is back in the cart, at today's prices.":
+        'Votre ancienne commande est de retour dans le panier, aux prix d’aujourd’hui.',
+    'Your payment has been refunded.': 'Votre paiement a été remboursé.',
+    'Your payment will be refunded.': 'Votre paiement sera remboursé.',
+    'Your profile': 'Votre profil',
+    'Your wallet': 'Votre portefeuille',
+    'Your wallet holds {amount}, which is not enough for this order.':
+        'Votre portefeuille contient {amount}, ce qui ne suffit pas pour cette commande.',
+    'applied: {amount} off': 'appliqué : {amount} de réduction',
+    'e.g. WELCOME': 'ex. WELCOME',
+    'to pay from your wallet.': 'pour payer avec votre portefeuille.',
+    'to pay orders from your wallet.': 'pour payer vos commandes avec votre portefeuille.',
+    'to your door.': 'à votre porte.',
+    '{amount} available': '{amount} disponibles',
+    '{distance} away': 'à {distance}',
+    '{names} are not on sale right now, so they were left out.':
+        '{names} ne sont pas en vente en ce moment et n’ont pas été ajoutés.',
+    '{names} is not on sale right now, so it was left out.':
+        '{names} n’est pas en vente en ce moment et n’a pas été ajouté.',
+    '{name} was removed from your cart because it sold out.':
+        '{name} a été retiré de votre panier car il est épuisé.',
+    '{n} dish': '{n} plat',
+    '{n} dishes': '{n} plats',
+    '{n} item': '{n} article',
+    '{n} items': '{n} articles',
+    '{n} review': '{n} avis',
+    '{n} reviews': '{n} avis',
+    '{n} star out of 5': '{n} étoile sur 5',
+    '{n} stars out of 5': '{n} étoiles sur 5',
+    '{price} each': '{price} pièce',
+    'Order placed': 'Commande passée',
+    'Restaurant accepted': 'Acceptée par le restaurant',
+    'Being prepared': 'En préparation',
+    'On the way': 'En route',
+    'Nearest': 'Les plus proches',
+    'Top rated': 'Les mieux notés',
+    'Lowest fee': 'Frais les plus bas',
+    'Good morning': 'Bonjour',
+    'Good afternoon': 'Bon après-midi',
+    'Good evening': 'Bonsoir',
+    'Your courier appears here once they pick up your order.':
+        'Votre coursier apparaîtra ici dès qu’il aura récupéré votre commande.',
+    'Your courier is on the way. The map updates by itself.':
+        'Votre coursier est en route. La carte se met à jour toute seule.',
+    'A dish in your cart sold out. Go back to your cart to review it.':
+        'Un plat de votre panier est épuisé. Retournez au panier pour vérifier.',
+    'Invalid or expired code': 'Code invalide ou expiré',
+    'Too many wrong codes. Try again later.': 'Trop de codes erronés. Réessayez plus tard.',
+    'This account cannot sign in here. Use the Kigali Eats site for your account type.':
+        'Ce compte ne peut pas se connecter ici. Utilisez le site Kigali Eats correspondant à votre type de compte.',
+    'Enter a Rwandan mobile number such as 0788 123 456':
+        'Saisissez un numéro mobile rwandais, par exemple 0788 123 456',
+    'We could not find that page.': 'Page introuvable.',
+    'That is too large to send. Choose smaller photos.':
+        'Envoi trop volumineux. Choisissez des photos plus petites.',
+    'Something went wrong.': 'Une erreur est survenue.',
+    'We could not find that restaurant.': 'Restaurant introuvable.',
+    'We could not find that dish.': 'Plat introuvable.',
+    'We could not find that order.': 'Commande introuvable.',
+    'That dish is sold out right now.': 'Ce plat est épuisé pour le moment.',
+    'This order is still on its way. You can order it again once it has arrived.':
+        'Cette commande est encore en route. Vous pourrez la recommander une fois arrivée.',
+    'That spot is too far from this restaurant for delivery. Change your location.':
+        'Ce lieu est trop loin de ce restaurant pour la livraison. Changez de lieu.',
+    'Choose how to pay.': 'Choisissez un moyen de paiement.',
+    'Create a wallet PIN first.': 'Créez d’abord un code PIN de portefeuille.',
+    'That PIN is not right.': 'Code PIN incorrect.',
+    'Too many wrong PINs. Try again later, or reset your PIN with a text-message code.':
+        'Trop de codes PIN erronés. Réessayez plus tard ou réinitialisez-le avec un code SMS.',
+    'Not enough money in your wallet. Add money, or pay by mobile money.':
+        'Solde insuffisant. Ajoutez de l’argent ou payez par mobile money.',
+    'This order can no longer be paid': 'Cette commande ne peut plus être payée',
+    'A payment for this order is already under way': 'Un paiement est déjà en cours pour cette commande',
+    'Tip must be a whole number of RWF, 0 or more':
+        'Le pourboire doit être un nombre entier en RWF, 0 ou plus',
+    'Address must be 5 to 300 characters': 'L’adresse doit contenir de 5 à 300 caractères',
+    'We do not know that promo code. Check it and try again.': 'Code promo inconnu. Vérifiez-le et réessayez.',
+    'You have already used this promo code.': 'Vous avez déjà utilisé ce code promo.',
+    'This promo code has been used up.': 'Ce code promo est épuisé.',
+    'This promo code is no longer available.': 'Ce code promo n’est plus disponible.',
+    'This promo code is not valid yet.': 'Ce code promo n’est pas encore valable.',
+    'This promo code has expired.': 'Ce code promo a expiré.',
+    'This promo code is only for your first order.': 'Ce code promo est réservé à votre première commande.',
+    'The promo code on this order can no longer be used. Place the order again without it.':
+        'Le code promo de cette commande n’est plus utilisable. Repassez la commande sans lui.',
+    'New orders are paused for a while. Please try again a little later.':
+        'Les nouvelles commandes sont suspendues un moment. Réessayez un peu plus tard.',
+    'Enter the tip as a whole number of RWF, for example 500.':
+        'Saisissez le pourboire en nombre entier de RWF, par exemple 500.',
+    'Give 1 to 5 stars.': 'Donnez de 1 à 5 étoiles.',
+}
+
+# Server messages that carry a number or a time.
+FRENCH_PATTERNS = [
+    (re.compile(r'Kigali Eats takes orders from (\d\d:\d\d) to (\d\d:\d\d)\. You can look around and order once we open\.'),
+     'Kigali Eats prend les commandes de {0} à {1}. Vous pouvez parcourir les plats et commander à l’ouverture.'),
+    (re.compile(r'This promo code needs at least ([\d,]+) RWF of food\.'),
+     'Ce code promo demande au moins {0} RWF de plats.'),
+    (re.compile(r'The tip can be at most ([\d,]+) RWF\.?'),
+     'Le pourboire ne peut pas dépasser {0} RWF.'),
+    (re.compile(r'You can keep up to (\d+) favourite restaurants\. Remove one first\.'),
+     'Vous pouvez garder jusqu’à {0} restaurants favoris. Retirez-en un d’abord.'),
+]
+
+
 def normalize(code):
     """The language code if it is exactly one we have, else English. Never raises."""
     return code if isinstance(code, str) and code in LANGUAGES else DEFAULT
@@ -210,3 +538,22 @@ def translator(code):
     """t(key): the phrase in this language, else the English one, else the key itself (a gap shows, never crashes)."""
     table = CATALOG[normalize(code)]
     return lambda key: table.get(key) or CATALOG[DEFAULT].get(key, key)
+
+
+def phrases(code):
+    """tr(english, **blanks): the sentence in this language, else the English one, with any {blanks} filled in."""
+    french = normalize(code) == 'fr'
+
+    def tr(text, **blanks):
+        if french and isinstance(text, str):
+            if text in FRENCH_TEXT:
+                text = FRENCH_TEXT[text]
+            else:
+                for pattern, phrase in FRENCH_PATTERNS:
+                    found = pattern.fullmatch(text)
+                    if found:
+                        text = phrase.format(*found.groups())
+                        break
+        return text.format(**blanks) if blanks else text
+
+    return tr

@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}Your cart{% endblock %}
+{% block title %}{{ tr("Your cart") }}{% endblock %}
 {% block body %}
 <div class="pad cart-kit">
   <div class="kit-top">
-    <a class="kit-icon-btn" href="{{ '/app/restaurants/' ~ cart.restaurant_id if cart else '/app/' }}" aria-label="Back">{{ icon('back', '') }}</a>
-    <h1 class="kit-title">Cart</h1>
+    <a class="kit-icon-btn" href="{{ '/app/restaurants/' ~ cart.restaurant_id if cart else '/app/' }}" aria-label="{{ tr('Back') }}">{{ icon('back', '') }}</a>
+    <h1 class="kit-title">{{ tr("Cart") }}</h1>
     <span class="kit-icon-btn" aria-hidden="true"></span>
   </div>
 {% for name in removed %}
-<p class="card strong" role="status">{{ name }} was removed from your cart because it sold out.</p>
+<p class="card strong" role="status">{{ tr("{name} was removed from your cart because it sold out.", name=name) }}</p>
 {% endfor %}
 {% if again and cart %}
 <div class="card again-note" role="status">
-  <p class="strong">Your past order is back in the cart, at today's prices.</p>
-  {% if again.left_out %}<p class="muted">{{ again.left_out|join(', ') }} {{ 'is' if again.left_out|length == 1 else 'are' }} not on sale right now, so {{ 'it was' if again.left_out|length == 1 else 'they were' }} left out.</p>{% endif %}
+  <p class="strong">{{ tr("Your past order is back in the cart, at today's prices.")|safe }}</p>
+  {% if again.left_out %}<p class="muted">{% set names = again.left_out|join(', ') %}{{ tr("{names} is not on sale right now, so it was left out.", names=names) if again.left_out|length == 1 else tr("{names} are not on sale right now, so they were left out.", names=names) }}</p>{% endif %}
 </div>
 {% endif %}
 {% if not cart %}
@@ -26,12 +26,12 @@
       <path d="M58 48V36a16 16 0 0 1 32 0v12" fill="none" stroke="#2E2580" stroke-width="6" stroke-linecap="round"/>
       <path d="M64 64v18M70 64v18M67 82v12M82 64c-4 4-6 10-6 18h6v12" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
-    <h2>Your cart is empty</h2>
-    <p class="muted">Add some delicious food from a restaurant near you to get started.</p>
-    <a class="btn btn-pill" href="/app/">Find restaurants</a>
+    <h2>{{ tr("Your cart is empty") }}</h2>
+    <p class="muted">{{ tr("Add some delicious food from a restaurant near you to get started.") }}</p>
+    <a class="btn btn-pill" href="/app/">{{ tr("Find restaurants") }}</a>
   </div>
 {% else %}
-  <p class="cart-from">{{ icon('store', 'nav-icon') }}<span>From <strong>{{ cart.restaurant_name }}</strong></span></p>
+  <p class="cart-from">{{ icon('store', 'nav-icon') }}<span>{{ tr("From") }} <strong>{{ cart.restaurant_name }}</strong></span></p>
   <ul class="cart-list">
     {% for line in cart.lines %}
     <li class="cart-line">
@@ -39,7 +39,7 @@
         <span class="cart-thumb" aria-hidden="true">{% if line.photo %}<img src="{{ line.photo }}" alt="" width="72" height="72" loading="lazy">{% else %}{{ line.name[:1] }}{% endif %}</span>
         <div class="dish-body">
           <span class="strong" style="display:block">{{ line.name }}</span>
-          <span class="caption" style="display:block">{{ line.unit_price_rwf|rwf }} each</span>
+          <span class="caption" style="display:block">{{ tr("{price} each", price=line.unit_price_rwf|rwf) }}</span>
           <span class="cart-price">{{ line.line_rwf|rwf }}</span>
         </div>
         <span class="cart-x">x{{ line.quantity }}</span>
@@ -47,21 +47,21 @@
       <form class="cart-tools" method="post" action="/app/cart/update">
         <input type="hidden" name="item_id" value="{{ line.item_id }}">
         <span class="stepper">
-          <button class="btn btn-secondary btn-step" type="submit" name="action" value="dec" aria-label="One less {{ line.name }}">&minus;</button>
-          <span class="qty"><span class="visually-hidden">Quantity </span>{{ line.quantity }}</span>
-          <button class="btn btn-secondary btn-step" type="submit" name="action" value="inc" aria-label="One more {{ line.name }}">+</button>
+          <button class="btn btn-secondary btn-step" type="submit" name="action" value="dec" aria-label="{{ tr('One less {name}', name=line.name) }}">&minus;</button>
+          <span class="qty"><span class="visually-hidden">{{ tr("Quantity") }} </span>{{ line.quantity }}</span>
+          <button class="btn btn-secondary btn-step" type="submit" name="action" value="inc" aria-label="{{ tr('One more {name}', name=line.name) }}">+</button>
         </span>
-        <button class="link-remove" type="submit" name="action" value="remove">{{ icon('trash', '') }}Remove</button>
+        <button class="link-remove" type="submit" name="action" value="remove">{{ icon('trash', '') }}{{ tr("Remove") }}</button>
       </form>
     </li>
     {% endfor %}
   </ul>
-  <a class="link" href="/app/restaurants/{{ cart.restaurant_id }}">{{ icon('plus', 'nav-icon') }}Add more items</a>
-  <section class="cart-summary" aria-label="Order summary">
-    {% if prep %}<div class="row"><span>Preparation time</span><strong>{{ prep }} min</strong></div>{% endif %}
-    <div class="row"><span>Delivery fee</span><span>Shown at checkout</span></div>
-    <div class="row cart-total"><span>Food subtotal</span><strong>{{ cart.food_rwf|rwf }}</strong></div>
-    <a class="btn btn-pill btn-lime" href="/app/checkout">Go to checkout {{ icon('arrow', '') }}</a>
+  <a class="link" href="/app/restaurants/{{ cart.restaurant_id }}">{{ icon('plus', 'nav-icon') }}{{ tr("Add more items") }}</a>
+  <section class="cart-summary" aria-label="{{ tr('Order summary') }}">
+    {% if prep %}<div class="row"><span>{{ tr("Preparation time") }}</span><strong>{{ prep }} min</strong></div>{% endif %}
+    <div class="row"><span>{{ tr("Delivery fee") }}</span><span>{{ tr("Shown at checkout") }}</span></div>
+    <div class="row cart-total"><span>{{ tr("Food subtotal") }}</span><strong>{{ cart.food_rwf|rwf }}</strong></div>
+    <a class="btn btn-pill btn-lime" href="/app/checkout">{{ tr("Go to checkout") }} {{ icon('arrow', '') }}</a>
   </section>
 {% endif %}
 </div>

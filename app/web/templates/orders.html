@@ -1,18 +1,18 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}Orders{% endblock %}
+{% block title %}{{ tr("Orders") }}{% endblock %}
 {% macro pill(status, label) -%}
 <span class="pill {{ 'pill-delivered' if status == 'delivered' else 'pill-cancelled' if status == 'cancelled' else 'pill-placed' if status == 'placed' else 'pill-live' }}">{{ label }}</span>
 {%- endmacro %}
 {% block body %}
 <div class="pad">
   <div class="kit-top">
-    <a class="kit-icon-btn" href="/app/" aria-label="Back to home">{{ icon('back', '') }}</a>
-    <h1 class="kit-title">Orders</h1>
+    <a class="kit-icon-btn" href="/app/" aria-label="{{ tr('Back to home') }}">{{ icon('back', '') }}</a>
+    <h1 class="kit-title">{{ tr("Orders") }}</h1>
     <span class="kit-icon-btn" aria-hidden="true"></span>
   </div>
-  <nav class="seg" aria-label="Which orders" style="margin-top:8px">
-    {% for key, label in (('all', 'All'), ('active', 'Active'), ('past', 'Past')) %}
+  <nav class="seg" aria-label="{{ tr('Which orders') }}" style="margin-top:8px">
+    {% for key, label in (('all', tr('All')), ('active', tr('Active')), ('past', tr('Past'))) %}
     <a href="/app/orders{% if key != 'all' %}?view={{ key }}{% endif %}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}<span class="seg-count">{{ counts[key] }}</span></a>
     {% endfor %}
   </nav>
@@ -22,33 +22,33 @@
   <div class="empty">
     <svg class="empty-art" viewBox="0 0 148 120" aria-hidden="true"><circle cx="74" cy="62" r="50" fill="#EEEDFD"/><rect x="48" y="28" width="52" height="68" rx="10" fill="#FFFFFF" stroke="#5145E5" stroke-width="5"/><path d="M60 50h28M60 64h28M60 78h16" stroke="#5145E5" stroke-width="5" stroke-linecap="round"/><circle cx="110" cy="34" r="8" fill="#C6F36B"/></svg>
     {% if counts.all %}
-    <h2>Nothing here</h2>
-    <p class="muted">{{ 'No order is on its way right now.' if view == 'active' else 'No finished orders yet.' }}</p>
-    <a class="btn btn-secondary" href="/app/orders">See all orders</a>
+    <h2>{{ tr("Nothing here") }}</h2>
+    <p class="muted">{{ tr("No order is on its way right now.") if view == 'active' else tr("No finished orders yet.") }}</p>
+    <a class="btn btn-secondary" href="/app/orders">{{ tr("See all orders") }}</a>
     {% else %}
-    <h2>No orders yet</h2>
-    <p class="muted">No orders yet. Your orders will show here.</p>
-    <a class="btn" href="/app/">Find restaurants</a>
+    <h2>{{ tr("No orders yet") }}</h2>
+    <p class="muted">{{ tr("No orders yet. Your orders will show here.") }}</p>
+    <a class="btn" href="/app/">{{ tr("Find restaurants") }}</a>
     {% endif %}
   </div>
 </div>
 {% endif %}
 {% if active %}
 <div class="pad">
-  <h3>Active</h3>
+  <h3>{{ tr("Active") }}</h3>
   <div style="margin-top:12px">
     {% for o in active %}
     <article class="card order-card">
       <div class="order-top">
         <span class="order-thumb" aria-hidden="true">{% if o.photo %}<img src="/app/static/food/{{ o.photo }}" alt="" width="72" height="72" loading="lazy">{% endif %}</span>
         <div class="grow">
-          <div class="order-head"><p class="order-id">#{{ o.short }}</p>{{ pill(o.status, labels[o.status]) }}</div>
+          <div class="order-head"><p class="order-id">#{{ o.short }}</p>{{ pill(o.status, tr(labels[o.status])) }}</div>
           <p class="order-name">{{ o.restaurant_name }}</p>
           <p class="order-meta">{{ o.when }}</p>
-          <p class="order-meta">{{ o.item_count }} item{{ '' if o.item_count == 1 else 's' }} · {{ o.total_rwf|rwf }}</p>
+          <p class="order-meta">{{ tr("{n} item", n=o.item_count) if o.item_count == 1 else tr("{n} items", n=o.item_count) }} · {{ o.total_rwf|rwf }}</p>
         </div>
       </div>
-      <a class="btn btn-pill" style="margin-top:12px" href="/app/orders/{{ o.id }}">Track order</a>
+      <a class="btn btn-pill" style="margin-top:12px" href="/app/orders/{{ o.id }}">{{ tr("Track order") }}</a>
     </article>
     {% endfor %}
   </div>
@@ -56,22 +56,22 @@
 {% endif %}
 {% if past %}
 <div class="pad">
-  <h3>Past orders</h3>
+  <h3>{{ tr("Past orders") }}</h3>
   <div style="margin-top:12px">
     {% for o in past %}
     <article class="card order-card">
       <div class="order-top">
         <span class="order-thumb" aria-hidden="true">{% if o.photo %}<img src="/app/static/food/{{ o.photo }}" alt="" width="72" height="72" loading="lazy">{% endif %}</span>
         <div class="grow">
-          <div class="order-head"><p class="order-id">#{{ o.short }}</p>{{ pill(o.status, labels[o.status]) }}</div>
+          <div class="order-head"><p class="order-id">#{{ o.short }}</p>{{ pill(o.status, tr(labels[o.status])) }}</div>
           <p class="order-name">{{ o.restaurant_name }}</p>
           <p class="order-meta">{{ o.when }}</p>
-          <p class="order-meta">{{ o.item_count }} item{{ '' if o.item_count == 1 else 's' }} · {{ o.total_rwf|rwf }}</p>
+          <p class="order-meta">{{ tr("{n} item", n=o.item_count) if o.item_count == 1 else tr("{n} items", n=o.item_count) }} · {{ o.total_rwf|rwf }}</p>
         </div>
       </div>
       <div class="order-actions">
-        <a class="btn btn-secondary btn-small" href="/app/orders/{{ o.id }}">View details {{ icon('arrow', '') }}</a>
-        <form method="post" action="/app/orders/{{ o.id }}/reorder"><button class="btn btn-small" type="submit">Order again</button></form>
+        <a class="btn btn-secondary btn-small" href="/app/orders/{{ o.id }}">{{ tr("View details") }} {{ icon('arrow', '') }}</a>
+        <form method="post" action="/app/orders/{{ o.id }}/reorder"><button class="btn btn-small" type="submit">{{ tr("Order again") }}</button></form>
       </div>
     </article>
     {% endfor %}
