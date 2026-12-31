@@ -41,13 +41,18 @@ class FakeApi extends KeApi {
 
 class FakePhone implements PhoneNotifications {
   String? mine = 'phone-address';
+  int asked = 0; // each time could show the permission question
+  final changes = StreamController<String>.broadcast();
   final taps = StreamController<String>.broadcast();
 
   @override
-  Future<String?> address() async => mine;
+  Future<String?> address() async {
+    asked++;
+    return mine;
+  }
 
   @override
-  Stream<String> addressChanges() => const Stream.empty();
+  Stream<String> addressChanges() => changes.stream;
 
   @override
   Stream<String> links() => taps.stream;
@@ -159,6 +164,17 @@ void main() {
     expect(api.phones, [('phone-address', 'android')]);
     await tester.pumpWidget(const SizedBox());
     await start(tester, token: 'new-token');
+    expect(api.phones.length, 2);
+  });
+
+  testWidgets('nobody is asked about notifications before signing in', (tester) async {
+    await start(tester);
+    phone.changes.add('first-address'); // Firebase announces one as soon as the app starts
+    await tester.pumpAndSettle();
+    expect(phone.asked, 0);
+    await signIn(tester);
+    phone.changes.add('replaced-address');
+    await tester.pumpAndSettle();
     expect(api.phones.length, 2);
   });
 

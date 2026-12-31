@@ -65,6 +65,7 @@ class FirebaseNotifications implements PhoneNotifications {
 /// whatever goes wrong, the app carries on and tries again at its next start.
 Future<void> registerPhone(KeApi api, PhoneNotifications phone) async {
   try {
+    if (api.token == null) return; // signed out: nothing to register, and no permission question yet
     final address = await phone.address();
     if (address == null || api.token == null) return;
     await api.registerDevice(address, defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
