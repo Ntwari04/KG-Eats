@@ -28,12 +28,14 @@ class SiteView extends StatefulWidget {
     this.onSignedOut,
     this.onPageFinished,
     this.askLocation,
+    this.extraCookies = const {},
   });
 
   final Uri site;
   final String path;
   final String? token;
   final List<String> cookieNames;
+  final Map<String, String> extraCookies; // set once, beside the sign-in cookie
   final String agentMark;
   final bool showAppBar; // the courier app has its own bar; the customer site brings its own navigation
   final Set<String> signedOutPaths; // the site sends people here once their session has ended
@@ -65,6 +67,9 @@ class _SiteViewState extends State<SiteView> {
       for (final name in widget.cookieNames) {
         await cookies.setCookie(WebViewCookie(name: name, value: token, domain: widget.site.host, path: '/'));
       }
+    }
+    for (final extra in widget.extraCookies.entries) {
+      await cookies.setCookie(WebViewCookie(name: extra.key, value: extra.value, domain: widget.site.host, path: '/'));
     }
     final web = WebViewController()..setJavaScriptMode(JavaScriptMode.unrestricted);
     final agent = await web.getUserAgent();

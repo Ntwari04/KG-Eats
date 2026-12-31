@@ -5,8 +5,12 @@ import '../../app/providers.dart';
 
 /// Who is signed in: the token, or null. It lives in secure storage.
 class SessionController extends AsyncNotifier<String?> {
+  /// Kept in memory only: after the app is closed the setup screen is not asked for again.
+  String? start;
+
   @override
   Future<String?> build() async {
+    start = null;
     final token = await ref.read(tokenStoreProvider).read();
     if (token == null) return null;
     final api = ref.read(apiProvider)..token = token;
@@ -32,11 +36,13 @@ class SessionController extends AsyncNotifier<String?> {
       throw ApiException(403, 'This number is not a customer account.');
     }
     await ref.read(tokenStoreProvider).write(result.token);
+    start = result.start;
     state = AsyncData(result.token);
   }
 
   /// The site signed out, or refused the token: forget it here as well.
   Future<void> signedOut() async {
+    start = null;
     ref.read(apiProvider).token = null;
     await ref.read(tokenStoreProvider).clear();
     await ref.read(forgetSiteProvider)();

@@ -72,6 +72,25 @@ class CustomerStartTests(PageHarness, unittest.TestCase):
             self.assertEqual((r.status_code, r.headers['location']), (303, '/app/'))
         self.assertEqual(self.saved(phone), (None, None, None, None))
 
+    def api_sign_in(self, phone):
+        api = client(self.app)
+        api.post('/auth/request-code', json={'phone': phone})
+        return api.post('/auth/verify', json={'phone': phone, 'code': self.sender.last(phone)}).json()
+
+    def test_the_customer_app_can_open_the_same_screen_after_a_first_sign_in(self):
+        phone = self.phone()
+        first = self.api_sign_in(phone)
+        page = client(self.app)
+        page.cookies.set('ke_session', first['token'])  # what the app's web view is given
+        page.cookies.set('ke_start', first['start'])
+        r = page.get(PAGE)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('name="full_name"', r.text)
+        self.assertNotIn('start', self.api_sign_in(phone))  # asked once only
+
+    def test_the_privacy_notice_names_the_cookie_it_uses(self):
+        self.assertIn('<code>ke_start</code>', client(self.app).get('/app/privacy').text)
+
     def test_with_email_on_they_go_on_to_confirm_it(self):
         self.app.state.mail = type('M', (), {'send': lambda *a: None})()
         self.addCleanup(setattr, self.app.state, 'mail', None)

@@ -34,7 +34,7 @@ A new Flutter project that shows the existing customer site, with the current de
 - the Kigali Eats icon and launch screen;
 - its own Codemagic builds and Android signing.
 
-Still open: a new customer signing in through the app skips the website's "Tell us about you" screen.
+A new customer signing in through the app gets the website's "Tell us about you" screen (31 Dec 2026).
 
 ## Step 4: before the app stores
 

@@ -18,10 +18,11 @@ class ApiException implements Exception {
 }
 
 class SignInResult {
-  const SignInResult({required this.token, required this.role});
+  const SignInResult({required this.token, required this.role, this.start});
 
   final String token;
   final String role; // courier, or customer while an application waits
+  final String? start; // a brand-new customer: opens the one-time setup screen
 }
 
 /// The parts of the Kigali Eats API (app/api.py) both apps use. Every call but sign-in sends the bearer token.
@@ -76,7 +77,8 @@ class KeApi {
     final data = await send('POST', '/auth/verify', {'phone': phone, 'code': code});
     final token = data['token'], role = data['role'];
     if (token is! String || role is! String) throw ApiException(500, 'Something went wrong. Try again.');
-    return SignInResult(token: token, role: role);
+    final start = data['start'];
+    return SignInResult(token: token, role: role, start: start is String ? start : null);
   }
 
   /// The signed-in person's role.

@@ -16,11 +16,13 @@ final forgetSiteProvider = Provider<Future<void> Function()>((ref) => () async {
       await WebViewCookieManager().clearCookies();
     });
 
-typedef SiteBuilder = Widget Function(String token, VoidCallback onSignedOut);
+/// [start] is set right after a first sign-in, and opens the "Tell us about you" screen.
+typedef SiteBuilder = Widget Function(String token, VoidCallback onSignedOut, String? start);
 
-final siteBuilderProvider = Provider<SiteBuilder>((ref) => (token, onSignedOut) => SiteView(
+final siteBuilderProvider = Provider<SiteBuilder>((ref) => (token, onSignedOut, start) => SiteView(
       site: Uri.parse(siteUrl),
-      path: '/app/',
+      path: start == null ? '/app/' : '/app/start',
+      extraCookies: {'ke_start': ?start},
       token: token,
       // the customer site's own cookie, and the one a single all-in-one server reads
       cookieNames: const ['ke_session_customer', 'ke_session'],

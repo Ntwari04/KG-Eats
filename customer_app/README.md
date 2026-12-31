@@ -18,6 +18,5 @@ iPhone builds run on Codemagic (`../codemagic.yaml`).
 
 ## Not done yet
 
-- A new customer who signs in through the app is not shown the "Tell us about you" screen; they can add details under More.
 - Order notifications (the website's notifications do not work inside an app).
 - Not yet tried on a real phone.

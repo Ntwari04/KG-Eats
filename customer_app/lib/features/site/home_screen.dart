@@ -12,6 +12,7 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final token = ref.watch(sessionProvider).value;
     if (token == null) return const Scaffold(body: SizedBox.shrink()); // the router is moving to sign-in
-    return ref.read(siteBuilderProvider)(token, () => ref.read(sessionProvider.notifier).signedOut());
+    final session = ref.read(sessionProvider.notifier);
+    return ref.read(siteBuilderProvider)(token, session.signedOut, session.start);
   }
 }

@@ -9,6 +9,7 @@ class FakeApi extends KeApi {
   FakeApi() : super(baseUrl: 'http://test');
 
   String role = 'customer';
+  String? start;
   ApiException? meError, verifyError;
   int signedOut = 0;
   final codesAsked = <String>[];
@@ -19,7 +20,7 @@ class FakeApi extends KeApi {
   @override
   Future<SignInResult> verify(String phone, String code) async {
     if (verifyError != null) throw verifyError!;
-    return SignInResult(token: 'new-token', role: role);
+    return SignInResult(token: 'new-token', role: role, start: start);
   }
 
   @override
@@ -36,12 +37,13 @@ void main() {
   late FakeApi api;
   late MemoryTokenStore store;
   late VoidCallback siteSignsOut;
-  String? siteToken;
+  String? siteToken, siteStart;
   var forgotten = 0;
 
   setUp(() {
     api = FakeApi();
     siteToken = null;
+    siteStart = null;
     forgotten = 0;
   });
 
@@ -53,8 +55,9 @@ void main() {
         apiProvider.overrideWithValue(api),
         tokenStoreProvider.overrideWithValue(store),
         forgetSiteProvider.overrideWithValue(() async => forgotten++),
-        siteBuilderProvider.overrideWithValue((token, onSignedOut) {
+        siteBuilderProvider.overrideWithValue((token, onSignedOut, start) {
           siteToken = token;
+          siteStart = start;
           siteSignsOut = onSignedOut;
           return const Scaffold(body: Text('THE SITE'));
         }),
@@ -81,6 +84,16 @@ void main() {
     expect(find.text('THE SITE'), findsOneWidget);
     expect(siteToken, 'new-token');
     expect(await store.read(), 'new-token');
+  });
+
+  testWidgets('a first sign-in opens the setup screen, a later launch does not', (tester) async {
+    api.start = 'claim';
+    await start(tester);
+    await signIn(tester);
+    expect(siteStart, 'claim');
+    await tester.pumpWidget(const SizedBox()); // the app is closed and opened again
+    await start(tester, token: 'new-token');
+    expect(siteStart, isNull);
   });
 
   testWidgets('a courier, restaurant or admin number is turned away and its session ended', (tester) async {

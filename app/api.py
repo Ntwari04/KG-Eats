@@ -456,6 +456,7 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         with db() as conn:
             if not may_start_here(conn, number):  # never makes an account on a staff site
                 return invalid
+            first_time = not conn.execute(order_flow.text('SELECT 1 FROM users WHERE phone = :p'), {'p': number}).first()
             result = auth.verify_code(conn, number, body.code, now())
             role = None
             if result.ok:
@@ -470,7 +471,11 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
             with db() as conn:
                 auth.revoke_token(conn, result.token, now())
             return JSONResponse(status_code=403, content={'detail': 'This account cannot sign in here.'})
-        return {'token': result.token, 'user_id': result.user_id, 'role': role}
+        answer = {'token': result.token, 'user_id': result.user_id, 'role': role}
+        if first_time and role == 'customer' and surface in ('all', 'customer'):
+            # lets the customer app open the website's one-time setup screen, as the website's own sign-in does
+            answer['start'] = auth.sign_claims('start', result.user_id, now(), web_routes.START_SECONDS)
+        return answer
 
     # --- any signed-in user ---------------------------------------------------------
     @app.post('/auth/sign-out')
