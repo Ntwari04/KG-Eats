@@ -14,6 +14,8 @@ dependencies:
   geolocator: ^14.2.0
   go_router: ^18.2.1
   http: ^1.7.0
+  ke_shared:
+    path: ../mobile_shared
   permission_handler: ^12.0.1
   url_launcher: ^6.3.3
   webview_flutter: ^4.14.1

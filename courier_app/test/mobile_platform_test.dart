@@ -45,7 +45,7 @@ void main() {
     });
 
     test('the web view and the Android activity are wired to it', () {
-      expect(read('lib/features/site/site_screen.dart'), contains('setOnShowFileSelector'));
+      expect(read('../mobile_shared/lib/src/site_view.dart'), contains('setOnShowFileSelector'));
       final activity = read('android/app/src/main/kotlin/rw/kigalieats/kigali_eats_courier/MainActivity.kt');
       expect(activity, contains('"ke/files"'));
       expect(activity, contains('"pickImages"'));
@@ -57,7 +57,7 @@ void main() {
     expect(canSwipeBack(TargetPlatform.iOS, canGoBack: false), isTrue);
     expect(canSwipeBack(TargetPlatform.iOS, canGoBack: true), isFalse);
     expect(canSwipeBack(TargetPlatform.android, canGoBack: false), isFalse);
-    expect(read('lib/features/site/site_screen.dart'), contains('setAllowsBackForwardNavigationGestures(true)'));
+    expect(read('../mobile_shared/lib/src/site_view.dart'), contains('setAllowsBackForwardNavigationGestures(true)'));
   });
 
   group('iPhone project', () {

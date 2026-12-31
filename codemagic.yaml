@@ -1,4 +1,4 @@
-# Cloud builds for the courier app (courier_app/). Secrets and signing files are added in the Codemagic dashboard,
+# Cloud builds for the courier app (courier_app/) and the customer app (customer_app/). Secrets and signing files are added in the Codemagic dashboard,
 # never here. See courier_app/README.md.
 workflows:
   courier-ios-check:
@@ -26,6 +26,28 @@ workflows:
         script: cd build/ios/iphoneos && zip -r Runner.app.zip Runner.app
     artifacts:
       - courier_app/build/ios/iphoneos/Runner.app.zip
+
+  customer-ios-check:
+    name: Customer app, iPhone check (unsigned)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    working_directory: customer_app
+    environment:
+      flutter: 3.44.4
+      xcode: latest
+      cocoapods: default
+      vars:
+        # replace with the real customer site before any build a customer will install
+        KE_SITE_URL: https://eats.example.rw
+    scripts:
+      - name: Get packages
+        script: flutter pub get
+      - name: Analyze
+        script: flutter analyze
+      - name: Test
+        script: flutter test
+      - name: Build for iPhone without signing
+        script: flutter build ios --release --no-codesign --dart-define=KE_SITE_URL="$KE_SITE_URL"
 
   courier-ios-sideload:
     name: Courier app, iPhone test file (.ipa)

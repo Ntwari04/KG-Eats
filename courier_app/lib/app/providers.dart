@@ -6,7 +6,7 @@ import '../core/token_store.dart';
 import '../features/shift/location_source.dart';
 
 /// The app's outside world, one provider each, so tests can swap any of them.
-final tokenStoreProvider = Provider<TokenStore>((ref) => SecureTokenStore());
+final tokenStoreProvider = Provider<TokenStore>((ref) => SecureTokenStore(key: 'ke_courier_token'));
 
 final apiProvider = Provider<CourierApi>((ref) => CourierApi(baseUrl: courierSiteUrl));
 

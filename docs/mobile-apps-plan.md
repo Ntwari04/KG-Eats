@@ -1,12 +1,12 @@
 # Apps plan
 
-Agreed on 28 December 2026. Only what the table and step 1 say is built.
+Agreed on 28 December 2026. Steps 1 to 3 are built.
 
 ## Who gets what
 
 | Who | What | State |
 |---|---|---|
-| Customers | Kigali Eats app (Android, iPhone) | to build |
+| Customers | Kigali Eats app (Android, iPhone) | built 31 December 2026 (`customer_app/`); Android builds, not tried on a phone or iPhone |
 | Couriers | Kigali Eats Courier app (`courier_app/`) | built; not yet tried as an installed app on an iPhone |
 | Restaurants | Web app: the restaurant site, added to the home screen | installable since 28 December 2026; not tried on a phone |
 | Admins | Website | built |
@@ -19,12 +19,12 @@ Restaurant pages link a manifest (`/app/restaurant/manifest.webmanifest`), so "A
 Share menu; Android: Chrome's menu) opens the site full screen. It needs an `https` address. Order alerts while it is
 closed are not part of this step.
 
-## Step 2: shared code
+## Step 2: shared code (done: `mobile_shared/`)
 
 Move what both apps need (theme, API client, token storage, sign-in screens, web view screen) out of `courier_app/`
 into a shared Flutter package. The courier app's tests must pass before and after.
 
-## Step 3: customer app
+## Step 3: customer app (built)
 
 A new Flutter project that shows the existing customer site, with the current design. It needs:
 
@@ -33,6 +33,8 @@ A new Flutter project that shows the existing customer site, with the current de
 - links out of the site (WhatsApp support, maps) opened in their own apps;
 - the Kigali Eats icon and launch screen;
 - its own Codemagic builds and Android signing.
+
+Still open: a new customer signing in through the app skips the website's "Tell us about you" screen.
 
 ## Step 4: before the app stores
 
