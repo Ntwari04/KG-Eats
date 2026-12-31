@@ -30,7 +30,7 @@ from fastapi.templating import Jinja2Templates
 from pathlib import Path
 
 from app import scanner as scanning, refunds
-from app import email_confirm, mail
+from app import email_confirm, mail, profile
 from app import handover
 from app import surfaces
 from app import tracking as courier_tracking
@@ -56,7 +56,8 @@ IN_APP_AGENT = 'KigaliEatsCourierApp/'  # what the native courier app adds to it
 SOLD_OUT_MESSAGE = 'A dish in your cart sold out. Go back to your cart to review it.'
 PINNED = 'Pinned location'
 TRANSLATED_DOORS = ('welcome.html', 'sign_in.html', 'code.html', 'location.html', 'error.html', 'dish.html',
-                    'sign_in_email.html')  # no tab bar
+                    'sign_in_email.html', 'start.html')  # no tab bar
+START_COOKIE, START_SECONDS = 'ke_start', 900
 MAP_WAITING = 'Your courier appears here once they pick up your order.'
 MAP_ON_THE_WAY = 'Your courier is on the way. The map updates by itself.'
 LOCATION_NUMBER = re.compile(r'-?[0-9]{1,3}(\.[0-9]{1,12})?')  # a latitude or longitude as a phone sends it
@@ -555,6 +556,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         if number is None or not may_start_here(number):  # a stranger on a staff site: the same answer as a wrong code
             return page(request, 'code.html', 401, error='Invalid or expired code', **shown)
         with db() as conn:  # a wrong code is returned, not raised, so the attempt counter commits
+            first_time = number is not None and not conn.execute(
+                text('SELECT 1 FROM users WHERE phone = :p'), {'p': number}).first()
             result = app.state.auth.verify_code(conn, phone, code, now())
             role = conn.execute(text('SELECT role FROM users WHERE id = :i'), {'i': result.user_id}).scalar() \
                 if result.ok else None
@@ -571,7 +574,12 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                 app.state.auth.revoke_token(conn, result.token, now())
             return page(request, 'sign_in.html', 403,
                         error='This account cannot sign in here. Use the Kigali Eats site for your account type.')
-        response = RedirectResponse(surfaces.landing(surface, role), status_code=303)
+        asked = first_time and role == 'customer' and surface in ('all', 'customer')
+        response = RedirectResponse('/app/start' if asked else surfaces.landing(surface, role), status_code=303)
+        if asked:  # opens /app/start, for this account only, for a short while
+            response.set_cookie(START_COOKIE, app.state.auth.sign_claims('start', result.user_id, now(), START_SECONDS),
+                                httponly=True, samesite='lax', secure=request.url.scheme == 'https',
+                                max_age=START_SECONDS)
         response.set_cookie(session_cookie, result.token, httponly=True, samesite='lax',
                             secure=request.url.scheme == 'https', max_age=app.state.auth.cfg.session_ttl_seconds)
         if default and read_location(request) is None:  # a new device starts at the person's default address
@@ -581,6 +589,44 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
                                 secure=request.url.scheme == 'https', max_age=i18n.COOKIE_SECONDS)
         elif language == i18n.DEFAULT and request.cookies.get(i18n.COOKIE) is not None:
             response.delete_cookie(i18n.COOKIE)  # an English account must not inherit the last person's language
+        return response
+
+    # --- a new customer's one-time step ----------------------------------------------------------------
+    def starting(request, user):
+        """Only straight after the first sign-in: saving here skips the SMS code that editing a profile asks for."""
+        token = request.cookies.get(START_COOKIE)
+        return bool(token) and app.state.auth.read_claims(token, 'start', user['id'], now()) is not None
+
+    def start_page(request, form, errors=None, status=200):
+        return page(request, 'start.html', status, form=form, errors=errors or {}, genders=profile.GENDERS,
+                    today=(now() + timedelta(minutes=web_cfg.utc_offset_minutes)).date().isoformat())
+
+    @router.get('/start')
+    def start_form(request: Request, user: dict = Depends(customer)):
+        if not starting(request, user):
+            return go('/app/')
+        return start_page(request, {})
+
+    @router.post('/start', dependencies=[Depends(same_origin)])
+    def start_save(request: Request, full_name: str = Form(''), email: str = Form(''), date_of_birth: str = Form(''),
+                   gender: str = Form(''), user: dict = Depends(customer)):
+        if not starting(request, user):
+            return go('/app/')
+        form = {'full_name': full_name, 'email': email, 'date_of_birth': date_of_birth, 'gender': gender}
+        today = (now() + timedelta(minutes=web_cfg.utc_offset_minutes)).date()
+        values, errors = profile.clean_details({**form, 'phone': user['phone']}, today)
+        if errors:
+            return start_page(request, form, errors, 400)
+        if any(values[name] for name in form):
+            with db() as conn:
+                profile.save(conn, user['id'], values, now())
+        confirm = values['email'] and app.state.mail is not None
+        response = go('/app/more/personal/email' if confirm else '/app/')
+        response.delete_cookie(START_COOKIE)
+        if confirm:  # the SMS code was proven a moment ago, so confirming the address does not ask for another
+            response.set_cookie(more.STEP_UP_COOKIE, app.state.auth.sign_claims('stepup', user['id'], now(),
+                                more.CLAIM_SECONDS), httponly=True, samesite='lax',
+                                secure=request.url.scheme == 'https', max_age=more.CLAIM_SECONDS)
         return response
 
     def signed_out():

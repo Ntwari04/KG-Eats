@@ -564,6 +564,13 @@ FRENCH_TEXT = {
     'Order reference: {order}': 'Référence de la commande : {order}',
     'Your Kigali Eats refund': 'Votre remboursement Kigali Eats',
     'We have refunded {amount} RWF to the number you paid from.': 'Nous avons remboursé {amount} RWF sur le numéro qui a payé.',
+    'Tell us about you': 'Parlez-nous de vous',
+    'Everything here is optional. You can change it later under More.': 'Tout est facultatif. Vous pourrez le modifier plus tard sous Plus.',
+    'Save and continue': 'Enregistrer et continuer',
+    'Skip for now': 'Passer pour le moment',
+    'Use 2 to 60 letters. Spaces, hyphens, apostrophes and full stops are fine.': 'Utilisez 2 à 60 lettres. Les espaces, traits d’union, apostrophes et points sont acceptés.',
+    'Enter a real date of birth. You must be at least 13.': 'Saisissez une vraie date de naissance. Vous devez avoir au moins 13 ans.',
+    'Choose one of the answers.': 'Choisissez l’une des réponses.',
     'Give 1 to 5 stars.': 'Donnez de 1 à 5 étoiles.',
 }
 

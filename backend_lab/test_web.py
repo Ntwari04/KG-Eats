@@ -935,8 +935,8 @@ class PageTests(PageHarness, unittest.TestCase):
         self.assertNotIn(code, r.text)
         self.assertIn('Enter the 6-digit code', r.text)
         r = b.post('/app/verify', data={'phone': phone, 'code': code})
-        self.assertEqual((r.status_code, r.headers['location']), (303, '/app/'))
-        cookie = r.headers['set-cookie'].lower()
+        self.assertEqual((r.status_code, r.headers['location']), (303, '/app/start'))  # a first sign-in is asked about itself once
+        cookie = ' '.join(r.headers.get_list('set-cookie')).lower()
         self.assertIn('httponly', cookie)
         self.assertIn('samesite=lax', cookie)
         self.assertEqual(b.get('/app/').headers['location'], '/app/location')  # signed in, needs a pin

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Tell us about you") }}{% endblock %}
+{% block body %}
+{% set gender_names = {'female': t('gender.female'), 'male': t('gender.male'), 'other': t('gender.other'), 'prefer_not_to_say': t('gender.prefer_not_to_say')} %}
+{% macro problem(name) %}{% if errors.get(name) %}<p class="field-error" id="err-{{ name }}" role="alert">{{ tr(errors[name]) }}</p>{% endif %}{% endmacro %}
+<form class="pad stack" method="post" action="/app/start" novalidate>
+  <h1>{{ tr("Tell us about you") }}</h1>
+  <p class="muted">{{ tr("Everything here is optional. You can change it later under More.") }}</p>
+  <label>{{ t('p.full_name') }}
+    <input type="text" name="full_name" value="{{ form.full_name or '' }}" maxlength="60" autocomplete="name">
+  </label>
+  {{ problem('full_name') }}
+  <label>{{ t('p.email') }}
+    <input type="email" name="email" value="{{ form.email or '' }}" maxlength="120" autocomplete="email">
+  </label>
+  {{ problem('email') }}
+  <label>{{ t('p.born') }}
+    <input type="date" name="date_of_birth" value="{{ form.date_of_birth or '' }}" max="{{ today }}" autocomplete="bday">
+  </label>
+  {{ problem('date_of_birth') }}
+  <label>{{ t('p.gender') }}
+    <select name="gender">
+      <option value="">{{ t('p.no_choice') }}</option>
+      {% for key, label in genders.items() %}<option value="{{ key }}"{% if form.gender == key %} selected{% endif %}>{{ gender_names[key] }}</option>{% endfor %}
+    </select>
+  </label>
+  {{ problem('gender') }}
+  <button class="btn btn-pill" type="submit">{{ tr("Save and continue") }}</button>
+  <a class="btn btn-secondary" href="/app/">{{ tr("Skip for now") }}</a>
+</form>
+{% endblock %}

@@ -303,7 +303,7 @@ class SiteTests(PageHarness, unittest.TestCase):
 
     # --- signing in -------------------------------------------------------------------------------------------
     def test_each_site_signs_its_own_audience_in_with_its_own_cookie(self):
-        cases = (('customer', None, '/app/'), ('restaurant', 'restaurant', '/app/restaurant/dashboard'),
+        cases = (('customer', None, '/app/start'), ('restaurant', 'restaurant', '/app/restaurant/dashboard'),
                  ('courier', 'courier', '/app/courier/offers'), ('admin', 'admin', '/app/admin/operations'))
         for n, (site, role, landing) in enumerate(cases):
             with self.subTest(site=site):
