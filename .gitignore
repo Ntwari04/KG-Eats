@@ -17,3 +17,11 @@ rates.doc
 
 # Production settings for the deploy folder (secrets)
 deploy/.env
+
+# Firebase service account key: a secret, never in the repository
+*firebase-adminsdk*.json
+deploy/firebase-key.json
+deploy/compose.override.yaml
+# Firebase app settings: kept out of the public repository; copy them in on each build machine
+google-services.json
+GoogleService-Info.plist

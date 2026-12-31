@@ -25,6 +25,7 @@ BLOCKERS = (
 )
 ERASE = ('customer_addresses WHERE user_id', 'customer_favorites WHERE user_id',
          'favourite_restaurants WHERE customer_id', 'notifications WHERE user_id', 'push_subscriptions WHERE user_id',
+         'device_tokens WHERE user_id',
          'wallet_accounts WHERE user_id', 'email_codes WHERE user_id')
 ANONYMISE = (
     "UPDATE payments SET payer_phone = NULL WHERE order_id IN (SELECT id FROM orders WHERE customer_id = :u)",

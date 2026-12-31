@@ -31,6 +31,11 @@ void main() {
     expect(find.textContaining('Enter your mobile number'), findsOneWidget);
   });
 
+  testWidgets('a signed-in courier\'s phone is registered for notifications', (tester) async {
+    await start(tester);
+    expect(api.phones, [('phone-address', 'android')]);
+  });
+
   testWidgets('the switch takes the courier online and back', (tester) async {
     await start(tester);
     expect(find.text('You are offline'), findsOneWidget);

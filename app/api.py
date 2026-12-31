@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, Stri
 
 from app import scanner as scanning
 from app import surfaces
-from app import audit, client_ip, delivery, documents, earnings, kyc, menu, nul_guard, order_flow, quoting, restaurants, sms, wallet
+from app import audit, client_ip, delivery, documents, earnings, kyc, menu, nul_guard, order_flow, push, quoting, restaurants, sms, wallet
 from app import handover
 from app import service_hours
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone
@@ -136,6 +136,11 @@ class Strict(BaseModel):
 
 class PhoneBody(Strict):
     phone: str
+
+
+class DeviceIn(Strict):
+    token: str = Field(pattern=r'^[A-Za-z0-9_:.-]{32,4096}$')  # Firebase's address for one installed app
+    platform: Literal['android', 'ios']
 
 
 class VerifyBody(Strict):
@@ -478,6 +483,13 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         return answer
 
     # --- any signed-in user ---------------------------------------------------------
+    @app.post('/auth/device', status_code=204)
+    def register_device(body: DeviceIn, request: Request, user: dict = Depends(roles(*ALL_ROLES))):
+        """One of our apps says where this phone can be reached, for as long as this session lasts."""
+        jti, expires = app.state.auth.session(_bearer(request))
+        with db() as conn:
+            push.register_device(conn, user['id'], body.token, body.platform, jti, expires)
+
     @app.post('/auth/sign-out')
     def sign_out(request: Request, user: dict = Depends(roles(*ALL_ROLES))):
         """End this session. The token stops working on every device that holds a copy."""

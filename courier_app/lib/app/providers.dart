@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ke_shared/ke_shared.dart' show FirebaseNotifications, PhoneNotifications;
 
 import '../core/api.dart';
 import '../core/config.dart';
@@ -9,6 +10,8 @@ import '../features/shift/location_source.dart';
 final tokenStoreProvider = Provider<TokenStore>((ref) => SecureTokenStore(key: 'ke_courier_token'));
 
 final apiProvider = Provider<CourierApi>((ref) => CourierApi(baseUrl: courierSiteUrl));
+
+final phoneProvider = Provider<PhoneNotifications>((ref) => FirebaseNotifications());
 
 final locationSourceProvider = Provider<LocationSource>((ref) => DeviceLocationSource());
 

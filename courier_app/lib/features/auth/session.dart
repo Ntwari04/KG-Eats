@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ke_shared/ke_shared.dart' show registerPhone;
 
 import '../../app/providers.dart';
 import '../../core/api.dart';
@@ -16,11 +19,15 @@ class Session {
 class SessionController extends AsyncNotifier<Session?> {
   @override
   Future<Session?> build() async {
+    final phone = ref.read(phoneProvider);
+    final changes = phone.addressChanges().listen((_) => unawaited(registerPhone(ref.read(apiProvider), phone)));
+    ref.onDispose(changes.cancel);
     final token = await ref.read(tokenStoreProvider).read();
     if (token == null) return null;
     final api = ref.read(apiProvider)..token = token;
     try {
       final me = await api.me();
+      unawaited(registerPhone(api, phone));
       return Session(token: token, role: me);
     } on ApiException catch (e) {
       if (e.signedOut) {
@@ -41,6 +48,7 @@ class SessionController extends AsyncNotifier<Session?> {
     api.token = result.token;
     final session = Session(token: result.token, role: result.role);
     state = AsyncData(session);
+    unawaited(registerPhone(api, ref.read(phoneProvider)));
     return session;
   }
 

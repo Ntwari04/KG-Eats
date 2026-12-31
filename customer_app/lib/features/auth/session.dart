@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ke_shared/ke_shared.dart';
 
 import '../../app/providers.dart';
+import '../site/opened_link.dart';
 
 /// Who is signed in: the token, or null. It lives in secure storage.
 class SessionController extends AsyncNotifier<String?> {
@@ -11,11 +14,17 @@ class SessionController extends AsyncNotifier<String?> {
   @override
   Future<String?> build() async {
     start = null;
+    final phone = ref.read(phoneProvider);
+    final changes = phone.addressChanges().listen((_) => unawaited(registerPhone(ref.read(apiProvider), phone)));
+    ref.onDispose(changes.cancel);
     final token = await ref.read(tokenStoreProvider).read();
     if (token == null) return null;
     final api = ref.read(apiProvider)..token = token;
     try {
-      if (await api.me() == 'customer') return token;
+      if (await api.me() == 'customer') {
+        unawaited(registerPhone(api, phone));
+        return token;
+      }
     } on ApiException catch (e) {
       if (!e.signedOut) return token; // no connection yet: keep the customer signed in
     }
@@ -38,11 +47,13 @@ class SessionController extends AsyncNotifier<String?> {
     await ref.read(tokenStoreProvider).write(result.token);
     start = result.start;
     state = AsyncData(result.token);
+    unawaited(registerPhone(api, ref.read(phoneProvider)));
   }
 
   /// The site signed out, or refused the token: forget it here as well.
   Future<void> signedOut() async {
     start = null;
+    ref.read(openedLinkProvider.notifier).forget(); // the next person starts on the home page
     ref.read(apiProvider).token = null;
     await ref.read(tokenStoreProvider).clear();
     await ref.read(forgetSiteProvider)();

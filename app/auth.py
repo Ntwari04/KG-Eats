@@ -220,6 +220,11 @@ class AuthService:
         """The id of a genuinely signed token, or AuthError."""
         return self._read(token)['jti']
 
+    def session(self, token):
+        """(id, expiry) of a genuinely signed token, or AuthError."""
+        claims = self._read(token)
+        return claims['jti'], datetime.fromtimestamp(claims['exp'], timezone.utc)
+
     def authenticate(self, conn, token, now=None):
         """The signed-in user for a token: {'id', 'role', 'phone'}. Role is read fresh.
 
@@ -248,6 +253,7 @@ class AuthService:
         conn.execute(text('DELETE FROM revoked_tokens WHERE expires_at <= :now'), {'now': now})  # past their use
         if expires <= now:
             return False
+        conn.execute(text('DELETE FROM device_tokens WHERE session_jti = :j'), {'j': claims['jti']})
         ended = conn.execute(text(
             'INSERT INTO revoked_tokens (jti, user_id, revoked_at, expires_at) '
             'SELECT CAST(:j AS text), id, CAST(:now AS timestamptz), CAST(:e AS timestamptz) FROM users WHERE id = :u '
@@ -272,6 +278,7 @@ class AuthService:
             return False
         # a browser switched on for phone notifications keeps receiving this person's notes until it is removed
         conn.execute(text('DELETE FROM push_subscriptions WHERE user_id = :u'), {'u': user_id})
+        conn.execute(text('DELETE FROM device_tokens WHERE user_id = :u'), {'u': user_id})
         from app import audit
         audit.record_auth_event(conn, 'signed_out_everywhere', row[0], user_id, now)
         return True

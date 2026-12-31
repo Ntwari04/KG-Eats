@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,10 @@ class FakeApi extends KeApi {
   String? start;
   ApiException? meError, verifyError;
   int signedOut = 0;
+  final phones = <(String, String)>[];
+
+  @override
+  Future<void> registerDevice(String address, String platform) async => phones.add((address, platform));
   final codesAsked = <String>[];
 
   @override
@@ -33,8 +39,24 @@ class FakeApi extends KeApi {
   Future<void> signOut() async => signedOut++;
 }
 
+class FakePhone implements PhoneNotifications {
+  String? mine = 'phone-address';
+  final taps = StreamController<String>.broadcast();
+
+  @override
+  Future<String?> address() async => mine;
+
+  @override
+  Stream<String> addressChanges() => const Stream.empty();
+
+  @override
+  Stream<String> links() => taps.stream;
+}
+
 void main() {
   late FakeApi api;
+  late FakePhone phone;
+  String? siteLink;
   late MemoryTokenStore store;
   late VoidCallback siteSignsOut;
   String? siteToken, siteStart;
@@ -42,6 +64,8 @@ void main() {
 
   setUp(() {
     api = FakeApi();
+    phone = FakePhone();
+    siteLink = null;
     siteToken = null;
     siteStart = null;
     forgotten = 0;
@@ -53,9 +77,11 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         apiProvider.overrideWithValue(api),
+        phoneProvider.overrideWithValue(phone),
         tokenStoreProvider.overrideWithValue(store),
         forgetSiteProvider.overrideWithValue(() async => forgotten++),
-        siteBuilderProvider.overrideWithValue((token, onSignedOut, start) {
+        siteBuilderProvider.overrideWithValue((token, onSignedOut, start, link) {
+          siteLink = link;
           siteToken = token;
           siteStart = start;
           siteSignsOut = onSignedOut;
@@ -124,6 +150,35 @@ void main() {
     await start(tester, token: 'kept');
     expect(find.text('THE SITE'), findsOneWidget);
     expect(await store.read(), 'kept');
+  });
+
+  testWidgets('the phone is registered for notifications after sign-in and at each start', (tester) async {
+    await start(tester);
+    expect(api.phones, isEmpty);
+    await signIn(tester);
+    expect(api.phones, [('phone-address', 'android')]);
+    await tester.pumpWidget(const SizedBox());
+    await start(tester, token: 'new-token');
+    expect(api.phones.length, 2);
+  });
+
+  testWidgets('saying no to notifications changes nothing else', (tester) async {
+    phone.mine = null;
+    await start(tester, token: 'kept');
+    expect(find.text('THE SITE'), findsOneWidget);
+    expect(api.phones, isEmpty);
+  });
+
+  testWidgets('tapping a notification opens its page, and only a page of ours', (tester) async {
+    await start(tester, token: 'kept');
+    phone.taps.add('/app/orders/o-1');
+    await tester.pumpAndSettle();
+    expect(siteLink, '/app/orders/o-1');
+    for (final bad in ['https://evil.example/app/', '//evil.example', '/app/../admin', 'javascript:alert(1)']) {
+      phone.taps.add(bad);
+      await tester.pumpAndSettle();
+      expect(siteLink, '/app/orders/o-1', reason: bad);
+    }
   });
 
   testWidgets('signing out on the site signs the app out and clears its cookies', (tester) async {

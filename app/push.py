@@ -129,15 +129,32 @@ def subscription_count(conn, user_id):
     return conn.execute(text('SELECT count(*) FROM push_subscriptions WHERE user_id = :u'), {'u': user_id}).scalar()
 
 
-def claim_due(conn, now, limit=BATCH):
-    """New notes for people with a browser switched on, marked pushed as they are claimed."""
+def register_device(conn, user_id, token, platform, session_jti, session_expires_at):
+    """Keep this app's Firebase address for this session. A phone signed in as someone else moves to them."""
+    conn.execute(text(
+        'INSERT INTO device_tokens (user_id, token, platform, session_jti, session_expires_at) '
+        'VALUES (:u, :t, :p, :j, :e) ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, '
+        'platform = EXCLUDED.platform, session_jti = EXCLUDED.session_jti, '
+        'session_expires_at = EXCLUDED.session_expires_at'),
+        {'u': user_id, 't': token, 'p': platform, 'j': session_jti, 'e': session_expires_at})
+    conn.execute(text(
+        'DELETE FROM device_tokens WHERE user_id = :u AND id NOT IN '
+        '(SELECT id FROM device_tokens WHERE user_id = :u ORDER BY session_expires_at DESC, id DESC LIMIT :n)'),
+        {'u': user_id, 'n': MAX_PER_USER})
+
+
+def claim_due(conn, now, limit=BATCH, web=True, devices=False):
+    """New notes for people this server can reach (a browser switched on, or one of our apps signed in), marked
+    pushed as they are claimed."""
     return [dict(r) for r in conn.execute(text(
         'UPDATE notifications n SET pushed_at = :now WHERE n.id IN ('
         '  SELECT m.id FROM notifications m WHERE m.pushed_at IS NULL AND m.created_at >= :since '
-        '  AND EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.user_id = m.user_id) '
+        '  AND ((:web AND EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.user_id = m.user_id)) '
+        '    OR (:dev AND EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = m.user_id '
+        '                        AND d.session_expires_at > :now))) '
         '  ORDER BY m.id LIMIT :n FOR UPDATE SKIP LOCKED) '
         'RETURNING n.id, n.user_id, n.title, n.body, n.link'),
-        {'now': now, 'since': now - timedelta(minutes=WINDOW_MINUTES), 'n': limit}).mappings().all()]
+        {'now': now, 'since': now - timedelta(minutes=WINDOW_MINUTES), 'n': limit, 'web': web, 'dev': devices}).mappings().all()]
 
 
 def payload(note):
@@ -162,15 +179,20 @@ def webpush_sender(cfg):
     return send
 
 
-def send_due(engine, send, now):
-    """One round: claim due notes, then post them outside the claiming transaction. Returns counts."""
+def send_due(engine, send, now, send_device=None):
+    """One round: claim due notes, then post them outside the claiming transaction. Returns counts.
+
+    send posts to a browser (None: web push is off), send_device to an app (None: Firebase is off)."""
     with engine.begin() as conn:
-        notes = claim_due(conn, now)
+        notes = claim_due(conn, now, web=send is not None, devices=send_device is not None)
         if not notes:
             return {'notes': 0, 'sent': 0, 'gone': 0, 'failed': 0}
         subs = conn.execute(text(
             'SELECT id, user_id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ANY(:u)'),
-            {'u': sorted({n['user_id'] for n in notes})}).mappings().all()
+            {'u': sorted({n['user_id'] for n in notes})}).mappings().all() if send else []
+        phones = conn.execute(text(
+            'SELECT id, user_id, token FROM device_tokens WHERE user_id = ANY(:u) AND session_expires_at > :now'),
+            {'u': sorted({n['user_id'] for n in notes}), 'now': now}).mappings().all() if send_device else []
     counts = {'notes': len(notes), 'sent': 0, 'gone': 0, 'failed': 0}
     results = {}
     for note in notes:
@@ -182,7 +204,17 @@ def send_due(engine, send, now):
                            body)
             results[sub['id']] = outcome if outcome == 'gone' else results.get(sub['id'], outcome)
             counts['sent' if outcome == 'ok' else outcome] += 1
+    gone_phones = set()
+    for note in notes:
+        for phone in (d for d in phones if d['user_id'] == note['user_id']):
+            if phone['id'] not in gone_phones:
+                outcome = send_device(phone['token'], note)
+                counts['sent' if outcome == 'ok' else outcome] += 1
+                if outcome == 'gone':
+                    gone_phones.add(phone['id'])
     with engine.begin() as conn:
+        for phone_id in gone_phones:
+            conn.execute(text('DELETE FROM device_tokens WHERE id = :i'), {'i': phone_id})
         for sub_id, outcome in results.items():
             if outcome == 'gone':
                 conn.execute(text('DELETE FROM push_subscriptions WHERE id = :i'), {'i': sub_id})
@@ -198,8 +230,9 @@ def send_due(engine, send, now):
 class PushWorker:
     """Runs send_due every `every` seconds in a thread of its own. A failed round is logged by kind and skipped."""
 
-    def __init__(self, engine, send, clock, every=EVERY_SECONDS):
+    def __init__(self, engine, send, clock, every=EVERY_SECONDS, send_device=None):
         self.engine, self.send, self.clock, self.every = engine, send, clock, every
+        self.send_device = send_device
         self._halt, self._thread = threading.Event(), None
 
     def start(self):
@@ -218,16 +251,16 @@ class PushWorker:
         while not self._halt.is_set():
             started = time.monotonic()
             try:
-                send_due(self.engine, self.send, self.clock())
+                send_due(self.engine, self.send, self.clock(), self.send_device)
             except Exception as exc:
                 log.error('push round failed: %s', type(exc).__name__)
             self._halt.wait(max(0.0, self.every - (time.monotonic() - started)))
 
 
-def attach(app, engine, cfg, send=None, every=EVERY_SECONDS):
+def attach(app, engine, cfg, send=None, every=EVERY_SECONDS, send_device=None):
     """Run a PushWorker for as long as `app` is up (app.state.push_worker)."""
     from contextlib import asynccontextmanager
-    worker = PushWorker(engine, send or webpush_sender(cfg), app.state.clock, every)
+    worker = PushWorker(engine, send or (webpush_sender(cfg) if cfg else None), app.state.clock, every, send_device)
     inner = app.router.lifespan_context
 
     @asynccontextmanager

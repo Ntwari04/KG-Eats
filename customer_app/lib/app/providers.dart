@@ -11,17 +11,21 @@ final tokenStoreProvider = Provider<TokenStore>((ref) => SecureTokenStore(key: '
 
 final apiProvider = Provider<KeApi>((ref) => KeApi(baseUrl: siteUrl));
 
+final phoneProvider = Provider<PhoneNotifications>((ref) => FirebaseNotifications());
+
 /// Drops the site's cookies (sign-in, cart, delivery spot), so the next person on this phone starts clean.
 final forgetSiteProvider = Provider<Future<void> Function()>((ref) => () async {
       await WebViewCookieManager().clearCookies();
     });
 
-/// [start] is set right after a first sign-in, and opens the "Tell us about you" screen.
-typedef SiteBuilder = Widget Function(String token, VoidCallback onSignedOut, String? start);
+/// [start] is set right after a first sign-in, and opens the "Tell us about you" screen. [link] is the page of a
+/// tapped notification.
+typedef SiteBuilder = Widget Function(String token, VoidCallback onSignedOut, String? start, String? link);
 
-final siteBuilderProvider = Provider<SiteBuilder>((ref) => (token, onSignedOut, start) => SiteView(
+final siteBuilderProvider = Provider<SiteBuilder>((ref) => (token, onSignedOut, start, link) => SiteView(
+      key: ValueKey(link), // another notification loads its page
       site: Uri.parse(siteUrl),
-      path: start == null ? '/app/' : '/app/start',
+      path: link ?? (start == null ? '/app/' : '/app/start'),
       extraCookies: {'ke_start': ?start},
       token: token,
       // the customer site's own cookie, and the one a single all-in-one server reads

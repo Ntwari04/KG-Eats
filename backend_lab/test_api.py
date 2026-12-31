@@ -104,6 +104,7 @@ MATRIX = {
     ('PATCH', '/courier/online'): {'courier'},
     ('POST', '/courier/position'): {'courier'},
     ('POST', '/payments/simulated/{payment_id}/outcome'): {'admin'},
+    ('POST', '/auth/device'): {'customer', 'restaurant', 'courier', 'admin'},
 }
 PUBLIC = {('GET', '/health'), ('POST', '/auth/request-code'), ('POST', '/auth/verify'), ('GET', '/')}
 WEB_PREFIX = '/app'  # the server-rendered screens have their own route table in test_web.py

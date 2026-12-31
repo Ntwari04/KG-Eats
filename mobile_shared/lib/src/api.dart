@@ -87,6 +87,10 @@ class KeApi {
     return data['role'] is String ? data['role'] as String : '';
   }
 
+  /// Ends with the session: signing out anywhere makes the server forget the phone.
+  Future<void> registerDevice(String address, String platform) =>
+      send('POST', '/auth/device', {'token': address, 'platform': platform});
+
   Future<void> signOut() async {
     try {
       await send('POST', '/auth/sign-out');

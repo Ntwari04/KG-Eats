@@ -114,6 +114,25 @@ subscription, and people would have to switch notifications on again. People swi
 (the bell). Android Chrome works straight away; an iPhone needs iOS 16.4 or later and the site added to the home
 screen first.
 
+## Notifications in the phone apps (Firebase)
+
+The Android apps receive order notifications once the server has the Firebase service account key (Firebase console,
+project settings, Service accounts). Copy the key to the server as `deploy/firebase-key.json`, readable only by the
+account that runs Docker, and never commit it. Then add `deploy/compose.override.yaml`:
+
+```yaml
+x-firebase: &firebase
+  volumes: ["./firebase-key.json:/run/firebase-key.json:ro"]
+services:
+  customer: *firebase
+  restaurant: *firebase
+  courier: *firebase
+  admin: *firebase
+```
+
+Set `KE_FIREBASE_KEY_FILE=/run/firebase-key.json` in `deploy/.env` and run `docker compose up -d`. All four sites need
+it: whichever sends a note must be able to reach the phone. iPhone notifications also need an Apple push key.
+
 ## The courier app on a phone
 
 The courier site installs like an app: in Chrome on Android, open `https://courier.<your domain>`, sign in, then

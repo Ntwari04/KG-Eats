@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:ke_shared/ke_shared.dart' show PhoneNotifications;
 import 'package:kigali_eats_courier/app/providers.dart';
 import 'package:kigali_eats_courier/core/api.dart';
 import 'package:kigali_eats_courier/core/token_store.dart';
@@ -54,6 +55,22 @@ class FakeApi extends CourierApi {
 
   @override
   Future<void> signOut() async {}
+
+  final phones = <(String, String)>[];
+
+  @override
+  Future<void> registerDevice(String address, String platform) async => phones.add((address, platform));
+}
+
+class FakePhone implements PhoneNotifications {
+  @override
+  Future<String?> address() async => 'phone-address';
+
+  @override
+  Stream<String> addressChanges() => const Stream.empty();
+
+  @override
+  Stream<String> links() => const Stream.empty();
 }
 
 class FakeLocation implements LocationSource {
@@ -89,6 +106,7 @@ class Clock {
 
 List<Override> fakes(FakeApi api, FakeLocation location, Clock clock, {String? token = 'tok'}) => [
       apiProvider.overrideWithValue(api),
+      phoneProvider.overrideWithValue(FakePhone()),
       locationSourceProvider.overrideWithValue(location),
       clockProvider.overrideWithValue(clock.call),
       tokenStoreProvider.overrideWithValue(MemoryTokenStore(token)),

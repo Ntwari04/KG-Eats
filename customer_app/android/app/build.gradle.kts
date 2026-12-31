@@ -6,6 +6,9 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Order notifications need the Firebase settings file; a checkout without it still builds, just without them.
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
 // android/key.properties names the release keystore. It and the keystore stay on your computer (see README.md).
 val keyProperties = Properties()
 val keyFile = rootProject.file("key.properties")

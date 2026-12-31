@@ -42,6 +42,7 @@ A new customer signing in through the app gets the website's "Tell us about you"
 - **A sign-in for store reviewers**, who cannot receive our SMS. Not built.
 - **Native features beyond the website** (order notifications first). Apple may reject an app that is only a website.
   Push needs a Firebase project and an Apple push key.
+  Built for Android on 31 Dec 2026 (project `kigali-eats-9e467`); iPhone waits for the Apple push key.
 - A real server with HTTPS, working SMS, real payments and an Apple Developer membership.
 
 ## Not planned
