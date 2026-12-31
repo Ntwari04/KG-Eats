@@ -29,7 +29,7 @@
     <li class="history-row">
       <div>
         <p class="strong">{{ e.label }}{% if e.order %} <span class="muted">&middot; Order {{ e.order }}</span>{% endif %}</p>
-        <p class="caption">{{ e.when }}</p>
+        <p class="caption">{{ dates(e.when) }}</p>
       </div>
       <p class="strong{% if e.amount > 0 %} credit{% endif %}">{% if e.amount > 0 %}+{% endif %}{{ e.amount|rwf }}</p>
     </li>

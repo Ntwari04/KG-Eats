@@ -9,7 +9,7 @@
     <label>{{ t('p.code') }}
       <input class="code" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
     </label>
-    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    {% if error %}<p class="error" role="alert">{{ tr(error) }}</p>{% endif %}
     <p class="caption">{{ t('p.others_out') }}</p>
     <button class="btn btn-pill" type="submit">{{ t('p.confirm_number') }}</button>
   </form>

@@ -54,7 +54,7 @@
     <ul class="rv-list">
       {% for v in comments %}
       <li class="review">
-        <div class="review-top">{{ stars(v.stars) }}<span class="caption">{{ v.name or tr("A customer") }} · {{ v.when }}</span></div>
+        <div class="review-top">{{ stars(v.stars) }}<span class="caption">{{ v.name or tr("A customer") }} · {{ dates(v.when) }}</span></div>
         <p class="review-text">{{ v.comment }}</p>
       </li>
       {% endfor %}

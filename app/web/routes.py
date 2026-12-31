@@ -56,7 +56,7 @@ IN_APP_AGENT = 'KigaliEatsCourierApp/'  # what the native courier app adds to it
 SOLD_OUT_MESSAGE = 'A dish in your cart sold out. Go back to your cart to review it.'
 PINNED = 'Pinned location'
 TRANSLATED_DOORS = ('welcome.html', 'sign_in.html', 'code.html', 'location.html', 'error.html', 'dish.html',
-                    'sign_in_email.html', 'start.html')  # no tab bar
+                    'sign_in_email.html', 'start.html', 'privacy_fr.html')  # no tab bar
 START_COOKIE, START_SECONDS = 'ke_start', 900
 MAP_WAITING = 'Your courier appears here once they pick up your order.'
 MAP_ON_THE_WAY = 'Your courier is on the way. The map updates by itself.'
@@ -310,7 +310,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     def language_context(request):  # every page can say t('phrase') in the visitor's language (cookie ke_lang)
         lang = i18n.normalize(request.cookies.get(i18n.COOKIE))
         return {'lang': lang, 't': i18n.translator(lang),
-                'tr': i18n.phrases(lang), 'surface': surface,
+                'tr': i18n.phrases(lang), 'dates': i18n.date_words(lang), 'surface': surface,
                 'home': surfaces.home(surface), 'courier_door': courier_door(), 'restaurant_door': restaurant_door()}
 
     def restaurant_door():
@@ -472,7 +472,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
     # --- the privacy notice: public, and every number on it comes from config ---------------------------------
     @router.get('/privacy')
     def privacy_page(request: Request):
-        return page(request, 'privacy.html', session_cookie=session_cookie, retention=app.state.retention, company=web_cfg.company_name,
+        french = i18n.normalize(request.cookies.get(i18n.COOKIE)) == 'fr'
+        return page(request, 'privacy_fr.html' if french else 'privacy.html', session_cookie=session_cookie, retention=app.state.retention, company=web_cfg.company_name,
                     contact_email=web_cfg.contact_email, contact_phone=web_cfg.support_whatsapp,
                     session_days=max(1, app.state.auth.cfg.session_ttl_seconds // 86400),
                     location_days=LOCATION_COOKIE_DAYS)

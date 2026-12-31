@@ -1,12 +1,13 @@
 """Words on screen in English and French.
 
-Which screens: the customer's screens and the More menu. The privacy notice and the restaurant, courier and admin
-screens are English only. The French wording is a DRAFT: a native speaker must check it before real customers rely on
+Which screens: the customer's screens and the More menu. The privacy notice has its own French page
+(templates/privacy_fr.html: change both together). The restaurant, courier and admin screens are English only, and so
+are the wallet screens, which are not open yet. The French wording is a DRAFT: a native speaker must check it before real customers rely on
 it (listed in docs/open-decisions.md). Kinyarwanda is not offered. The language a person picks is stored on their
 account (users.language) and remembered in the ke_lang cookie, so it follows them to a new device when they sign in.
 
 Two lookups: translator() takes the keys in CATALOG; phrases() takes the English sentence itself (FRENCH_TEXT), so a
-sentence with no French yet shows in English. Restaurant names, dishes and stored notification texts are not translated.
+sentence with no French yet shows in English. Restaurant names and dishes are not translated. An inbox note is written in the reader's language when it is made.
 """
 import re
 
@@ -208,6 +209,55 @@ CATALOG = {
 
 # The customer's screens, by their English sentence. {blanks} are filled in after the lookup.
 FRENCH_TEXT = {
+    'Enter a Rwandan mobile number, for example 0788 123 456.': 'Saisissez un numéro de mobile rwandais, par exemple 0788 123 456.',
+    'Choose a place in Rwanda on the map, or pick an area.': 'Choisissez un lieu au Rwanda sur la carte, ou un quartier.',
+    'That address is too far from this restaurant': 'Cette adresse est trop éloignée de ce restaurant',
+    'This order was already paid from the wallet': 'Cette commande a déjà été payée avec le portefeuille',
+    'Nothing was ordered or charged. Check the total and place the order again.': 'Rien n’a été commandé ni débité. Vérifiez le total et commandez à nouveau.',
+    'Choose one of the listed areas.': 'Choisissez l’un des quartiers de la liste.',
+    'That location is not valid. Choose an area or try again.': 'Cette position n’est pas valide. Choisissez un quartier ou réessayez.',
+    'Choose an area or share your current location.': 'Choisissez un quartier ou partagez votre position.',
+    'That request came from another site, so it was refused.': 'Cette demande venait d’un autre site, elle a donc été refusée.',
+    'These screens are for customer accounts.': 'Ces écrans sont réservés aux comptes clients.',
+    'We could not find that address.': 'Nous n’avons pas trouvé cette adresse.',
+    'None of the dishes from this order are on sale right now.': 'Aucun plat de cette commande n’est en vente pour le moment.',
+    'This order is already cancelled.': 'Cette commande est déjà annulée.',
+    'This order was already delivered, so it can no longer be cancelled.': 'Cette commande a déjà été livrée, elle ne peut plus être annulée.',
+    'This order is already being prepared, so it can no longer be cancelled.': 'Cette commande est déjà en préparation, elle ne peut plus être annulée.',
+    'Choose 1 to 5 stars.': 'Choisissez de 1 à 5 étoiles.',
+    'You already rated this order. Each order can be rated once.': 'Vous avez déjà noté cette commande. Chaque commande se note une seule fois.',
+    'The code could not be sent.': 'Le code n’a pas pu être envoyé.',
+    'Too many codes requested. Try again later.': 'Trop de codes demandés. Réessayez plus tard.',
+    "That number can't be used for this account.": 'Ce numéro ne peut pas être utilisé pour ce compte.',
+    'Rating & review': 'Notes et avis',
+    'Thank you. Your rating helps other customers and the restaurant.': 'Merci. Votre note aide les autres clients et le restaurant.',
+    'How rating works': 'Comment fonctionnent les notes',
+    'You can rate an order after your order has been delivered.': 'Vous pouvez noter une commande après sa livraison.',
+    'Give 1 to 5 stars, and tell us how you found our service. Both are shared with the restaurant, and the stars make up its rating.': 'Donnez de 1 à 5 étoiles et dites-nous ce que vous avez pensé du service. Les deux sont transmis au restaurant, et les étoiles forment sa note.',
+    'Each order can be rated once, so take a moment to get it right.': 'Chaque commande se note une seule fois, prenez le temps de bien répondre.',
+    'Your delivered orders': 'Vos commandes livrées',
+    'Nothing to rate yet. Orders you receive will appear here.': 'Rien à noter pour le moment. Les commandes reçues apparaîtront ici.',
+    '{n} star': '{n} étoile',
+    '{n} stars': '{n} étoiles',
+    'How did you find our service?': 'Qu’avez-vous pensé de notre service ?',
+    'Tell us what went well or what we can do better': 'Dites-nous ce qui s’est bien passé ou ce que nous pouvons améliorer',
+    'Map for choosing your delivery spot. Tap the map, drag the pin, or use search': 'Carte pour choisir votre point de livraison. Touchez la carte, faites glisser le repère ou utilisez la recherche',
+    'Map type': 'Type de carte',
+    'Search results': 'Résultats de recherche',
+    'Delivery spot': 'Point de livraison',
+    'Order accepted': 'Commande acceptée',
+    '{r} accepted your order and will start cooking soon.': '{r} a accepté votre commande et va bientôt la préparer.',
+    'Order ready': 'Commande prête',
+    '{r} has your order ready. A courier will pick it up.': 'Votre commande est prête chez {r}. Un coursier va la récupérer.',
+    'On its way': 'En route',
+    'A courier picked up your order from {r}. It is on its way.': 'Un coursier a récupéré votre commande chez {r}. Elle est en route.',
+    'Your order from {r} was delivered. Enjoy, and rate it when you are ready.': 'Votre commande de {r} a été livrée. Bon appétit, et notez-la quand vous voulez.',
+    'Order cancelled': 'Commande annulée',
+    'Your order from {r} was cancelled.': 'Votre commande chez {r} a été annulée.',
+    'Refund sent': 'Remboursement envoyé',
+    'We sent {amount} RWF back to the number you paid from, for order #{order}.': 'Nous avons renvoyé {amount} RWF au numéro qui a payé la commande n° {order}.',
+    'Payment did not go through': 'Le paiement n’a pas abouti',
+    'Your payment for the order from {r} did not go through. Try again from the order page.': 'Le paiement de votre commande chez {r} n’a pas abouti. Réessayez depuis la page de la commande.',
     '+250 78X XXX XXX': '+250 78X XXX XXX',
     '+250 7XX XXX XXX': '+250 7XX XXX XXX',
     '100% goes to the courier.': '100 % reviennent au coursier.',
@@ -278,7 +328,7 @@ FRENCH_TEXT = {
         'Des plats chauds des cuisines de Kigali, livrés à votre porte.',
     'Hot food, delivered.': 'Des plats chauds, livrés.',
     'How we use your phone number: privacy notice':
-        'Comment nous utilisons votre numéro : politique de confidentialité (en anglais)',
+        'Comment nous utilisons votre numéro : politique de confidentialité',
     'If you do not approve, the restaurant never sees this order and you are not charged.':
         'Si vous ne validez pas, le restaurant ne voit jamais la commande et vous n’êtes pas débité.',
     'Ingredients': 'Ingrédients',
@@ -576,6 +626,20 @@ FRENCH_TEXT = {
 
 # Server messages that carry a number or a time.
 FRENCH_PATTERNS = [
+    (re.compile(r"Use 2 to (\d+) letters\. Spaces, hyphens, apostrophes and full stops are fine\."),
+     'Utilisez de 2 à {0} lettres. Espaces, traits d’union, apostrophes et points sont acceptés.'),
+    (re.compile(r"Enter a real date of birth\. You must be at least (\d+)\."),
+     'Saisissez une date de naissance réelle. Vous devez avoir au moins {0} ans.'),
+    (re.compile(r"Give the address a short name, up to (\d+) letters, such as Home or Work\."),
+     'Donnez à l’adresse un nom court, de {0} lettres au plus, comme Maison ou Travail.'),
+    (re.compile(r"Keep the directions to (\d+) characters or fewer\."),
+     'Les indications ne doivent pas dépasser {0} caractères.'),
+    (re.compile(r"You can save up to (\d+) addresses\. Delete one first\."),
+     'Vous pouvez enregistrer jusqu’à {0} adresses. Supprimez-en une d’abord.'),
+    (re.compile(r"The minimum order is (\d+) RWF of food"),
+     'La commande minimale est de {0} RWF de plats'),
+    (re.compile(r"Keep the feedback to (\d+) characters or fewer\."),
+     'L’avis ne doit pas dépasser {0} caractères.'),
     (re.compile(r'Kigali Eats takes orders from (\d\d:\d\d) to (\d\d:\d\d)\. You can look around and order once we open\.'),
      'Kigali Eats prend les commandes de {0} à {1}. Vous pouvez parcourir les plats et commander à l’ouverture.'),
     (re.compile(r'This promo code needs at least ([\d,]+) RWF of food\.'),
@@ -585,6 +649,18 @@ FRENCH_PATTERNS = [
     (re.compile(r'You can keep up to (\d+) favourite restaurants\. Remove one first\.'),
      'Vous pouvez garder jusqu’à {0} restaurants favoris. Retirez-en un d’abord.'),
 ]
+
+
+_MONTHS = {'Jan': 'janv.', 'Feb': 'févr.', 'Mar': 'mars', 'Apr': 'avr.', 'May': 'mai', 'Jun': 'juin', 'Jul': 'juil.',
+           'Aug': 'août', 'Sep': 'sept.', 'Oct': 'oct.', 'Nov': 'nov.', 'Dec': 'déc.'}
+_MONTH = re.compile(r'\b(' + '|'.join(_MONTHS) + r')\b')
+
+
+def date_words(code):
+    """dates(text): a date already written as "05 Feb 2026", with its month in this language."""
+    if normalize(code) != 'fr':
+        return lambda text: text
+    return lambda text: _MONTH.sub(lambda found: _MONTHS[found.group(1)], text)
 
 
 def normalize(code):

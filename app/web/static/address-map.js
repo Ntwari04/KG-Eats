@@ -29,7 +29,7 @@
     latField.value = lat.toFixed(6);
     lngField.value = lng.toFixed(6);
     if (!marker) {
-      marker = L.marker([lat, lng], {draggable: true, icon: pin, keyboard: false, alt: 'Delivery spot'}).addTo(map);
+      marker = L.marker([lat, lng], {draggable: true, icon: pin, keyboard: false, alt: document.getElementById('map').dataset.marker}).addTo(map);
       marker.on('dragend', function () { var p = marker.getLatLng(); place(p.lat, p.lng, false); });
     } else { marker.setLatLng([lat, lng]); }
     if (pan) map.setView([lat, lng], Math.max(map.getZoom(), 17));

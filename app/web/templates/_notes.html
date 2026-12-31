@@ -7,7 +7,7 @@
     {% if n.link %}<a class="note-link" href="{{ n.link }}">{% else %}<div class="note-link">{% endif %}
       <span class="note-head"><span class="strong">{{ n.title }}</span>{% if not n.read %}<span class="note-new">{{ tr("New") }}</span>{% endif %}</span>
       <span class="note-body">{{ n.body }}</span>
-      <span class="caption">{{ n.when }}</span>
+      <span class="caption">{{ dates(n.when) }}</span>
     {% if n.link %}</a>{% else %}</div>{% endif %}
   </li>
   {% endfor %}

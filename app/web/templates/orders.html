@@ -44,7 +44,7 @@
         <div class="grow">
           <div class="order-head"><p class="order-id">#{{ o.short }}</p>{{ pill(o.status, tr(labels[o.status])) }}</div>
           <p class="order-name">{{ o.restaurant_name }}</p>
-          <p class="order-meta">{{ o.when }}</p>
+          <p class="order-meta">{{ dates(o.when) }}</p>
           <p class="order-meta">{{ tr("{n} item", n=o.item_count) if o.item_count == 1 else tr("{n} items", n=o.item_count) }} · {{ o.total_rwf|rwf }}</p>
         </div>
       </div>
@@ -65,7 +65,7 @@
         <div class="grow">
           <div class="order-head"><p class="order-id">#{{ o.short }}</p>{{ pill(o.status, tr(labels[o.status])) }}</div>
           <p class="order-name">{{ o.restaurant_name }}</p>
-          <p class="order-meta">{{ o.when }}</p>
+          <p class="order-meta">{{ dates(o.when) }}</p>
           <p class="order-meta">{{ tr("{n} item", n=o.item_count) if o.item_count == 1 else tr("{n} items", n=o.item_count) }} · {{ o.total_rwf|rwf }}</p>
         </div>
       </div>

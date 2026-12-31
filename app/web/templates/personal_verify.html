@@ -10,11 +10,11 @@
     <label>{{ t('p.code') }}
       <input class="code" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
     </label>
-    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    {% if error %}<p class="error" role="alert">{{ tr(error) }}</p>{% endif %}
     <p class="caption">{{ t('p.sent').replace('{phone}', user.phone|phone) }}</p>
     <button class="btn btn-pill" type="submit">{{ t('p.confirm') }}</button>
   </form>
-  {% elif error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% elif error %}<p class="error" role="alert">{{ tr(error) }}</p>{% endif %}
   <form method="post" action="/app/more/personal/verify/send">
     <button class="btn {% if sent %}btn-secondary {% endif %}btn-pill" type="submit">{% if sent %}{{ t('p.new_code') }}{% else %}{{ t('p.text_me') }}{% endif %}</button>
   </form>

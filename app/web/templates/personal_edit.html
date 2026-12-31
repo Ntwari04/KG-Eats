@@ -3,9 +3,9 @@
 {% block body %}
 {% include "_personal_nav.html" %}
 {% set gender_names = {'female': t('gender.female'), 'male': t('gender.male'), 'other': t('gender.other'), 'prefer_not_to_say': t('gender.prefer_not_to_say')} %}
-{% macro problem(name) %}{% if errors.get(name) %}<p class="field-error" id="err-{{ name }}" role="alert">{{ errors[name] }}</p>{% endif %}{% endmacro %}
+{% macro problem(name) %}{% if errors.get(name) %}<p class="field-error" id="err-{{ name }}" role="alert">{{ tr(errors[name]) }}</p>{% endif %}{% endmacro %}
 <form class="pad stack" method="post" action="/app/more/personal/edit" novalidate>
-  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if error %}<p class="error" role="alert">{{ tr(error) }}</p>{% endif %}
   <label>{{ t('p.full_name') }}
     <input type="text" name="full_name" value="{{ form.full_name }}" maxlength="60" autocomplete="name"{% if errors.get('full_name') %} class="input-error" aria-invalid="true" aria-describedby="err-full_name"{% endif %}>
   </label>

@@ -7,6 +7,8 @@ unread count, and a list). Old notes are removed by app/retention.py.
 """
 from sqlalchemy import text
 
+from app import i18n
+
 LIST_LIMIT = 50
 _BODY_MAX = 300
 
@@ -20,6 +22,11 @@ def notify(conn, user_id, kind, title, body, link=None):
         return
     conn.execute(text('INSERT INTO notifications (user_id, kind, title, body, link) VALUES (:u, :k, :t, :b, :l)'),
                  {'u': user_id, 'k': kind, 't': title, 'b': body[:_BODY_MAX], 'l': link})
+
+
+def _words_for(conn, user_id):
+    """tr() in the language this person picked, for a note only a customer reads."""
+    return i18n.phrases(conn.execute(text('SELECT language FROM users WHERE id = :u'), {'u': user_id}).scalar())
 
 
 def unread_count(conn, user_id):
@@ -56,22 +63,27 @@ def order_moved(conn, row, target, actor_id):
     link = f"/app/orders/{row['id']}"
     if target in _CUSTOMER_STEPS and actor_id != row['customer_id']:
         kind, title, body = _CUSTOMER_STEPS[target]
-        notify(conn, row['customer_id'], kind, title, body.format(r=restaurant), link)
+        tr = _words_for(conn, row['customer_id'])
+        notify(conn, row['customer_id'], kind, tr(title), tr(body, r=restaurant), link)
     if target != 'cancelled':
         return
     paid = row['payment_status'] == 'paid'
     if actor_id != row['customer_id']:
-        notify(conn, row['customer_id'], 'order_cancelled', 'Order cancelled',
-               f'Your order from {restaurant} was cancelled.' + (' Your payment will be refunded.' if paid else ''),
-               link)
+        tr = _words_for(conn, row['customer_id'])
+        body = tr('Your order from {r} was cancelled.', r=restaurant)
+        if paid:
+            body += ' ' + tr('Your payment will be refunded.')
+        notify(conn, row['customer_id'], 'order_cancelled', tr('Order cancelled'), body, link)
     if paid and actor_id != row['owner_id']:  # the kitchen only ever saw paid orders
         notify(conn, row['owner_id'], 'order_cancelled', 'Order cancelled',
                f"Order #{row['id'][:8]} was cancelled. Do not cook it.", '/app/restaurant/orders')
 
 
 def refund_sent(conn, customer_id, order_id, amount_rwf):
-    notify(conn, customer_id, 'refund_sent', 'Refund sent',
-           f'We sent {amount_rwf:,} RWF back to the number you paid from, for order #{order_id[:8]}.',
+    tr = _words_for(conn, customer_id)
+    notify(conn, customer_id, 'refund_sent', tr('Refund sent'),
+           tr('We sent {amount} RWF back to the number you paid from, for order #{order}.', amount=f'{amount_rwf:,}',
+              order=order_id[:8]),
            f'/app/orders/{order_id}')
 
 
@@ -88,8 +100,9 @@ def order_paid(conn, order_id):
 def payment_failed(conn, order_id):
     row = conn.execute(text('SELECT o.customer_id, r.name FROM orders o JOIN restaurants r ON r.id = o.restaurant_id '
                             'WHERE o.id = :o'), {'o': order_id}).one()
-    notify(conn, row[0], 'payment_failed', 'Payment did not go through',
-           f'Your payment for the order from {row[1]} did not go through. Try again from the order page.',
+    tr = _words_for(conn, row[0])
+    notify(conn, row[0], 'payment_failed', tr('Payment did not go through'),
+           tr('Your payment for the order from {r} did not go through. Try again from the order page.', r=row[1]),
            f'/app/orders/{order_id}')
 
 

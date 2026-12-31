@@ -7,15 +7,18 @@ from pathlib import Path
 
 import sys
 
+from sqlalchemy import text
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import i18n  # noqa: E402
+from app import addresses, i18n, notifications, profile  # noqa: E402
 from app.web import routes  # noqa: E402
 from test_web import PageHarness, READY, SKIP, client  # noqa: E402
 
 TEMPLATES = Path(__file__).resolve().parent.parent / 'app' / 'web' / 'templates'
 SCREENS = ('delete_account', 'sign_in_email', 'personal_email', 'start', 'welcome', 'sign_in', 'code', 'home', 'location', 'restaurant', 'dish', 'discover', 'favourites', 'cart',
-           'checkout', 'paying', 'tracking', 'orders', 'notifications', 'error', '_favourite', '_rating', '_notes')
+           'checkout', 'paying', 'tracking', 'orders', 'notifications', 'error', '_favourite', '_rating', '_notes',
+           'reviews', 'address_new')
 SAME_IN_BOTH = {'Kigali Eats', 'Kigali', 'Eats', 'MTN and Airtel', 'min', 'x', 'km'}
 CALL = re.compile(r'''\btr\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')''')
 
@@ -39,7 +42,55 @@ def bare_text(html):
     return sorted({n for n in cleaned if re.search(r'[A-Za-z]', n) and n not in SAME_IN_BOTH})
 
 
+# what a customer can be refused with, beyond the words the screens hold
+REFUSALS = [*profile.MESSAGES.values(), *addresses.MESSAGES.values(),
+    'You can save up to 10 addresses. Delete one first.', 'The minimum order is 3000 RWF of food',
+    'That address is too far from this restaurant', 'This order can no longer be paid',
+    'A payment for this order is already under way', 'This order was already paid from the wallet',
+    'Nothing was ordered or charged. Check the total and place the order again.',
+    'Choose one of the listed areas.', 'That location is not valid. Choose an area or try again.',
+    'Choose an area or share your current location.', 'That request came from another site, so it was refused.',
+    'These screens are for customer accounts.', 'We could not find that restaurant.', 'We could not find that dish.',
+    'We could not find that order.', 'We could not find that page.', 'We could not find that address.',
+    'That dish is sold out right now.', 'Something went wrong.', 'That is too large to send. Choose smaller photos.',
+    'This order is still on its way. You can order it again once it has arrived.',
+    'None of the dishes from this order are on sale right now.', 'This order is already cancelled.',
+    'This order was already delivered, so it can no longer be cancelled.',
+    'This order is already being prepared, so it can no longer be cancelled.', 'Choose 1 to 5 stars.',
+    'You already rated this order. Each order can be rated once.', 'Keep the feedback to 500 characters or fewer.',
+    'The code could not be sent.', 'Too many codes requested. Try again later.',
+    'Too many wrong codes. Try again later.', 'Enter a Rwandan mobile number such as 0788 123 456',
+    'Add an email address first.', 'That email address is already confirmed on another account.',
+    'Enter an email address like name@example.com.', "That number can't be used for this account.",
+    'This account cannot sign in here. Use the Kigali Eats site for your account type.',
+    'We do not know that promo code. Check it and try again.', 'You have already used this promo code.',
+    'This promo code has been used up.', 'This promo code is no longer available.',
+    'This promo code is not valid yet.', 'This promo code has expired.', 'This promo code is only for your first order.',
+    'The promo code on this order can no longer be used. Place the order again without it.']
+ERRORS_SHOWN = re.compile(r'\{\{\s*(?:page_error|error|errors\.\w+|errors\[\w+\])\s*\}\}')
+
+
 class CatalogTests(unittest.TestCase):
+    def test_every_refusal_a_customer_can_read_has_french(self):
+        fr = i18n.phrases('fr')
+        self.assertEqual([m for m in REFUSALS if fr(m) == m], [])
+
+    def test_no_customer_screen_prints_an_error_without_looking_it_up(self):
+        for name in SCREENS + ('personal_edit', 'personal_phone', 'personal_verify'):
+            with self.subTest(name):
+                self.assertEqual(ERRORS_SHOWN.findall(source(name)), [])
+
+    def test_dates_read_in_french(self):
+        self.assertEqual(i18n.date_words('fr')('05 Feb 2026, 14:30'), '05 févr. 2026, 14:30')
+        self.assertEqual(i18n.date_words('fr')('31 Dec, 09:00'), '31 déc., 09:00')
+        self.assertEqual(i18n.date_words('en')('05 Feb 2026'), '05 Feb 2026')
+
+    def test_the_french_privacy_notice_says_what_the_english_one_says(self):
+        english, french = source('privacy'), source('privacy_fr')
+        for tag in ('<h2>', '<li>', '<p', '<code>'):
+            self.assertEqual(french.count(tag), english.count(tag), tag)
+        blank = re.compile(r'\{\{\s*(?:days|hours)?\(?([\w.]+)')
+        self.assertEqual(sorted(set(blank.findall(french))), sorted(set(blank.findall(english))))
     def test_every_sentence_a_screen_asks_for_has_french(self):
         asked = {(a or b).replace("\\'", "'") for n in SCREENS + ('base',) for a, b in CALL.findall(source(n))}
         self.assertGreater(len(asked), 100)
@@ -117,6 +168,16 @@ class FrenchPageTests(PageHarness, unittest.TestCase):
         b.cookies.set('ke_lang', 'fr')
         self.has(self.read(b, '/app/welcome'), 'Commencer', 'Payez par mobile money')
         self.has(self.read(b, '/app/sign-in'), 'Numéro de téléphone', 'Continuer')
+
+    def test_the_privacy_notice_and_the_inbox_are_in_french(self):
+        b = self.french()
+        self.has(self.read(b, '/app/privacy'), 'Avis de confidentialité', 'Brouillon', 'Ce que nous recueillons')
+        oid = self.placed_order_id(b)
+        self.pay(b, oid)
+        with self.engine.begin() as c:
+            customer = c.execute(text('SELECT customer_id FROM orders WHERE id = :o'), {'o': oid}).scalar()
+            notifications.refund_sent(c, customer, oid, 4500)
+        self.has(self.read(b, '/app/notifications'), 'Remboursement envoyé', '4,500 RWF')
 
     def test_english_pages_stay_english(self):
         b = self.browser()

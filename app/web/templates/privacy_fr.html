@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Avis de confidentialité{% endblock %}
+{% macro days(n) %}{{ n }} jour{{ '' if n == 1 else 's' }}{% endmacro %}
+{% macro hours(n) %}{{ n }} heure{{ '' if n == 1 else 's' }}{% endmacro %}
+{% block body %}
+<div class="pad stack policy" style="padding-top:24px">
+  <a class="link" href="{{ '/app/more/about' if request.query_params.get('from') == 'about' else '/app/welcome' if surface in ('all', 'customer') else '/app/sign-in' }}">Retour</a>
+  <h1>Avis de confidentialité</h1>
+  <p class="notice" role="note"><strong>Brouillon.</strong> Cette page décrit ce que fait l’application aujourd’hui. L’équipe Kigali Eats ou un juriste doit la vérifier{% if not contact_email %}, et ajouter une adresse de contact,{% endif %} avant que de vrais clients utilisent l’application.</p>
+  <p>Kigali Eats est exploité par <strong>{{ company }}</strong>.</p>
+
+  <h2>Ce que nous recueillons</h2>
+  <ul>
+    <li><strong>Votre numéro de téléphone</strong>, pour vous connecter avec un code envoyé par SMS.</li>
+    <li><strong>Votre lieu de livraison</strong> : le quartier ou le repère que vous choisissez, un point de repère, vos consignes de livraison et les adresses que vous enregistrez.</li>
+    <li><strong>Votre profil</strong>, seulement si vous l’ajoutez : nom, adresse e-mail, date de naissance, genre et numéro WhatsApp, ainsi que la langue choisie.</li>
+    <li><strong>Vos commandes</strong> : ce que vous avez commandé, les prix et l’état.</li>
+    <li><strong>Votre portefeuille</strong> : le solde et l’historique des recharges, paiements et remboursements. Le code PIN du portefeuille n’est conservé que sous forme brouillée, et nous ne vous l’envoyons jamais.</li>
+    <li><strong>Vos paiements</strong> : le numéro mobile money qui paie, le montant et l’issue du paiement. Nous ne voyons jamais votre code PIN.</li>
+    <li><strong>Coursiers uniquement</strong> : nom, véhicule, numéro de versement et photos de la pièce d’identité, du permis et un selfie.</li>
+    <li><strong>Position des coursiers</strong>, pour les coursiers seulement et uniquement lorsqu’ils sont en ligne ou en livraison : la position du téléphone, envoyée toutes les quelques secondes avec sa précision, après autorisation dans le navigateur. Les administrateurs de Kigali Eats la voient quand le coursier est en ligne, pour savoir qui est libre. Le restaurant la voit dès que le coursier prend une commande, et le client une fois sa commande récupérée. Rien n’est envoyé hors ligne sans livraison, et se mettre hors ligne l’arrête.</li>
+    <li><strong>Journal des connexions</strong> : votre numéro de téléphone, ce qui s’est passé (code demandé, connexion, déconnexion), l’heure et l’adresse réseau d’origine. Les administrateurs peuvent le consulter pour protéger les comptes.</li>
+  </ul>
+
+  <h2>Combien de temps nous les gardons</h2>
+  <ul>
+    <li>Journal des connexions : {{ days(retention.auth_events_days) }}, puis il est supprimé.</li>
+    <li>Photos d’un candidat coursier refusé : {{ days(retention.rejected_photos_days) }} après le refus.</li>
+    <li>Photos envoyées mais jamais utilisées dans une candidature : {{ days(retention.unused_photos_days) }}.</li>
+    <li>Position des coursiers : seule la dernière position de chaque coursier est gardée, sans historique. Elle est effacée quand le coursier se met hors ligne sans livraison, ou termine sa dernière livraison hors ligne, et toute position restante est supprimée après {{ hours(retention.courier_positions_hours) }}.</li>
+    <li>Commandes, paiements et photos des coursiers qui travaillent avec nous : aucune suppression automatique pour l’instant. L’équipe doit encore décider de la durée de conservation.</li>
+  </ul>
+
+  <h2>Qui les reçoit</h2>
+  <ul>
+    <li><strong>Africa’s Talking</strong>, notre fournisseur de SMS, reçoit votre numéro et le code pour vous l’envoyer : à la connexion, et pour confirmer que c’est bien vous avant de modifier vos informations ou de réinitialiser le code PIN du portefeuille.</li>
+    <li><strong>Notre fournisseur d’e-mail</strong> reçoit votre adresse et ce que nous vous envoyons, si vous en ajoutez une : le code de confirmation, les codes de connexion demandés par e-mail, vos reçus et avis de remboursement.</li>
+    <li>Le <strong>fournisseur mobile money</strong> reçoit le numéro qui paie et le montant, pour les commandes et les recharges. Dans cette version, les paiements sont simulés et rien n’est envoyé.</li>
+    <li>Le <strong>restaurant</strong> où vous commandez voit votre commande. Le <strong>coursier</strong> qui la livre voit votre adresse après avoir récupéré la commande.</li>
+    <li>Notre <strong>hébergeur de base de données</strong> conserve pour nous tout ce qui précède.</li>
+    <li>Aucun service tiers n’est chargé dans les pages, à une exception près : les cartes. Les polices et tout le reste viennent de nous, personne d’autre ne voit donc les pages que vous ouvrez.</li>
+    <li><strong>Les cartes sont l’exception.</strong> Elles apparaissent à l’écran d’ajout d’adresse, sur le suivi d’une commande en cours et sur les cartes de coursiers utilisées par les restaurants et les administrateurs. Les images viennent d’<strong>OpenStreetMap</strong>, et d’<strong>Esri</strong> pour les vues Satellite et Hybride de l’écran d’adresse. La recherche de lieu s’adresse au service de recherche d’OpenStreetMap. Ils voient la partie de la carte consultée, ce que vous cherchez en appuyant sur Rechercher et votre adresse réseau. Le code de la carte est servi par nous. Si vous préférez ne pas utiliser la carte, choisissez un quartier dans la liste.</li>
+    <li><strong>Notifications du téléphone</strong>, seulement si vous les activez. Une note sur votre commande ou livraison est envoyée, chiffrée, par le service de notification de votre téléphone : <strong>Google</strong> (Android et Chrome), <strong>Apple</strong> (iPhone et Safari), <strong>Mozilla</strong> (Firefox) ou <strong>Microsoft</strong> (Edge). Elle contient le titre et le texte de la note, par exemple « Votre commande est en route », et la page qu’elle ouvre. Seul le service de votre navigateur est utilisé. Nous désactivons les notifications d’un navigateur quand vous vous y déconnectez, vous déconnectez partout ou changez de numéro, et vous pouvez les désactiver dans votre boîte de réception.</li>
+    <li><strong>WhatsApp.</strong> Le bouton de contact de l’écran À propos ouvre une discussion dans WhatsApp, service de Meta, seulement quand vous le touchez. Nous n’y envoyons qu’une salutation ; la suite de la conversation relève des conditions de WhatsApp.</li>
+    <li>Les photos des coursiers sont conservées par nous et ne sont transmises à aucune autre société. La recherche de virus, lorsqu’elle est activée, est faite par un logiciel que nous exécutons nous-mêmes.</li>
+  </ul>
+
+  <h2>Cookies</h2>
+  <p>Quelques petits cookies nécessaires au fonctionnement de l’application. Aucun cookie publicitaire ou de suivi.</p>
+  <ul>
+    <li><code>{{ session_cookie }}</code> vous garde connecté, pendant {{ days(session_days) }} au plus.</li>
+    <li><code>ke_cart</code> retient votre panier.</li>
+    <li><code>ke_loc</code> retient le quartier ou le point choisi, pendant {{ days(location_days) }}.</li>
+    <li><code>ke_lang</code> retient votre langue, pendant un an au plus.</li>
+    <li><code>ke_stepup</code> et <code>ke_newphone</code> retiennent, pendant dix minutes, que vous avez confirmé votre identité par SMS, et un nouveau numéro en cours de confirmation.</li>
+  </ul>
+
+  <h2>Vos choix</h2>
+  <p>Vous pouvez vous déconnecter à tout moment, et « Se déconnecter partout » met fin à toutes les sessions. Les clients peuvent supprimer leur compte dans Plus, Informations personnelles, Sécurité : les commandes et paiements sont alors conservés sans votre nom, numéro ni adresse, et le journal des connexions reste jusqu’à sa suppression à échéance. Pour demander la correction ou la suppression de vos données, contactez {{ company }}.{% if contact_email %} Écrivez à <a class="link" href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% if contact_phone %}, ou envoyez-nous un message WhatsApp au {{ contact_phone|phone }}{% endif %}.{% else %} L’adresse de contact reste à ajouter.{% endif %}</p>
+</div>
+{% endblock %}
