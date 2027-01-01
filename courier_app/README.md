@@ -72,6 +72,24 @@ signing**, so it needs no Apple account but its output cannot be installed. Conn
 codemagic.io and start "Courier app, iPhone check". TestFlight needs an Apple Developer membership and an App Store
 Connect API key added in the Codemagic dashboard; that workflow is not written yet.
 
+**Firebase files.** The repository is public, so every iPhone build (courier and customer) takes its
+`GoogleService-Info.plist` from a Codemagic variable. In the app's **Environment variables**, add both to a group named
+`firebase` and mark them secret. **The group must exist, or the builds do not start.**
+
+| Variable | Value: base64 of |
+|---|---|
+| `FIREBASE_COURIER_PLIST_BASE64` | `courier_app/ios/Runner/GoogleService-Info.plist` |
+| `FIREBASE_CUSTOMER_PLIST_BASE64` | `customer_app/ios/Runner/GoogleService-Info.plist` |
+
+This copies one to the clipboard without showing it (PowerShell, in the repository root):
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\courier_app\ios\Runner\GoogleService-Info.plist")) | Set-Clipboard
+```
+
+A build without a value still works, with no phone notifications. iPhones receive none anyway until there is an Apple
+push key. Codemagic builds no Android app; Android builds made on a PC that holds `google-services.json` have them.
+
 ## Try it against your local sites
 
 1. Start the sites: `.\start` (the courier site is on port 8012).

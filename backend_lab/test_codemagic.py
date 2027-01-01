@@ -1,0 +1,36 @@
+"""Codemagic builds from the public repository, which holds no Firebase files: each iPhone build adds its app's file
+from a Codemagic variable (codemagic/add_firebase.sh) before building."""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def workflows():
+    text = (ROOT / 'codemagic.yaml').read_text(encoding='utf-8')
+    parts = re.split(r'(?m)^  ([a-z][a-z-]+):\s*$', text.split('workflows:', 1)[1])
+    return dict(zip(parts[1::2], parts[2::2]))
+
+
+class CodemagicTests(unittest.TestCase):
+    def test_every_iphone_build_adds_its_own_firebase_file_before_building(self):
+        found = workflows()
+        self.assertEqual(len(found), 3)
+        for name, body in found.items():
+            with self.subTest(name):
+                app = name.split('-')[0]
+                step = f'add_firebase.sh" "$FIREBASE_{app.upper()}_PLIST_BASE64"'
+                self.assertIn(step, body)
+                self.assertLess(body.index('flutter pub get'), body.index(step))
+                self.assertLess(body.index(step), body.index('flutter build ios'))
+                self.assertIn('- firebase\n', body)  # the variable group that holds it
+
+    def test_the_script_keeps_unix_line_endings_and_the_settings_stay_out_of_git(self):
+        self.assertNotIn(b'\r', (ROOT / 'codemagic' / 'add_firebase.sh').read_bytes())
+        self.assertIn('codemagic/*.sh text eol=lf', (ROOT / '.gitattributes').read_text(encoding='utf-8'))
+        self.assertIn('GoogleService-Info.plist', (ROOT / '.gitignore').read_text(encoding='utf-8'))
+
+
+if __name__ == '__main__':
+    unittest.main()

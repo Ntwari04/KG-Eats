@@ -10,12 +10,17 @@ workflows:
       flutter: 3.44.4
       xcode: latest
       cocoapods: default
+      groups:
+        # FIREBASE_COURIER_PLIST_BASE64 (courier_app/README.md)
+        - firebase
       vars:
         # replace with the real courier site before any build a courier will install
         KE_COURIER_URL: https://courier.example.rw
     scripts:
       - name: Get packages
         script: flutter pub get
+      - name: Add the Firebase file
+        script: bash "$CM_BUILD_DIR/codemagic/add_firebase.sh" "$FIREBASE_COURIER_PLIST_BASE64"
       - name: Analyze
         script: flutter analyze
       - name: Test
@@ -36,12 +41,17 @@ workflows:
       flutter: 3.44.4
       xcode: latest
       cocoapods: default
+      groups:
+        # FIREBASE_CUSTOMER_PLIST_BASE64 (courier_app/README.md)
+        - firebase
       vars:
         # replace with the real customer site before any build a customer will install
         KE_SITE_URL: https://eats.example.rw
     scripts:
       - name: Get packages
         script: flutter pub get
+      - name: Add the Firebase file
+        script: bash "$CM_BUILD_DIR/codemagic/add_firebase.sh" "$FIREBASE_CUSTOMER_PLIST_BASE64"
       - name: Analyze
         script: flutter analyze
       - name: Test
@@ -61,6 +71,8 @@ workflows:
       groups:
         # holds KE_COURIER_URL, the https address of the courier site the app opens
         - courier
+        # FIREBASE_COURIER_PLIST_BASE64 (courier_app/README.md)
+        - firebase
     scripts:
       - name: Check the site address
         script: |
@@ -70,6 +82,8 @@ workflows:
           esac
       - name: Get packages
         script: flutter pub get
+      - name: Add the Firebase file
+        script: bash "$CM_BUILD_DIR/codemagic/add_firebase.sh" "$FIREBASE_COURIER_PLIST_BASE64"
       - name: Analyze
         script: flutter analyze
       - name: Test
