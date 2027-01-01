@@ -27,6 +27,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // someone who just registered goes straight on to the application form
+    final session = ref.read(sessionProvider.notifier);
+    if (session.openApplication) {
+      session.openApplication = false;
+      if (ref.read(sessionProvider).value?.isCourier == false) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) context.push('/site', extra: '/app/courier/apply');
+        });
+      }
+    }
     // a tapped notification (also the one that opened the app) shows its page of the courier site
     _taps = ref.read(phoneProvider).links().listen((link) {
       if (mounted && isAppPage(link) && link.startsWith('/app/courier/')) context.push('/site', extra: link);

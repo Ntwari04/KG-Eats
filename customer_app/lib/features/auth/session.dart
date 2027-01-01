@@ -11,6 +11,9 @@ class SessionController extends AsyncNotifier<String?> {
   /// Kept in memory only: after the app is closed the setup screen is not asked for again.
   String? start;
 
+  /// Typed on the Register screen; saved once the code proves the number and the account is new.
+  ({String name, String email})? details;
+
   @override
   Future<String?> build() async {
     start = null;
@@ -33,7 +36,10 @@ class SessionController extends AsyncNotifier<String?> {
     return null;
   }
 
-  Future<void> requestCode(String phone) => ref.read(apiProvider).requestCode(phone);
+  Future<void> requestCode(String phone) {
+    details = null;
+    return ref.read(apiProvider).requestCode(phone);
+  }
 
   Future<void> verify(String phone, String code) async {
     final api = ref.read(apiProvider);
@@ -46,6 +52,16 @@ class SessionController extends AsyncNotifier<String?> {
     }
     await ref.read(tokenStoreProvider).write(result.token);
     start = result.start;
+    final typed = details;
+    details = null;
+    if (typed != null && result.start != null) {
+      try {
+        await api.saveStart(result.start!, typed.name, typed.email);
+        start = null;
+      } on ApiException {
+        // the website's setup screen asks again
+      }
+    }
     state = AsyncData(result.token);
     unawaited(registerPhone(api, ref.read(phoneProvider)));
   }

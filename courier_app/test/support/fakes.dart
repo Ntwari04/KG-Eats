@@ -24,6 +24,12 @@ class FakeApi extends CourierApi {
   ApiException? stateError;
 
   @override
+  Future<void> requestCode(String phone) async {}
+
+  @override
+  Future<SignInResult> verify(String phone, String code) async => SignInResult(token: 'new-token', role: role);
+
+  @override
   Future<String> me() async => role;
 
   @override

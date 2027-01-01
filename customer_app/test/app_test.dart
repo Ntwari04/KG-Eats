@@ -37,6 +37,15 @@ class FakeApi extends KeApi {
 
   @override
   Future<void> signOut() async => signedOut++;
+
+  ApiException? detailsError;
+  final details = <(String, String, String)>[]; // start claim, name, email
+
+  @override
+  Future<void> saveStart(String start, String name, String email) async {
+    if (detailsError != null) throw detailsError!;
+    details.add((start, name, email));
+  }
 }
 
 class FakePhone implements PhoneNotifications {
@@ -98,7 +107,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> finishCode(WidgetTester tester) async {
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> register(WidgetTester tester, {String name = 'Aline Uwase', String email = 'a@example.test'}) async {
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Full name'), name);
+    await tester.enterText(find.widgetWithText(TextField, 'Email (optional)'), email);
+    await tester.enterText(find.widgetWithText(TextField, 'Mobile number'), '0788 123 456');
+    await tester.tap(find.text('Send code'));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> signIn(WidgetTester tester) async {
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '0788 123 456');
     await tester.tap(find.text('Send code'));
     await tester.pumpAndSettle();
@@ -115,6 +142,53 @@ void main() {
     expect(find.text('THE SITE'), findsOneWidget);
     expect(siteToken, 'new-token');
     expect(await store.read(), 'new-token');
+  });
+
+  testWidgets('registering saves the name and email, and skips the website setup screen', (tester) async {
+    api.start = 'claim';
+    await start(tester);
+    await register(tester);
+    await finishCode(tester);
+    expect(api.details, [('claim', 'Aline Uwase', 'a@example.test')]);
+    expect(find.text('THE SITE'), findsOneWidget);
+    expect(siteStart, isNull);
+  });
+
+  testWidgets('registering asks for the name before any code is sent', (tester) async {
+    await start(tester);
+    await register(tester, name: '  ');
+    expect(find.text('Enter your name.'), findsOneWidget);
+    expect(api.codesAsked, isEmpty);
+  });
+
+  testWidgets('if the details cannot be saved, the setup screen asks again', (tester) async {
+    api.start = 'claim';
+    api.detailsError = ApiException(400, 'Enter a valid email.');
+    await start(tester);
+    await register(tester);
+    await finishCode(tester);
+    expect(siteStart, 'claim');
+  });
+
+  testWidgets('registering a number that already has an account just signs in', (tester) async {
+    await start(tester);
+    await register(tester);
+    await finishCode(tester);
+    expect(api.details, isEmpty);
+    expect(find.text('THE SITE'), findsOneWidget);
+  });
+
+  testWidgets('what was typed to register is not saved by a later sign-in', (tester) async {
+    api.start = 'claim';
+    await start(tester);
+    await register(tester);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await signIn(tester);
+    expect(api.details, isEmpty);
+    expect(siteStart, 'claim');
   });
 
   testWidgets('a first sign-in opens the setup screen, a later launch does not', (tester) async {
@@ -146,7 +220,7 @@ void main() {
   testWidgets('a token the server refuses is forgotten', (tester) async {
     api.meError = ApiException(401, 'no');
     await start(tester, token: 'old');
-    expect(find.text('Send code'), findsOneWidget);
+    expect(find.text('Create account'), findsOneWidget);
     expect(await store.read(), isNull);
   });
 
@@ -201,7 +275,7 @@ void main() {
     await start(tester, token: 'kept');
     siteSignsOut();
     await tester.pumpAndSettle();
-    expect(find.text('Send code'), findsOneWidget);
+    expect(find.text('Create account'), findsOneWidget);
     expect(await store.read(), isNull);
     expect(forgotten, 1);
   });

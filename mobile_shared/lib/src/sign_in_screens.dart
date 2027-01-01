@@ -5,6 +5,44 @@ import 'api.dart';
 import 'brand_mark.dart';
 import 'theme.dart';
 
+/// The first screen when signed out: create an account, or sign in to one.
+class WelcomeScreen extends StatelessWidget {
+  const WelcomeScreen({
+    super.key,
+    required this.brand,
+    required this.heading,
+    required this.intro,
+    required this.onCreate,
+    required this.onSignIn,
+  });
+
+  final String brand, heading, intro;
+  final VoidCallback onCreate, onSignIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(KeSpace.xl, KeSpace.xxl, KeSpace.xl, KeSpace.xl),
+          children: [
+            BrandMark(label: brand),
+            const SizedBox(height: KeSpace.xxl),
+            Text(heading, style: text.headlineSmall),
+            const SizedBox(height: KeSpace.sm),
+            Text(intro, style: text.bodyMedium?.copyWith(color: KeColors.mutedInk)),
+            const SizedBox(height: KeSpace.xxl),
+            FilledButton(onPressed: onCreate, child: const Text('Create account')),
+            const SizedBox(height: KeSpace.md),
+            OutlinedButton(onPressed: onSignIn, child: const Text('Sign in')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Phone number first. [requestCode] asks the server; [onSent] moves to the code screen.
 class PhoneScreen extends StatefulWidget {
   const PhoneScreen({
@@ -14,9 +52,13 @@ class PhoneScreen extends StatefulWidget {
     required this.intro,
     required this.requestCode,
     required this.onSent,
+    this.onDetails,
   });
 
   final String brand, heading, intro;
+
+  /// Given when registering a customer: the screen then asks for a name and an email as well.
+  final void Function(String name, String email)? onDetails;
   final Future<void> Function(String phone) requestCode;
   final void Function(String phone) onSent;
 
@@ -26,18 +68,34 @@ class PhoneScreen extends StatefulWidget {
 
 class _PhoneScreenState extends State<PhoneScreen> {
   final _phone = TextEditingController();
-  String? _error;
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  String? _error, _nameError, _emailError;
   bool _busy = false;
 
   @override
   void dispose() {
     _phone.dispose();
+    _name.dispose();
+    _email.dispose();
     super.dispose();
   }
 
   Future<void> _send() async {
     if (_busy) return;
     final phone = _phone.text.trim();
+    final name = _name.text.trim(), email = _email.text.trim();
+    if (widget.onDetails != null) {
+      final nameError = name.isEmpty ? 'Enter your name.' : null;
+      final emailError = email.isEmpty || RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
+          ? null
+          : 'Enter an email such as name@example.com, or leave it empty.';
+      setState(() {
+        _nameError = nameError;
+        _emailError = emailError;
+      });
+      if (nameError != null || emailError != null) return;
+    }
     if (phone.replaceAll(RegExp(r'\D'), '').length < 9) {
       setState(() => _error = 'Enter your mobile number, for example 0788 123 456.');
       return;
@@ -48,6 +106,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
     });
     try {
       await widget.requestCode(phone);
+      widget.onDetails?.call(name, email);
       if (mounted) widget.onSent(phone);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.status == 400 ? 'That is not a Rwandan mobile number.' : e.message);
@@ -60,6 +119,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Scaffold(
+      appBar: Navigator.canPop(context) ? AppBar() : null,
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(KeSpace.xl, KeSpace.xxl, KeSpace.xl, KeSpace.xl),
@@ -70,6 +130,28 @@ class _PhoneScreenState extends State<PhoneScreen> {
             const SizedBox(height: KeSpace.sm),
             Text(widget.intro, style: text.bodyMedium?.copyWith(color: KeColors.mutedInk)),
             const SizedBox(height: KeSpace.xl),
+            if (widget.onDetails != null) ...[
+              TextField(
+                controller: _name,
+                textCapitalization: TextCapitalization.words,
+                autofillHints: const [AutofillHints.name],
+                inputFormatters: [LengthLimitingTextInputFormatter(80)],
+                textInputAction: TextInputAction.next,
+                style: text.bodyLarge,
+                decoration: InputDecoration(labelText: 'Full name', errorText: _nameError),
+              ),
+              const SizedBox(height: KeSpace.lg),
+              TextField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                autocorrect: false,
+                textInputAction: TextInputAction.next,
+                style: text.bodyLarge,
+                decoration: InputDecoration(labelText: 'Email (optional)', errorText: _emailError),
+              ),
+              const SizedBox(height: KeSpace.lg),
+            ],
             TextField(
               controller: _phone,
               keyboardType: TextInputType.phone,

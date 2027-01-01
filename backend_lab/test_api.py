@@ -48,6 +48,7 @@ ALL = set(ROLES)
 MATRIX = {
     ('GET', '/me'): ALL,
     ('POST', '/auth/sign-out'): ALL,
+    ('POST', '/me/start'): {'customer'},
     ('POST', '/auth/sign-out-everywhere'): ALL,
     ('GET', '/orders/{order_id}'): ALL,
     ('GET', '/orders'): {'customer'},

@@ -81,6 +81,10 @@ class KeApi {
     return SignInResult(token: token, role: role, start: start is String ? start : null);
   }
 
+  /// A brand-new customer's name and email, typed on the Register screen. [start] is from [verify].
+  Future<void> saveStart(String start, String name, String email) =>
+      send('POST', '/me/start', {'start': start, 'full_name': name, 'email': email});
+
   /// The signed-in person's role.
   Future<String> me() async {
     final data = await send('GET', '/me');

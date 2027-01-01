@@ -17,8 +17,8 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final session = ref.read(sessionProvider);
       if (session.isLoading) return state.matchedLocation == '/' ? null : '/';
-      final atSignIn = state.matchedLocation == '/sign-in' || state.matchedLocation == '/verify';
-      if (session.value == null) return atSignIn ? null : '/sign-in';
+      final atSignIn = const {'/welcome', '/register', '/sign-in', '/verify'}.contains(state.matchedLocation);
+      if (session.value == null) return atSignIn ? null : '/welcome';
       if (atSignIn || state.matchedLocation == '/') return '/home';
       return null;
     },
@@ -29,10 +29,31 @@ final routerProvider = Provider<GoRouter>((ref) {
             const Scaffold(body: Center(child: CircularProgressIndicator(color: KeColors.indigo))),
       ),
       GoRoute(
+        path: '/welcome',
+        builder: (context, state) => WelcomeScreen(
+          brand: 'Kigali Eats',
+          heading: 'Food from Kigali kitchens',
+          intro: 'Order from restaurants near you and follow your delivery.',
+          onCreate: () => context.push('/register'),
+          onSignIn: () => context.push('/sign-in'),
+        ),
+      ),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => PhoneScreen(
+          brand: 'Kigali Eats',
+          heading: 'Create your account',
+          intro: 'We send a 6-digit code by text message to confirm your mobile number.',
+          requestCode: (phone) => ref.read(sessionProvider.notifier).requestCode(phone),
+          onDetails: (name, email) => ref.read(sessionProvider.notifier).details = (name: name, email: email),
+          onSent: (phone) => context.push('/verify', extra: phone),
+        ),
+      ),
+      GoRoute(
         path: '/sign-in',
         builder: (context, state) => PhoneScreen(
           brand: 'Kigali Eats',
-          heading: 'Food from Kigali kitchens',
+          heading: 'Welcome back',
           intro: 'Sign in with your mobile number. We send you a 6-digit code by text message.',
           requestCode: (phone) => ref.read(sessionProvider.notifier).requestCode(phone),
           onSent: (phone) => context.push('/verify', extra: phone),

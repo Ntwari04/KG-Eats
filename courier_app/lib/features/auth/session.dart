@@ -17,6 +17,9 @@ class Session {
 
 /// Who is signed in. The token lives in secure storage; the server is asked who it belongs to at start.
 class SessionController extends AsyncNotifier<Session?> {
+  /// Set by the Register screen: the application form opens once the code is accepted.
+  bool openApplication = false;
+
   @override
   Future<Session?> build() async {
     final phone = ref.read(phoneProvider);

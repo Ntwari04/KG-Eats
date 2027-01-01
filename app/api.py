@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, Stri
 
 from app import scanner as scanning
 from app import surfaces
-from app import audit, client_ip, delivery, documents, earnings, kyc, menu, nul_guard, order_flow, push, quoting, restaurants, sms, wallet
+from app import audit, client_ip, delivery, documents, earnings, kyc, menu, nul_guard, order_flow, profile, push, quoting, restaurants, sms, wallet
 from app import handover
 from app import service_hours
 from app.auth import AuthError, PhoneLocked, RateLimited, normalize_phone
@@ -136,6 +136,12 @@ class Strict(BaseModel):
 
 class PhoneBody(Strict):
     phone: str
+
+
+class StartIn(Strict):
+    start: str = Field(max_length=2048)  # the one-time claim /auth/verify gave a brand-new customer
+    full_name: str = Field(default='', max_length=200)
+    email: str = Field(default='', max_length=320)
 
 
 class DeviceIn(Strict):
@@ -503,6 +509,21 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         with db() as conn:
             app.state.auth.sign_out_everywhere(conn, user['id'], now())
         return {'signed_out_everywhere': True}
+
+    @app.post('/me/start', status_code=204)
+    def start_details(body: StartIn, user: dict = Depends(roles('customer'))):
+        """The customer app's Register screen: the name and email typed before the code, for the new account."""
+        if app.state.auth.read_claims(body.start, 'start', user['id'], now()) is None:
+            raise HTTPException(403, 'Change your details from Personal info.')
+        with db() as conn:
+            stored = profile.load(conn, user['id'])
+            values, errors = profile.clean_details(
+                {'full_name': body.full_name, 'email': body.email, 'date_of_birth': '', 'gender': '',
+                 'phone': stored['phone']}, now().date())
+            if errors:
+                raise HTTPException(400, ' '.join(errors.values()))
+            if values['full_name'] or values['email']:
+                profile.save(conn, user['id'], values, now())
 
     @app.get('/me')
     def me(user: dict = Depends(roles(*ALL_ROLES))):

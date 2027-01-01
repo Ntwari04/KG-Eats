@@ -23,9 +23,26 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('a new courier registers with the phone, then gets the application form', (tester) async {
+    api.role = 'customer';
+    await start(tester, token: null);
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Full name'), findsNothing); // the application asks for it
+    await tester.enterText(find.widgetWithText(TextField, 'Mobile number'), '0788 123 456');
+    await tester.tap(find.text('Send code'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('SITE /app/courier/apply'), findsOneWidget);
+  });
+
   testWidgets('without a token the courier signs in first', (tester) async {
     await start(tester, token: null);
     expect(find.text('Deliver with Kigali Eats'), findsOneWidget);
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
     expect(find.text('Send code'), findsOneWidget);
     await tester.tap(find.text('Send code'));
     await tester.pump();
