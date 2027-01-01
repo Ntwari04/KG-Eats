@@ -2,9 +2,10 @@
 {% from "_icons.html" import icon %}
 {% from "_ui.html" import status_pill, order_row %}
 {% block title %}Orders{% endblock %}
-{% block refresh %}<meta http-equiv="refresh" content="15">{% endblock %}
+{% block refresh %}<noscript><meta http-equiv="refresh" content="15"></noscript>
+<script src="/app/static/order-alert.js" defer></script>{% endblock %}
 {% macro order_card(o) %}
-<article class="card">
+<article class="card"{% if o.status == 'placed' %} data-new-order="{{ o.id }}"{% endif %}>
   <div class="row"><p class="strong">Order #{{ o.short }}</p>{{ status_pill(o.status, {'placed': 'New', 'accepted': 'Accepted', 'preparing': 'Preparing', 'ready': 'Ready', 'picked_up': 'Picked up', 'delivered': 'Delivered', 'cancelled': 'Cancelled'}[o.status]) }}</div>
   <p class="caption">{{ o.when }} · {{ o.count }} item{{ '' if o.count == 1 else 's' }} · {{ o.subtotal_rwf|rwf }} food</p>
   <ul class="dishes">
@@ -44,6 +45,11 @@
     <div><h2>Orders</h2><p>New orders arrive here. Commission is shown on every order, so you always see what you receive.</p></div>
   </div>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <div style="margin-bottom:12px">
+    <button class="btn btn-secondary" type="button" data-alert-button aria-pressed="false" hidden>Turn on order sound</button>
+    <p class="caption" data-alert-note role="status"></p>
+  </div>
+  <div data-board>
   {% if not any_orders %}<p class="muted" style="margin-bottom:12px">No orders yet. Paid orders appear here.</p>{% endif %}
   <nav class="seg board-jump" aria-label="Jump to a column" style="margin-bottom:16px">
     {% for name, orders in columns.items() %}<a href="#col-{{ name|lower }}">{{ name }}<span class="seg-count">{{ orders|length }}</span></a>{% endfor %}
@@ -75,5 +81,6 @@
     <p class="board-empty">Delivered orders show here.</p>
     {% endif %}
   </section>
+  </div>
 </div>
 {% endblock %}

@@ -32,6 +32,8 @@ first.
 **Sign-in limits:** at most 10 codes per number and 10 per network address in an hour. Plan sign-ins, stay signed in,
 and run the rate-limit and lockout cases last.
 
+**Order sound (restaurant).** On the Orders page tap "Turn on order sound", then place and pay an order as a customer. Within 15 seconds it appears without a page reload, the tablet beeps every 5 seconds and the tab title says "New order"; accepting or rejecting it stops the beeps. After reloading the page, a browser may need one tap before it can ring again.
+
 **Pickup and delivery codes (from 27 December 2026).** Wherever a case marks an order picked up or delivered, first type the code: the pickup code is on the restaurant's Orders page and the delivery code on the customer's order page. See "Pickup and delivery codes" under Restaurant and courier, and Admin and security.
 
 ## Recording results
