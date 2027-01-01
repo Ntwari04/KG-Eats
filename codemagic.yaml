@@ -30,7 +30,7 @@ workflows:
       - name: Zip the unsigned app
         script: cd build/ios/iphoneos && zip -r Runner.app.zip Runner.app
     artifacts:
-      - courier_app/build/ios/iphoneos/Runner.app.zip
+      - $CM_BUILD_DIR/courier_app/build/ios/iphoneos/Runner.app.zip
 
   customer-ios-check:
     name: Customer app, iPhone check (unsigned)
@@ -97,7 +97,7 @@ workflows:
           cp -R iphoneos/Runner.app Payload/
           zip -qry kigali-eats-courier.ipa Payload
     artifacts:
-      - courier_app/build/ios/kigali-eats-courier.ipa
+      - $CM_BUILD_DIR/courier_app/build/ios/kigali-eats-courier.ipa
 
   customer-ios-sideload:
     name: Customer app, iPhone test file (.ipa)
@@ -137,4 +137,4 @@ workflows:
           cp -R iphoneos/Runner.app Payload/
           zip -qry kigali-eats-customer.ipa Payload
     artifacts:
-      - customer_app/build/ios/kigali-eats-customer.ipa
+      - $CM_BUILD_DIR/customer_app/build/ios/kigali-eats-customer.ipa

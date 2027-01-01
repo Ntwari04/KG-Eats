@@ -43,6 +43,18 @@ class CodemagicTests(unittest.TestCase):
                 options = (ROOT / app / 'analysis_options.yaml').read_text(encoding='utf-8')
                 self.assertIn('analyzer:\n  exclude:\n    - build/**\n', options)
 
+    def test_artifacts_are_named_by_their_full_path(self):
+        # a path from the repository root found nothing in a workflow with a working_directory
+        for name, body in workflows().items():
+            if 'artifacts:' not in body:
+                continue
+            with self.subTest(name):
+                app = name.split('-')[0]
+                listed = re.findall(r'(?m)^      - (\S+)\s*$', body.split('artifacts:', 1)[1])
+                self.assertTrue(listed)
+                for path in listed:
+                    self.assertTrue(path.startswith(f'$CM_BUILD_DIR/{app}_app/build/'), path)
+
     def test_the_script_keeps_unix_line_endings_and_the_settings_stay_out_of_git(self):
         self.assertNotIn(b'\r', (ROOT / 'codemagic' / 'add_firebase.sh').read_bytes())
         self.assertIn('codemagic/*.sh text eol=lf', (ROOT / '.gitattributes').read_text(encoding='utf-8'))
