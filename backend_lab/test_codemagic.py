@@ -36,6 +36,13 @@ class CodemagicTests(unittest.TestCase):
                 self.assertIn(f'- {app}\n', body)  # the variable group holding that address
                 self.assertIn(f'{app}_app/build/ios/kigali-eats-{app}.ipa', body)
 
+    def test_analyze_skips_the_build_folder(self):
+        # on Codemagic it holds the Firebase plugins' own sources and tests, which do not analyze on their own
+        for app in ('courier_app', 'customer_app'):
+            with self.subTest(app):
+                options = (ROOT / app / 'analysis_options.yaml').read_text(encoding='utf-8')
+                self.assertIn('analyzer:\n  exclude:\n    - build/**\n', options)
+
     def test_the_script_keeps_unix_line_endings_and_the_settings_stay_out_of_git(self):
         self.assertNotIn(b'\r', (ROOT / 'codemagic' / 'add_firebase.sh').read_bytes())
         self.assertIn('codemagic/*.sh text eol=lf', (ROOT / '.gitattributes').read_text(encoding='utf-8'))
