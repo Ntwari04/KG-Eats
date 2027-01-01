@@ -627,7 +627,10 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         @app.post(f'/restaurant/orders/{{order_id}}/{path}', name=f'restaurant_{path}')
         def move(order_id: str, user: dict = Depends(roles('restaurant'))):
             with db() as conn:
-                return order_flow.move_order(conn, user['id'], order_id, target)
+                view = order_flow.move_order(conn, user['id'], order_id, target)
+                if target == 'ready':
+                    order_flow.tell_couriers(conn, order_id, now(), operations_cfg.offer_radius_m)
+                return view
 
     for path, target in (('accept', 'accepted'), ('reject', 'cancelled'),
                          ('preparing', 'preparing'), ('ready', 'ready')):

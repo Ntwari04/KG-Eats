@@ -228,6 +228,27 @@ def suspend_courier(conn, admin_id, courier_id, reason=None, now=None):
 OFFER_POSITION_SECONDS = 1800  # a courier position older than this does not count for "near"
 
 
+def couriers_near(conn, order_id, now, radius_m):
+    """For an order that is ready, paid and unclaimed: who to tell about it. Approved, online couriers who are not
+    carrying anything and whose position from the last 30 minutes is within radius_m of the restaurant. Returns
+    (restaurant name, what the delivery earns, courier ids), or None when the order is not open."""
+    order = conn.execute(text(
+        'SELECT r.name, r.lat, r.lng, o.courier_pay_rwf + o.tip_rwf AS earns FROM orders o '
+        'JOIN restaurants r ON r.id = o.restaurant_id '
+        "WHERE o.id = :o AND o.status = 'ready' AND o.payment_status = 'paid' AND o.courier_id IS NULL"),
+        {'o': order_id}).first()
+    if order is None or order.lat is None or order.lng is None:
+        return None
+    rows = conn.execute(text(
+        'SELECT c.user_id, c.status, p.lat, p.lng FROM couriers c '
+        'JOIN courier_positions p ON p.courier_id = c.user_id AND p.recorded_at >= :t '
+        'WHERE c.online AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.courier_id = c.user_id '
+        "AND o.status IN ('ready', 'picked_up'))"),
+        {'t': now - timedelta(seconds=OFFER_POSITION_SECONDS)}).all()
+    return order.name, order.earns, [r.user_id for r in rows if may_take_offers(r.status)
+                                     and haversine_m(r.lat, r.lng, order.lat, order.lng) <= radius_m]
+
+
 def list_offers(conn, courier_id, now=None, radius_m=None, widen_minutes=None):
     """Open offers for an approved courier who is online: paid, ready, unclaimed orders.
 

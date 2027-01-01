@@ -131,6 +131,11 @@ def restaurant_decided(conn, user_id, approved, name, reason=None):
                f'Your application for {name} was not approved. Reason: {reason}', None)
 
 
+def new_offer(conn, courier_id, restaurant, earns_rwf):
+    notify(conn, courier_id, 'offer_new', 'New delivery',
+           f'{restaurant} has an order ready near you. You earn {earns_rwf:,} RWF.', '/app/courier/offers')
+
+
 def courier_decided(conn, courier_id, target, reason=None):
     if target == 'approved':
         notify(conn, courier_id, 'courier_approved', 'You can deliver now',

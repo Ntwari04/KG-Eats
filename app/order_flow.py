@@ -18,7 +18,7 @@ this module adds the database and the "is this your order?" checks:
 
 Every function runs in the caller's transaction and raises before writing.
 """
-from app import handover, notifications, orders, tracking, wallet
+from app import handover, kyc, notifications, orders, tracking, wallet
 from app.audit import record_order_event
 from app.auth import text
 
@@ -129,6 +129,16 @@ def customer_number_for_call(conn, courier_id, order_id):
     phone = conn.execute(text('SELECT phone FROM users WHERE id = :i'), {'i': row['customer_id']}).scalar()
     record_order_event(conn, order_id, courier_id, 'customer_called')
     return phone
+
+
+def tell_couriers(conn, order_id, now, radius_m):
+    """A note to each nearby courier who could take this order now. Those further away see it in their offers list
+    once it has waited (kyc.list_offers), without a note."""
+    found = kyc.couriers_near(conn, order_id, now, radius_m)
+    if found:
+        restaurant, earns, couriers = found
+        for courier_id in couriers:
+            notifications.new_offer(conn, courier_id, restaurant, earns)
 
 
 def move_order(conn, actor_id, order_id, target, code=None, require_code=True):

@@ -1403,6 +1403,8 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             try:
                 with db() as conn:
                     order_flow.move_order(conn, user['id'], order_id, target)
+                    if target == 'ready':
+                        order_flow.tell_couriers(conn, order_id, now(), operations_cfg.offer_radius_m)
             except order_flow.OrderNotFound:
                 raise WebError(404, 'We could not find that order.')
             except (InvalidTransition, RoleNotAllowed):

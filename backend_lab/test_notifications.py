@@ -121,6 +121,53 @@ class NotificationTests(PageHarness, unittest.TestCase):
         self.assertEqual((note['kind'], note['title']), ('payment_failed', 'Payment did not go through'))
         self.assertEqual(note['link'], f'/app/orders/{oid}')
 
+    def offered(self, token):
+        uid = self.api(token, 'GET', '/me').json()['id']
+        return [n for n in self.notes(uid) if n['kind'] == 'offer_new']
+
+    def test_a_ready_order_tells_the_couriers_who_are_near_free_and_online(self):
+        near, unplaced = self.courier_token(), self.courier_token(located=False)
+        far, offline, busy = self.courier_token(), self.courier_token(), self.courier_token()
+        self.share_position(far, (-1.9686, 30.1395))  # the airport, well outside the offer radius
+        self.api(offline, 'PATCH', '/courier/online', json={'online': False})
+        b = self.browser()
+        first = self.placed(b)
+        self.pay(b, first)
+        self.kitchen(first, 'accept', 'preparing')
+        self.assertEqual(self.offered(near), [])  # nothing to collect yet
+        self.kitchen(first, 'ready')
+        [note] = self.offered(near)
+        self.assertEqual((note['title'], note['link']), ('New delivery', '/app/courier/offers'))
+        pay = self.one('SELECT courier_pay_rwf + tip_rwf FROM orders WHERE id = :o', o=first)[0]
+        self.assertEqual(note['body'], f'Imizi Kitchen has an order ready near you. You earn {pay:,} RWF.')
+        for other in (unplaced, far, offline):
+            self.assertEqual(self.offered(other), [])
+        self.api(busy, 'POST', f'/courier/offers/{first}/accept', json={})
+        second = self.placed(b)
+        self.pay(b, second)
+        self.kitchen(second, 'accept', 'preparing', 'ready')
+        self.assertEqual((len(self.offered(near)), len(self.offered(busy))), (2, 1))  # busy is carrying one
+
+    def test_an_old_position_does_not_count_as_near(self):
+        courier = self.courier_token()
+        with self.engine.begin() as c:
+            c.execute(sa.text('UPDATE courier_positions SET recorded_at = :t'), {'t': NOW - timedelta(minutes=31)})
+        b = self.browser()
+        oid = self.placed(b)
+        self.pay(b, oid)
+        self.kitchen(oid, 'accept', 'preparing', 'ready')
+        self.assertEqual(self.offered(courier), [])
+
+    def test_marking_ready_in_the_api_tells_them_too(self):
+        courier = self.courier_token()
+        b = self.browser()
+        oid = self.placed(b)
+        self.pay(b, oid)
+        owner = self.known_token('+250788300002')
+        for step in ('accept', 'preparing', 'ready'):
+            self.assertEqual(self.api(owner, 'POST', f'/restaurant/orders/{oid}/{step}').status_code, 200)
+        self.assertEqual(len(self.offered(courier)), 1)
+
     def test_payouts_tell_the_restaurant_owner_and_the_courier(self):
         b = self.browser()
         oid = self.placed(b)
