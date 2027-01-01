@@ -27,6 +27,8 @@ KE_ROUTING_URL    an OSRM server for road distances, such as http://osrm:5000 (K
                   default 2). Unset means delivery fees and courier pay use the straight line plus delivery.json
                   safety_margin_bps. When it is set but does not answer, each quote falls back to that. See
                   app/routing.py.
+KE_REVIEW_PHONES, KE_REVIEW_CODE  sign-in for app store reviewers: up to 2 numbers that get this fixed 6-digit code
+                  and no SMS (customer and courier accounts only). Both or neither; unset: off.
 KE_FIREBASE_KEY_FILE  path of the Firebase service account key, for notifications to our phone apps (app/fcm.py).
                   A secret: keep it outside the repository. Unset: the apps get no notifications.
 KE_VAPID_PUBLIC_KEY, KE_VAPID_PRIVATE_KEY, KE_VAPID_SUBJECT  phone notifications by web push (app/push.py). Make a
@@ -49,7 +51,7 @@ from sqlalchemy import create_engine
 
 from app.api import create_app
 from app.audit import configure_logging
-from app.auth import AuthService, SimulatedCodeSender, load_auth_config, secret_from_env
+from app.auth import AuthService, SimulatedCodeSender, load_auth_config, load_review_access, secret_from_env
 import logging
 
 from app import client_ip, demo_mode, fcm, mail, mail_jobs, push, routing, scanner, sms, surfaces, sweep
@@ -71,7 +73,11 @@ def create():
         mailer = mail.from_env(os.environ)
     except ValueError as exc:
         raise RuntimeError(str(exc)) from None
-    auth = AuthService(load_auth_config(), secret_from_env(), sender or SimulatedCodeSender())
+    review = load_review_access(os.environ)  # half set or easy to guess stops the server here
+    if review is not None:
+        logging.getLogger('kigali_eats').warning('Store reviewer sign-in is ON for %s number(s) with a fixed code. Switch it off after review.',
+                    len(review.phones))
+    auth = AuthService(load_auth_config(), secret_from_env(), sender or SimulatedCodeSender(), review=review)
     engine = create_engine(url, pool_pre_ping=True)
     if sender is None:
         logging.getLogger('kigali_eats').warning(

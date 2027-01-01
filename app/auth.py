@@ -37,7 +37,7 @@ import os
 import re
 import secrets
 import uuid
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -123,6 +123,34 @@ def normalize_phone(raw):
     raise ValueError('Enter a Rwandan mobile number such as 0788 123 456')
 
 
+REVIEW_MAX_PHONES = 2
+REVIEW_MAX_WRONG_PER_DAY = 20  # the code never changes, so guessing it is capped far below the usual limits
+_GUESSABLE = ('012345', '123456', '234567', '345678', '456789', '567890', '987654', '876543', '765432', '654321')
+
+
+@dataclass(frozen=True)
+class ReviewAccess:
+    """Sign-in for app store reviewers, who cannot receive our SMS: these numbers get this code, and no message."""
+    phones: frozenset
+    code: str = field(repr=False)
+
+
+def load_review_access(env):
+    """ReviewAccess from KE_REVIEW_PHONES and KE_REVIEW_CODE, or None when neither is set. Half set or unsafe is an
+    error; the messages never repeat the code."""
+    phones, code = (env.get('KE_REVIEW_PHONES') or '').strip(), (env.get('KE_REVIEW_CODE') or '').strip()
+    if not phones and not code:
+        return None
+    if not phones or not code:
+        raise ValueError('Set both KE_REVIEW_PHONES and KE_REVIEW_CODE for store reviewer sign-in, or neither')
+    numbers = frozenset(normalize_phone(p) for p in phones.split(',') if p.strip())
+    if not 1 <= len(numbers) <= REVIEW_MAX_PHONES:
+        raise ValueError(f'KE_REVIEW_PHONES takes 1 or {REVIEW_MAX_PHONES} numbers')
+    if not re.fullmatch(r'[0-9]{6}', code) or len(set(code)) == 1 or code in _GUESSABLE:
+        raise ValueError('KE_REVIEW_CODE must be 6 digits that are not easy to guess')
+    return ReviewAccess(numbers, code)
+
+
 def generate_code(length):
     return str(secrets.randbelow(10 ** length)).zfill(length)
 
@@ -162,10 +190,13 @@ class VerifyResult:
 
 
 class AuthService:
-    def __init__(self, cfg, secret, sender):
+    def __init__(self, cfg, secret, sender, review=None):
         if not isinstance(secret, bytes) or len(secret) < MIN_SECRET_BYTES:
             raise ValueError(f'Secret must be bytes, at least {MIN_SECRET_BYTES} long')
+        if review is not None and cfg.code_length != len(review.code):
+            raise ValueError('The reviewer code must be as long as code_length')
         self.cfg, self._secret, self.sender = cfg, secret, sender
+        self.review = review  # None: off
 
     def pin_secret(self):
         """The key wallet PINs are hashed with: derived from the server secret, so the signing secret itself is
@@ -315,7 +346,11 @@ class AuthService:
                 or (per_address is not None and address >= per_address)):
             self._record_refusal(conn, 'code_request_limited', phone, now)
             raise RateLimited('Too many codes requested. Try again later.')
-        code = generate_code(self.cfg.code_length)
+        reviewing = deliver is None and self._for_review(conn, phone)
+        if reviewing and self._wrong_today(conn, phone, now) >= REVIEW_MAX_WRONG_PER_DAY:
+            self._record_refusal(conn, 'code_request_limited', phone, now)
+            raise RateLimited('Too many codes requested. Try again later.')
+        code = self.review.code if reviewing else generate_code(self.cfg.code_length)
         conn.execute(text(
             'INSERT INTO auth_codes (phone, code_hash, created_at, expires_at) '
             'VALUES (:p, :h, :c, :e)'),
@@ -324,7 +359,21 @@ class AuthService:
         from app import audit
         audit.record_auth_event(conn, 'code_requested', phone, None, now)
         # Sent before commit: if sending fails, the whole request rolls back and no code exists.
-        (deliver or self.sender.send)(phone, code)  # sign-in by email delivers the same code elsewhere
+        if not reviewing:  # a reviewer reads the code in the store's review notes
+            (deliver or self.sender.send)(phone, code)  # sign-in by email delivers the same code elsewhere
+
+    def _for_review(self, conn, phone):
+        """A listed number, and never one that belongs to an admin or a restaurant."""
+        if self.review is None or phone not in self.review.phones:
+            return False
+        role = conn.execute(text('SELECT role FROM users WHERE phone = :p'), {'p': phone}).scalar()
+        return role in (None, 'customer', 'courier')
+
+    @staticmethod
+    def _wrong_today(conn, phone, now):
+        return conn.execute(text(
+            "SELECT count(*) FROM auth_events WHERE phone = :p AND event IN ('wrong_code', 'locked_out') "
+            'AND created_at > :since'), {'p': phone, 'since': now - timedelta(days=1)}).scalar()
 
     def _locked_here(self, conn, phone, ip, now):
         """Did wrong codes from this address lock this number within the lock-out time? (Unknown address: one bucket.)"""

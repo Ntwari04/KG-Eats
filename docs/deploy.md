@@ -133,6 +133,24 @@ services:
 Set `KE_FIREBASE_KEY_FILE=/run/firebase-key.json` in `deploy/.env` and run `docker compose up -d`. All four sites need
 it: whichever sends a note must be able to reach the phone. iPhone notifications also need an Apple push key.
 
+## Sign-in for app store reviewers
+
+Apple and Google try the apps before publishing them, and their reviewers cannot receive our SMS. While a review is on,
+one or two numbers can sign in with a fixed code instead.
+
+1. Pick two Rwandan-format numbers that nobody real uses: one for the customer app, one for the courier app.
+2. In `deploy/.env`, set `KE_REVIEW_PHONES=` to those numbers (comma-separated) and `KE_REVIEW_CODE=` to 6 random
+   digits, for example from `python -c "import secrets; print(f'{secrets.randbelow(10**6):06d}')"`. Never commit them.
+3. Run `docker compose up -d`.
+4. For the courier app, sign in with the second number yourself, send the courier application with made-up details, and
+   approve it on the admin site.
+5. Put the number and code in the store's review notes (App Store Connect: *App Review Information*; Play Console:
+   *App access*).
+6. After approval, remove both lines and run `docker compose up -d` again.
+
+No SMS is sent to these numbers. It never works for an admin or restaurant account, and after about 20 wrong codes in a
+day no new code is given. Anyone who learns the code can use those accounts, so keep nothing real in them.
+
 ## The courier app on a phone
 
 The courier site installs like an app: in Chrome on Android, open `https://courier.<your domain>`, sign in, then
