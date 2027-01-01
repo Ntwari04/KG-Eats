@@ -528,19 +528,23 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             return app.state.may_start_here(conn, number)  # the API's sign-in asks the same question (app/api.py)
 
     @router.post('/sign-in', dependencies=[Depends(same_origin)])
-    def send_code(request: Request, phone: str = Form('')):
+    def send_code(request: Request, later: BackgroundTasks, phone: str = Form('')):
+        codes, copy = [], None
         try:
             number = normalize_phone(phone)
             if not may_start_here(number):  # looks the same, sends nothing
                 return page(request, 'code.html', phone=number)
             with db() as conn:
-                app.state.auth.request_code(conn, number, now())
+                copy = email_confirm.copy_address(conn, number) if app.state.mail else None
+                app.state.auth.request_code(conn, number, now(), also=codes.append)
         except (PhoneLocked, RateLimited) as exc:
             return page(request, 'sign_in.html', 429, error=str(exc), phone=phone)
         except sms.SmsError as exc:  # the request rolled back: no code was kept, no hourly request was used up
             return page(request, 'sign_in.html', 503, error=str(exc), phone=phone)
         except ValueError as exc:
             return page(request, 'sign_in.html', 400, error=str(exc), phone=phone)
+        if copy and codes:
+            later.add_task(email_confirm.send_code, app.state.mail, copy.email, copy.language, codes[0])
         return page(request, 'code.html', phone=number)
 
     @router.post('/verify', dependencies=[Depends(same_origin)])

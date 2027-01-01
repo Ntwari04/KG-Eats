@@ -9,7 +9,7 @@ Off until a mail server is set. Any SMTP server works; the app uses Python's own
 | Confirmation code | the customer | they tap Confirm email (after an SMS code) |
 | Receipt | a confirmed address | a payment succeeds |
 | Refund note | a confirmed address | staff record the refund |
-| Sign-in code | a confirmed customer address | "Sign in with email instead" |
+| Sign-in code | a confirmed customer address | "Sign in with email instead", and as a copy of the SMS code at each sign-in |
 | Staff alerts | `KE_ALERT_EMAIL` | the payment sweep stops or fails, the virus scanner is down, a refund is waiting |
 
 Receipts, refund notes and alerts go from a thread that looks every minute, in the process that runs the sweep

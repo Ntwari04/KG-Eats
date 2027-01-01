@@ -23,12 +23,12 @@ from datetime import datetime, timezone
 from typing import Literal
 from urllib.parse import urlparse
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 
 from app import scanner as scanning
-from app import surfaces
+from app import email_confirm, surfaces
 from app import audit, client_ip, delivery, documents, earnings, kyc, menu, nul_guard, order_flow, profile, push, quoting, restaurants, sms, wallet
 from app import handover
 from app import service_hours
@@ -450,11 +450,14 @@ def create_app(engine, auth, clock=None, provider=None, payments_cfg=None, simul
         return body
 
     @app.post('/auth/request-code', status_code=202)
-    def request_code(body: PhoneBody):
-        number = normalize_phone(body.phone)
+    def request_code(body: PhoneBody, later: BackgroundTasks):
+        number, codes, copy = normalize_phone(body.phone), [], None
         with db() as conn:
             if may_start_here(conn, number):  # a stranger on a staff site gets the same answer, and no text
-                auth.request_code(conn, number, now())
+                copy = email_confirm.copy_address(conn, number) if app.state.mail else None
+                auth.request_code(conn, number, now(), also=codes.append)
+        if copy and codes:  # after the answer, so the time taken does not tell who has a confirmed address
+            later.add_task(email_confirm.send_code, app.state.mail, copy.email, copy.language, codes[0])
         return {'status': 'sent'}
 
     @app.post('/auth/verify')

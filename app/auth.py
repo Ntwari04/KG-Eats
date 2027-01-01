@@ -318,7 +318,7 @@ class AuthService:
     def _hash(self, phone, code):
         return hmac.new(self._secret, f'{phone}:{code}'.encode(), hashlib.sha256).hexdigest()
 
-    def request_code(self, conn, phone, now=None, deliver=None):
+    def request_code(self, conn, phone, now=None, deliver=None, also=None):
         """Send a new code. Raises ValueError (bad number), PhoneLocked or RateLimited."""
         now = _aware(now)
         phone = normalize_phone(phone)
@@ -361,6 +361,8 @@ class AuthService:
         # Sent before commit: if sending fails, the whole request rolls back and no code exists.
         if not reviewing:  # a reviewer reads the code in the store's review notes
             (deliver or self.sender.send)(phone, code)  # sign-in by email delivers the same code elsewhere
+            if also is not None:
+                also(code)  # a copy for the caller to send on; never the reviewer's fixed code
 
     def _for_review(self, conn, phone):
         """A listed number, and never one that belongs to an admin or a restaurant."""

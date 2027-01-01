@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from sqlalchemy.exc import IntegrityError
 
+from app import i18n, mail
 from app.auth import generate_code, text
 
 SUBJECT = 'Confirm your email for Kigali Eats'
@@ -60,6 +61,24 @@ def confirm(conn, auth, user_id, code, now):
         raise ConfirmError('That email address is already confirmed on another account.') from None
     conn.execute(text('UPDATE email_codes SET expires_at = :n WHERE user_id = :u'), {'n': now, 'u': user_id})
     return True
+
+
+def copy_address(conn, phone):
+    """(address, language) that gets a copy of this number's sign-in code, else None. The same people sign_in_phone
+    lets in by email: customers who confirmed the address, never staff, restaurants or couriers."""
+    return conn.execute(text(
+        "SELECT email, language FROM users u WHERE phone = :p AND email IS NOT NULL AND email_verified_at IS NOT NULL "
+        "AND role = 'customer' AND NOT EXISTS (SELECT 1 FROM couriers c WHERE c.user_id = u.id)"), {'p': phone}).first()
+
+
+def send_code(sender, address, language, code):
+    """Email a sign-in code. Run after the answer has gone: a mail failure is already logged and changes nothing."""
+    tr = i18n.phrases(i18n.normalize(language))
+    try:
+        sender.send(address, tr('Your Kigali Eats sign-in code'),
+                    tr('Your sign-in code is {code}. Do not share it with anyone.', code=code))
+    except mail.MailError:
+        pass
 
 
 def sign_in_phone(conn, email):
