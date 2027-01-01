@@ -113,6 +113,8 @@ assets/fonts/               Plus Jakarta Sans (SIL Open Font License, OFL.txt)
 ```
 ## Order notifications
 
+Tapping one opens its page of the courier site (a new delivery opens Deliveries).
+
 The app registers with Firebase after sign-in and the server sends order updates to it.
 
 - **Android:** put `google-services.json` in `android/app/` (Firebase console, project settings).

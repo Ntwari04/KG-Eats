@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kigali_eats_courier/features/shift/location_source.dart';
 import 'package:kigali_eats_courier/main.dart';
 
 import 'support/fakes.dart';
@@ -34,6 +35,44 @@ void main() {
   testWidgets('a signed-in courier\'s phone is registered for notifications', (tester) async {
     await start(tester);
     expect(api.phones, [('phone-address', 'android')]);
+  });
+
+  testWidgets('tapping a notification opens that page of the courier site, each time', (tester) async {
+    final phone = FakePhone();
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpWidget(ProviderScope(
+        overrides: fakes(api, location, clock, phone: phone), child: const CourierApp()));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      phone.taps.add('/app/courier/offers');
+      await tester.pumpAndSettle();
+      expect(find.text('SITE /app/courier/offers'), findsOneWidget);
+      tester.state<NavigatorState>(find.byType(Navigator).last).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Your work'), findsOneWidget);
+    }
+    for (final bad in ['/app/orders/o1', 'https://evil.example/app/courier/', '/app/courier/../admin']) {
+      phone.taps.add(bad);
+      await tester.pumpAndSettle();
+      expect(find.text('Your work'), findsOneWidget, reason: bad);
+    }
+  });
+
+  testWidgets('a suspended courier is told so in the heading', (tester) async {
+    api.mayGoOnline = false;
+    api.status = 'suspended';
+    await start(tester);
+    expect(find.text('Account suspended'), findsOneWidget);
+    expect(find.text('Not yet approved'), findsNothing);
+  });
+
+  testWidgets('a suspended courier carrying an order is told so even without location', (tester) async {
+    api.mayGoOnline = false;
+    api.status = 'suspended';
+    api.onDelivery = true;
+    location.problem = LocationProblem.denied;
+    await start(tester);
+    expect(find.text('Account suspended'), findsOneWidget);
   });
 
   testWidgets('the switch takes the courier online and back', (tester) async {

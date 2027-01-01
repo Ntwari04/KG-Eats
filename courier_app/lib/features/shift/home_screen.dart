@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ke_shared/ke_shared.dart' show isAppPage;
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
@@ -20,14 +21,21 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObserver {
+  StreamSubscription<String>? _taps;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // a tapped notification (also the one that opened the app) shows its page of the courier site
+    _taps = ref.read(phoneProvider).links().listen((link) {
+      if (mounted && isAppPage(link) && link.startsWith('/app/courier/')) context.push('/site', extra: link);
+    });
   }
 
   @override
   void dispose() {
+    _taps?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -134,7 +142,7 @@ class _ShiftCard extends ConsumerWidget {
                   child: Text(
                     switch (shift.phase) {
                       ShiftPhase.loading => 'Checking…',
-                      ShiftPhase.notApproved => 'Not yet approved',
+                      ShiftPhase.notApproved => shift.suspended ? 'Account suspended' : 'Not yet approved',
                       _ => online ? 'You are online' : 'You are offline',
                     },
                     style: text.titleLarge?.copyWith(color: KeColors.white),

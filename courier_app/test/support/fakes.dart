@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:ke_shared/ke_shared.dart' show PhoneNotifications;
 import 'package:kigali_eats_courier/app/providers.dart';
@@ -69,8 +70,10 @@ class FakePhone implements PhoneNotifications {
   @override
   Stream<String> addressChanges() => const Stream.empty();
 
+  final taps = StreamController<String>.broadcast();
+
   @override
-  Stream<String> links() => const Stream.empty();
+  Stream<String> links() => taps.stream;
 }
 
 class FakeLocation implements LocationSource {
@@ -104,9 +107,11 @@ class Clock {
   void pass(int seconds) => now = now.add(Duration(seconds: seconds));
 }
 
-List<Override> fakes(FakeApi api, FakeLocation location, Clock clock, {String? token = 'tok'}) => [
+List<Override> fakes(FakeApi api, FakeLocation location, Clock clock, {String? token = 'tok', FakePhone? phone}) => [
       apiProvider.overrideWithValue(api),
-      phoneProvider.overrideWithValue(FakePhone()),
+      phoneProvider.overrideWithValue(phone ?? FakePhone()),
+      // the courier site is a web view, which a test cannot draw: show which page was asked for instead
+      siteBuilderProvider.overrideWithValue((path) => Scaffold(body: Text('SITE $path'))),
       locationSourceProvider.overrideWithValue(location),
       clockProvider.overrideWithValue(clock.call),
       tokenStoreProvider.overrideWithValue(MemoryTokenStore(token)),

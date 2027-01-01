@@ -6,7 +6,7 @@ import '../features/auth/session.dart';
 import '../features/auth/sign_in_screen.dart';
 import '../features/auth/verify_screen.dart';
 import '../features/shift/home_screen.dart';
-import '../features/site/site_screen.dart';
+import 'providers.dart';
 import 'theme.dart';
 
 /// Signed out: sign-in and the code screen. Signed in: home and the courier site. The session decides.
@@ -37,7 +37,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/site',
         builder: (context, state) =>
-            SiteScreen(path: state.extra is String ? state.extra as String : '/app/courier/offers'),
+            ref.read(siteBuilderProvider)(state.extra is String ? state.extra as String : '/app/courier/offers'),
       ),
     ],
   );

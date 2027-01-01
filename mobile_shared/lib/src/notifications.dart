@@ -61,6 +61,11 @@ class FirebaseNotifications implements PhoneNotifications {
   }
 }
 
+// only a page of our own site: nothing with a host, a scheme, a query or ".."
+final _page = RegExp(r'^/app/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$');
+
+bool isAppPage(String link) => _page.hasMatch(link);
+
 /// Tells the server where this phone is, for the session [api] is signed in with. Never gets in the person's way:
 /// whatever goes wrong, the app carries on and tries again at its next start.
 Future<void> registerPhone(KeApi api, PhoneNotifications phone) async {

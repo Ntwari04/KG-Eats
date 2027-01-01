@@ -17,6 +17,7 @@ class ShiftState {
     this.problem,
     this.lastSentAt,
     this.connectionTrouble = false,
+    this.suspended = false,
   });
 
   final ShiftPhase phase;
@@ -24,6 +25,7 @@ class ShiftState {
   final LocationProblem? problem; // what stops location, so the screen can offer to fix it
   final DateTime? lastSentAt;
   final bool connectionTrouble; // online, but the last position could not be sent
+  final bool suspended; // not approved because an admin suspended the account
 
   bool get online => phase == ShiftPhase.online;
 
@@ -35,6 +37,7 @@ class ShiftState {
     bool? connectionTrouble,
     bool clearMessage = false,
     bool clearProblem = false,
+    bool? suspended,
   }) =>
       ShiftState(
         phase: phase ?? this.phase,
@@ -42,6 +45,7 @@ class ShiftState {
         problem: clearProblem ? null : problem ?? this.problem,
         lastSentAt: lastSentAt ?? this.lastSentAt,
         connectionTrouble: connectionTrouble ?? this.connectionTrouble,
+        suspended: suspended ?? this.suspended,
       );
 }
 
@@ -74,13 +78,14 @@ class ShiftController extends Notifier<ShiftState> {
     await ref.read(sessionProvider.notifier).reload();
     try {
       final now = await _api.onlineState();
+      state = state.copyWith(suspended: now.status == 'suspended');
       if (!now.mayGoOnline && !now.online) {
         final message = _notApproved(now.status);
         if (now.onDelivery) {
           await _startSharing(ShiftPhase.notApproved, '$message $_carrying');
         } else {
           _stopSharing();
-          state = ShiftState(phase: ShiftPhase.notApproved, message: message);
+          state = ShiftState(phase: ShiftPhase.notApproved, message: message, suspended: state.suspended);
         }
         return;
       }
@@ -156,7 +161,7 @@ class ShiftController extends Notifier<ShiftState> {
     final problem = await _source.prepare();
     if (problem != null) {
       // online on the server but no location: offers will not count this courier as near
-      state = ShiftState(phase: phase, problem: problem, message: _problemText(problem));
+      state = ShiftState(phase: phase, problem: problem, message: _problemText(problem), suspended: state.suspended);
       return;
     }
     state = state.copyWith(phase: phase, message: message, clearMessage: message == null, clearProblem: true);
