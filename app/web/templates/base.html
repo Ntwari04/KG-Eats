@@ -8,17 +8,16 @@
 {% block refresh %}{% endblock %}
 <link rel="preload" href="/app/static/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app/static/style.css">
-<link rel="icon" href="/app/static/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/app/static/icon{{ logo }}.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app/static/icon{{ logo }}-touch.png">
 {% if ctab and not in_app %}
 <link rel="manifest" href="/app/courier/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/app/static/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="KE Courier">
 <script src="/app/static/install.js" defer></script>
 {% endif %}
 {% if rtab %}
 <link rel="manifest" href="/app/restaurant/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/app/static/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="KE Restaurant">
 <script src="/app/static/install.js" defer></script>
@@ -34,7 +33,7 @@
 <div class="shell" id="shell">
   <aside class="side" aria-label="{{ 'Restaurant' if rtab else 'Admin' }} menu">
     <div class="side-top">
-      <a class="brand" href="{{ '/app/restaurant/dashboard' if rtab else '/app/admin/operations' }}">{{ mark(dark=True) }}<span>Kigali<br>Eats</span></a>
+      <a class="brand" href="{{ '/app/restaurant/dashboard' if rtab else '/app/admin/operations' }}">{{ mark(logo) }}<span>Kigali<br>Eats</span></a>
       <button class="side-toggle" type="button" data-side-toggle aria-controls="shell" aria-expanded="true" aria-label="Collapse the menu" hidden>{{ icon('collapse', 'side-icon') }}</button>
     </div>
     <span class="side-role">{{ 'Restaurant' if rtab else 'Admin' }}</span>
@@ -93,7 +92,7 @@
           <p>Restaurant dashboard{% if refresh %} · this page refreshes by itself{% endif %}</p>
         </div>
         {% else %}
-        <span class="shop-mark" aria-hidden="true">{{ mark(dark=True) }}</span>
+        <span class="shop-mark" aria-hidden="true">{{ mark(logo) }}</span>
         <div>
           <h1>Kigali Eats admin</h1>
           <p>{% if atab == 'operations' %}Live view of orders. This page refreshes by itself.{% elif atab == 'sign_ins' %}Who tried to sign in, and what happened.{% elif atab == 'map' %}Where the active couriers are right now.{% elif atab == 'restaurants' %}Review restaurants applying to join.{% elif atab == 'payouts' %}Pay restaurants and couriers what they earned.{% elif atab == 'refunds' %}Money owed back to customers.{% elif atab == 'promos' %}Discount codes for customers.{% elif atab == 'reviews' %}Hide review comments that break the rules.{% elif atab == 'settings' %}Fees, commissions, areas and limits, changed without a restart.{% elif atab == 'search' %}Find an order, restaurant, courier or promo code.{% else %}Review courier applications.{% endif %}</p>

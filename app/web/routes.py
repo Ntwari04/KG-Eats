@@ -410,6 +410,9 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
             context['badges'] = admin_badges(viewer(request))
         if 'atab' in context:
             context.setdefault('ordering_closed', app.state.ordering_closed())
+        # each role has its own logo (icon-<role>.*): by the pages being shown, else by the site this is
+        role = 'courier' if 'ctab' in context else 'restaurant' if 'rtab' in context else 'admin' if 'atab' in context else surface
+        context['logo'] = f'-{role}' if role in ('courier', 'restaurant', 'admin') else ''
         return templates.TemplateResponse(request, template, context, status_code=status)
 
     def local_now():
@@ -820,7 +823,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         'icons': [{'src': '/app/static/icon-192.png', 'sizes': '192x192', 'type': 'image/png'},
                   {'src': '/app/static/icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
                   {'src': '/app/static/icon-maskable-512.png', 'sizes': '512x512', 'type': 'image/png',
-                   'purpose': 'maskable'}]}, indent=2)
+                   'purpose': 'maskable'}]}, indent=2).replace('/icon-', '/icon-courier-')
 
     # scope /app/, not /app/restaurant/: the sign-in page is at /app/sign-in and must stay inside the installed app
     RESTAURANT_MANIFEST = json.dumps({
@@ -828,7 +831,7 @@ def mount(app, *, provider, pricing_cfg, delivery_cfg, web_cfg, menu_cfg, simula
         'description': 'Incoming orders, your menu, reviews and payouts.',
         'start_url': '/app/restaurant/orders', 'scope': '/app/', 'display': 'standalone',
         'theme_color': '#191927', 'background_color': '#F8F8FC',
-        'icons': json.loads(COURIER_MANIFEST)['icons']}, indent=2)
+        'icons': json.loads(COURIER_MANIFEST.replace('/icon-courier-', '/icon-restaurant-'))['icons']}, indent=2)
 
     @router.get('/restaurant/manifest.webmanifest')
     def restaurant_manifest():

@@ -44,7 +44,7 @@ class RestaurantInstallTests(test_web.PageHarness, unittest.TestCase):
                 page = b.get(path).text
                 self.assertIn(f'<link rel="manifest" href="{MANIFEST}">', page)
                 self.assertIn('<meta name="apple-mobile-web-app-title" content="KE Restaurant">', page)
-                self.assertIn('<link rel="apple-touch-icon" href="/app/static/icon-192.png">', page)
+                self.assertIn('<link rel="apple-touch-icon" href="/app/static/icon-restaurant-touch.png">', page)
                 self.assertNotIn('/app/courier/manifest', page)
         self.assertNotIn('rel="manifest"', self.browser().get('/app/').text)
 

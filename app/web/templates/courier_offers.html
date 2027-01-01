@@ -5,7 +5,7 @@
 {% block body %}
 <header class="courier-head on-dark">
   <div class="hero-top">
-    <span class="brand">{{ mark(dark=True) }}<span>Kigali<br>Eats</span></span>
+    <span class="brand">{{ mark(logo) }}<span>Kigali<br>Eats</span></span>
     <div class="hero-actions">
     <a class="icon-btn" href="/app/courier/notifications" aria-label="Notifications: {{ unread ~ ' unread' if unread else 'none unread' }}">{{ icon('bell') }}{% if unread %}<span class="icon-count" aria-hidden="true">{{ '9+' if unread > 9 else unread }}</span>{% endif %}</a>
     {% if not suspended %}<form method="post" action="/app/courier/online">

@@ -646,6 +646,7 @@ body.desk { background: var(--page); background-attachment: fixed; }
 .timeline li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; }
 .timeline li + li { border-top: 1px solid var(--border); }
 .shop-mark { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border-radius: var(--r-md); background: var(--indigo); color: var(--white); font-size: 17px; font-weight: 700; }
+.shop-mark .brand-mark { width: 40px; height: 40px; }
 svg.verified-tick { width: 18px; height: 18px; flex: none; color: var(--success); vertical-align: -3px; }
 .account { position: relative; }
 .account summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 4px; border-radius: var(--r-pill); cursor: pointer; list-style: none; }

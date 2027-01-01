@@ -83,7 +83,7 @@ class InstallTests(PageHarness, unittest.TestCase):
             with self.subTest(path=path):
                 page = b.get(path).text
                 self.assertIn('<link rel="manifest" href="/app/courier/manifest.webmanifest">', page)
-                self.assertIn('<link rel="apple-touch-icon" href="/app/static/icon-192.png">', page)
+                self.assertIn('<link rel="apple-touch-icon" href="/app/static/icon-courier-touch.png">', page)
                 self.assertIn('<script src="/app/static/install.js" defer></script>', page)
         customer = self.browser().get('/app/').text
         self.assertNotIn('rel="manifest"', customer)

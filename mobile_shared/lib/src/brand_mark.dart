@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-/// The Kigali Eats mark: a lime tile with an ink fork and knife, and the name beside it.
+/// The app's logo tile (a different symbol for customers and couriers) with the name beside it.
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.label = 'Kigali Eats'});
 
@@ -12,12 +12,9 @@ class BrandMark extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(color: KeColors.lime, borderRadius: BorderRadius.circular(KeRadius.md)),
-          child: const Icon(Icons.restaurant, color: KeColors.ink, size: 22),
-        ),
+        // each app ships its own logo as assets/brand.png
+        Image.asset('assets/brand.png', width: 40, height: 40, excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => const Icon(Icons.restaurant, color: KeColors.indigo, size: 40)),
         const SizedBox(width: KeSpace.md),
         Flexible(
           child: Text(label,
