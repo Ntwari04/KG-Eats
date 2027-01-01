@@ -16,7 +16,7 @@ def workflows():
 class CodemagicTests(unittest.TestCase):
     def test_every_iphone_build_adds_its_own_firebase_file_before_building(self):
         found = workflows()
-        self.assertEqual(len(found), 3)
+        self.assertEqual(len(found), 4)
         for name, body in found.items():
             with self.subTest(name):
                 app = name.split('-')[0]
@@ -25,6 +25,16 @@ class CodemagicTests(unittest.TestCase):
                 self.assertLess(body.index('flutter pub get'), body.index(step))
                 self.assertLess(body.index(step), body.index('flutter build ios'))
                 self.assertIn('- firebase\n', body)  # the variable group that holds it
+
+    def test_each_app_has_a_file_to_sideload_that_insists_on_an_https_site(self):
+        found = workflows()
+        for app, address in (('courier', 'KE_COURIER_URL'), ('customer', 'KE_SITE_URL')):
+            with self.subTest(app):
+                body = found[f'{app}-ios-sideload']
+                self.assertIn(f'case "${address}" in', body)
+                self.assertIn(f'--dart-define={address}="${address}"', body)
+                self.assertIn(f'- {app}\n', body)  # the variable group holding that address
+                self.assertIn(f'{app}_app/build/ios/kigali-eats-{app}.ipa', body)
 
     def test_the_script_keeps_unix_line_endings_and_the_settings_stay_out_of_git(self):
         self.assertNotIn(b'\r', (ROOT / 'codemagic' / 'add_firebase.sh').read_bytes())

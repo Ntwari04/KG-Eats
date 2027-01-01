@@ -98,3 +98,43 @@ workflows:
           zip -qry kigali-eats-courier.ipa Payload
     artifacts:
       - courier_app/build/ios/kigali-eats-courier.ipa
+
+  customer-ios-sideload:
+    name: Customer app, iPhone test file (.ipa)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    working_directory: customer_app
+    environment:
+      flutter: 3.44.4
+      xcode: latest
+      cocoapods: default
+      groups:
+        # holds KE_SITE_URL, the https address of the customer site the app opens
+        - customer
+        # FIREBASE_CUSTOMER_PLIST_BASE64 (courier_app/README.md)
+        - firebase
+    scripts:
+      - name: Check the site address
+        script: |
+          case "$KE_SITE_URL" in
+            https://*) echo "Building for $KE_SITE_URL" ;;
+            *) echo "Add KE_SITE_URL (https://...) to the 'customer' variable group in Codemagic."; exit 1 ;;
+          esac
+      - name: Get packages
+        script: flutter pub get
+      - name: Add the Firebase file
+        script: bash "$CM_BUILD_DIR/codemagic/add_firebase.sh" "$FIREBASE_CUSTOMER_PLIST_BASE64"
+      - name: Analyze
+        script: flutter analyze
+      - name: Test
+        script: flutter test
+      - name: Build for iPhone without signing
+        script: flutter build ios --release --no-codesign --dart-define=KE_SITE_URL="$KE_SITE_URL"
+      - name: Package as .ipa
+        script: |
+          cd build/ios
+          rm -rf Payload && mkdir Payload
+          cp -R iphoneos/Runner.app Payload/
+          zip -qry kigali-eats-customer.ipa Payload
+    artifacts:
+      - customer_app/build/ios/kigali-eats-customer.ipa

@@ -67,10 +67,10 @@ receives your Apple ID password, so use a spare Apple ID. This route has not bee
 
 ### iPhone builds on Codemagic
 
-`codemagic.yaml` in the repository root has two workflows. The check workflow analyzes, tests and builds for iPhone **without
+`codemagic.yaml` in the repository root has a check and an `.ipa` workflow for each app. The check workflow analyzes, tests and builds for iPhone **without
 signing**, so it needs no Apple account but its output cannot be installed. Connect the GitHub repository at
-codemagic.io and start "Courier app, iPhone check". TestFlight needs an Apple Developer membership and an App Store
-Connect API key added in the Codemagic dashboard; that workflow is not written yet.
+codemagic.io and start "Courier app, iPhone check". For your own iPhone, Sideloadly and the `.ipa` workflow are enough (above). Giving the app to
+other people needs an Apple Developer membership.
 
 **Firebase files.** The repository is public, so every iPhone build (courier and customer) takes its
 `GoogleService-Info.plist` from a Codemagic variable. In the app's **Environment variables**, add both to a group named
